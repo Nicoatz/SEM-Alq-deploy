@@ -448,9 +448,17 @@ const demoTableColumns: DataTableColumn<PropiedadResumen>[] = [
   { key: 'status', title: 'Estado', render: () => <StatusTag domain="propiedad" status="publicada" /> },
 ]
 
+/** Textos con el formato del back (US-22 y US-23; avisos NTF-0001, NTF-0003 y NTF-0005 del elenco). */
 const demoNotifications: NotificationItem[] = [
-  { id: '1', title: 'Nuevo mensaje de un locatario interesado', date: new Date(Date.now() - 1000 * 60 * 30), read: false },
-  { id: '2', title: 'Cobro vencido: Depto Nueva Córdoba', date: new Date(Date.now() - 1000 * 60 * 60 * 5), read: true },
+  { id: '1', title: 'Mensaje nuevo', description: 'Julieta Peralta te envió un mensaje sobre Rondeau 480.', date: new Date(Date.now() - 1000 * 60 * 30), read: false },
+  { id: '2', title: 'Nueva solicitud de alquiler', description: 'Matías Quiroga quiere alquilar Rondeau 480.', date: new Date(Date.now() - 1000 * 60 * 60 * 5), read: false },
+  {
+    id: '3',
+    title: 'Nuevo reclamo',
+    description: 'Sofía Ledesma registró el reclamo "Reclamo: Reparación de artefactos" sobre Obispo Trejo 1250.',
+    date: new Date(Date.now() - 1000 * 60 * 60 * 30),
+    read: true,
+  },
 ]
 
 /** Mismos ítems que arma `(app)/panel/layout.tsx`. El cambio de rol va aparte, en "Viendo como". */
@@ -1112,6 +1120,9 @@ export default function DesignSystem() {
                     activeKey={navItemsByRole[demoRole][0]?.key ?? ''}
                     user={{ name: 'Sofía Ledesma', role: demoRole }}
                     notifications={demoNotifications}
+                    unreadCount={4}
+                    notificationsHref="/panel/notificaciones"
+                    onMarkAllRead={() => undefined}
                     userMenuItems={demoUserMenuItems}
                     mobileTitle="Mi panel"
                     activeRoleLabel={demoRole === 'locador' ? 'Locador' : 'Locatario'}
@@ -1403,7 +1414,7 @@ export default function DesignSystem() {
                   <Button onClick={() => setBlockedOpen(true)} data-testid="design-system-confirm-hide-cancel-trigger">
                     Aviso sin botón secundario
                   </Button>
-                  <NotificationBell notifications={demoNotifications} />
+                  <NotificationBell notifications={demoNotifications} unreadCount={4} href="/panel/notificaciones" onMarkAllRead={() => undefined} />
                   <UserMenu name="Sofía Ledesma" role="locador" items={demoUserMenuItems} roleOptions={demoRoleOptions} />
                 </div>
               </div>

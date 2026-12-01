@@ -29,7 +29,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Alert, Button, Skeleton } from 'antd'
 import { CheckOutlined } from '@ant-design/icons'
-import { ConfirmActionModal, EmptyState, PageHeader } from '@rentar/ui'
+import { EmptyState, PageHeader } from '@rentar/ui'
 import { useAuth } from '@/lib/auth/AuthProvider'
 import { agruparPorDia } from '@/lib/notificaciones/agrupar'
 import { useNotificaciones } from '@/lib/notificaciones/NotificacionesProvider'
@@ -38,13 +38,11 @@ import { listarNotificaciones } from '@/services/notificaciones.service'
 import { ServiceError } from '@/services/shared/errors'
 import { PestaniasSolicitudes } from '@/components/solicitudes/PestaniasSolicitudes'
 import { FilaNotificacion } from './FilaNotificacion'
+import { useMarcarTodas } from './useMarcarTodas'
 import styles from './Notificaciones.module.css'
 
 /** Avisos por página (el `limit` por defecto de la API). */
 const POR_PAGINA = 20
-
-/** Con más no leídas que esto, "Marcar todo como leído" pide confirmación (Ajustes §7). */
-const CONFIRMAR_DESDE = 20
 
 const FILTROS: readonly { value: FiltroNotificaciones; label: string }[] = [
   { value: 'todas', label: 'Todas' },
@@ -84,7 +82,7 @@ function Cargando() {
 /** La página de notificaciones. */
 export function Notificaciones() {
   const { roles, activeRole } = useAuth()
-  const { noLeidas: noLeidasCampanita, abrir, marcarTodas } = useNotificaciones()
+  const { noLeidas: noLeidasCampanita, abrir, marcadasTodas } = useNotificaciones()
   const dosRoles = roles.includes('locador') && roles.includes('locatario')
 
   // ─── Estado local ───────────────────────────────────────────────────
@@ -97,11 +95,10 @@ export function Notificaciones() {
   const [totalTodas, setTotalTodas] = useState<number | null>(null)
   const [cargandoMas, setCargandoMas] = useState(false)
   const [errorMas, setErrorMas] = useState<string | null>(null)
-  const [confirmando, setConfirmando] = useState(false)
-  const [marcando, setMarcando] = useState(false)
   const [errorMarcar, setErrorMarcar] = useState<string | null>(null)
 
-  const clave = `${filtro}-${intento}`
+  // `marcadasTodas` cambia al marcar todo (acá o desde la campanita): la lista se recarga.
+  const clave = `${filtro}-${intento}-${marcadasTodas}`
 
   // ─── Carga ──────────────────────────────────────────────────────────
   useEffect(() => {
@@ -166,24 +163,11 @@ export function Notificaciones() {
     }
   }
 
+  const marcarTodas = useMarcarTodas({ noLeidas: sinLeer, onError: setErrorMarcar, testIdPrefix: 'notificaciones' })
+
   function pedirMarcarTodas(): void {
     setErrorMarcar(null)
-    if (sinLeer > CONFIRMAR_DESDE) setConfirmando(true)
-    else void marcarTodasAhora()
-  }
-
-  async function marcarTodasAhora(): Promise<void> {
-    setMarcando(true)
-    try {
-      await marcarTodas()
-      setConfirmando(false)
-      recargar()
-    } catch (error) {
-      setConfirmando(false)
-      setErrorMarcar(textoDeError(error))
-    } finally {
-      setMarcando(false)
-    }
+    marcarTodas.pedir()
   }
 
   // ─── Render ─────────────────────────────────────────────────────────
@@ -202,7 +186,7 @@ export function Notificaciones() {
         subtitle={subtitulo}
         breadcrumb={[{ label: 'Mi panel', href: '/panel' }, { label: 'Notificaciones' }]}
         actions={
-          <Button icon={<CheckOutlined />} onClick={pedirMarcarTodas} disabled={sinLeer === 0} loading={marcando && !confirmando} data-testid="notificaciones-marcar-todas">
+          <Button icon={<CheckOutlined />} onClick={pedirMarcarTodas} disabled={sinLeer === 0} loading={marcarTodas.marcando} data-testid="notificaciones-marcar-todas">
             Marcar todo como leído
           </Button>
         }
@@ -281,17 +265,7 @@ export function Notificaciones() {
         </div>
       )}
 
-      <ConfirmActionModal
-        open={confirmando}
-        title={`¿Marcar las ${sinLeer} como leídas?`}
-        description="Se marcan todas tus notificaciones sin leer, de todas tus propiedades y roles. Una leída no vuelve a quedar sin leer."
-        confirmLabel="Marcar todo como leído"
-        cancelLabel="Cancelar"
-        confirmLoading={marcando}
-        onConfirm={() => void marcarTodasAhora()}
-        onCancel={() => setConfirmando(false)}
-        data-testid="notificaciones-marcar-todas-confirmar"
-      />
+      {marcarTodas.modal}
     </div>
   )
 }

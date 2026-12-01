@@ -317,6 +317,36 @@ Sin APIs exclusivas de React 19 (regla del 09/10): los dos cambios son props y e
 componente cambió. Si `dtsPropsFor` de `config.json` llegara a listar alguno de los dos, actualizar
 la unión (hoy no los lista).
 
+## Pendiente de subir (Sprint 6): `NotificationBell` y `AppShell` para las notificaciones (2026-12-01)
+
+Aprobado por el PO el 01/12 (consulta "Consulta al PO: notificaciones en @rentar/ui", US-22 y US-23,
+con los ajustes del backend). Todas las props nuevas son opcionales: sin ellas, los dos componentes
+se comportan como antes.
+
+- **`NotificationBell`:**
+  - `onSelect` ya existía; ahora `AppShell` lo pasa (`onNotificationSelect`).
+  - `unreadCount?`: total sin leer para el badge (el de la API); sin él, se cuentan las de la lista.
+  - `NotificationItem.description?`: segunda línea (el `mensaje` del aviso), una línea con elipsis,
+    junto al cuándo. El título también va en una línea con elipsis.
+  - `NotificationItem.dateLabel?`: el cuándo ya escrito por la app. Sin él, `formatRelative(date)`
+    con el reloj del sistema (en la app, el mock vive el 23/09/2026 y diría "hace 2 meses").
+  - `href?`: "Ver todas las notificaciones" en el pie y, debajo de 768px (`Grid.useBreakpoint`,
+    como `UserMenu`), la campana pasa a ser un link a esa página, sin desplegable (· 03 móvil).
+  - `onMarkAllRead?`: "Marcar todo como leído" en el pie, solo con alguna no leída.
+  - `emptyText?`: por defecto "Estás al día. Te avisamos acá cuando pase algo con tus propiedades,
+    contratos o pagos." (antes, "No tenés notificaciones.").
+  - No leída: fondo celeste, título en negrita y punto (antes, todo el ítem en negrita).
+  - `data-testid` de los ítems y del pie: `notification-bell-item` (`data-read`),
+    `notification-bell-ver-todas`, `notification-bell-marcar-todas`. Se exporta `NotificationBellProps`.
+- **`AppShell`:** `onNotificationSelect?`, `unreadCount?`, `notificationsHref?` y `onMarkAllRead?`,
+  pasados a la campanita, que ahora lleva `data-testid="app-shell-notificaciones"`.
+- Decisiones tomadas con los defaults de la consulta (el PO no las cambió): `dateLabel` sí; la campana
+  navega directo solo debajo de 768px (de 768 a 1023 sigue el desplegable); "Marcar todo" del
+  desplegable confirma con más de 20 sin leer, igual que la página (la confirmación es de la app).
+- Actualizados las previews (`previews/NotificationBell.tsx`: `ConNoLeidas`, `SinPendientes` y
+  `Vacia` nueva; `previews/AppShell.tsx`) y el catálogo `/design-system`.
+- Para publicar: bundle, tipos, vista previa y README de `NotificationBell` y `AppShell`.
+
 ## Pendiente de subir (Sprint 5): `StatusTag` de `reclamo` con `cancelado` en vez de `cerrado` (2026-11-24)
 
 Aprobado por el PO (decisión con Thiago del 24/11, US-17). En el dominio `reclamo` de

@@ -52,6 +52,11 @@ interface NotificacionesContextValue {
   /** Marca leído (si hace falta), cambia de rol si el aviso es del otro y navega a su destino. */
   abrir: (aviso: Notificacion) => void
   /**
+   * Cuántas veces se marcó todo como leído en esta sesión del panel: la página
+   * lo usa para recargar su lista también cuando se marcó desde la campanita.
+   */
+  marcadasTodas: number
+  /**
    * Marca todas como leídas y refresca. Devuelve cuántas cambiaron.
    * @throws {ServiceError} si falla (la página lo muestra).
    */
@@ -74,6 +79,7 @@ export function NotificacionesProvider({ children }: { children: ReactNode }) {
   const [pedido, setPedido] = useState(0)
   /** Número del último pedido: una respuesta vieja que llega tarde no pisa a una nueva. */
   const ultimo = useRef(0)
+  const [marcadasTodas, setMarcadasTodas] = useState(0)
 
   const refrescar = useCallback(() => setPedido((actual) => actual + 1), [])
 
@@ -140,7 +146,9 @@ export function NotificacionesProvider({ children }: { children: ReactNode }) {
 
   const marcarTodas = useCallback(async () => {
     try {
-      return await marcarTodasLasNotificacionesLeidas()
+      const cantidad = await marcarTodasLasNotificacionesLeidas()
+      setMarcadasTodas((actual) => actual + 1)
+      return cantidad
     } finally {
       refrescar()
     }
@@ -149,8 +157,8 @@ export function NotificacionesProvider({ children }: { children: ReactNode }) {
   // NOTA: los datos de otro usuario (después de cambiar de cuenta) no se muestran.
   const propios = datos && datos.userId === userId ? datos : null
   const value = useMemo<NotificacionesContextValue>(
-    () => ({ recientes: propios?.recientes ?? [], noLeidas: propios?.noLeidas ?? 0, refrescar, abrir, marcarTodas }),
-    [propios, refrescar, abrir, marcarTodas],
+    () => ({ recientes: propios?.recientes ?? [], noLeidas: propios?.noLeidas ?? 0, marcadasTodas, refrescar, abrir, marcarTodas }),
+    [propios, marcadasTodas, refrescar, abrir, marcarTodas],
   )
 
   return <NotificacionesContext.Provider value={value}>{children}</NotificacionesContext.Provider>
