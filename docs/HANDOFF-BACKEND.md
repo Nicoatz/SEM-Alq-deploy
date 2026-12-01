@@ -179,6 +179,7 @@ faltan datos o una parte (ver sección 7); **pendiente** = no existe o el front 
 | `GET /reclamos/tipos`, `GET /reclamos?rol=`, `GET /reclamos/:id`, `POST /reclamos` | `/panel/reclamos`, `/panel/reclamos/nuevo` (US-14, US-15) | **Conectados** (Sprint 5, Tanda A, 24/11); probados en real. Parciales: ver §7, "US-14 a US-18" |
 | `PATCH /reclamos/:id/resolver`, `/cancelar`; `GET`, `POST /mensajes/conversaciones/:id/mensajes`; `DELETE /mensajes/:id` | `/panel/reclamos/[id]` (US-15 a US-18) | **Conectados** (Sprint 5, Tanda B, 25/11); probados en real |
 | `GET`, `POST /mensajes/conversaciones`, `GET /mensajes/conversaciones/:id` | `/panel/mensajes` (US-24) | **Conectados** (Sprint 5, Tanda C, 25/11); probados en real. Ver §7, "US-24" |
+| `GET /notificaciones`, `PATCH /notificaciones/:id/leida`, `PATCH /notificaciones/leidas` | `/panel/notificaciones`, campanita y contador del UserMenu (US-22 y US-23) | **Conectados** (01/12, `feature/vistas`); probados solo en mock. `GET /notificaciones/no-leidas/cantidad` no se usa: la lista ya trae `no_leidas`. Ver §7, "US-22 y US-23" |
 | `GET /solicitudes/recibidas?estado=pendiente` | `/panel` (inicio del locador) | **Conectado** (13/10, tanda 5): `panel.service#getSolicitudesPendientes` |
 | `POST /solicitudes`, `GET /solicitudes/preparar`, `GET /solicitudes/mias`, `GET /solicitudes/recibidas`, `PATCH /solicitudes/:id/{aceptar,rechazar,cancelar}` | `/propiedad/[id]` (US-35), `/panel/mis-solicitudes` y `/panel/solicitudes` (US-36 a US-38) | **Conectado** (13/10, tanda 5; `develop` 0060e0a). Errores traducidos en `solicitud.adapter.ts`. Brechas en §7, "US-35 a US-38" |
 | `GET /solicitudes/:id` | Detalle del postulante (US-36) | **Pendiente** (propuesto). Puente: `getSolicitudRecibida` filtra `GET /recibidas?inmueble=` en el cliente (§7, brecha 5) |
@@ -370,7 +371,7 @@ Conectado a `GET` y `POST /mensajes/conversaciones`, `GET /mensajes/conversacion
 | Eliminar uno del otro (falla) | Pasa: sin menú en los ajenos; el `DELETE` da 403 (humo) | Pasa |
 | Historial de hasta 100 mensajes (pasa) | Probada en mock (el chat de RCL-2026-0039 tiene 100 y usa el mismo service); en real no se crearon 101 mensajes en la base de la demo | Pasa |
 
-### US-22 y US-23 Notificaciones (backend; `/panel/notificaciones` sigue siendo un placeholder)
+### US-22 y US-23 Notificaciones (Sprint 6, `/panel/notificaciones`, campanita y UserMenu)
 
 Solo dentro de la plataforma: **no hay emails** y los garantes no reciben avisos. Endpoints en
 [`api-endpoints.md`](api-endpoints.md), "Notificaciones".
@@ -400,9 +401,27 @@ el título del pago, y la propiedad en los textos de `reclamo_en_proceso` y `men
 `GET /mensajes/conversaciones/:id/mensajes` marca como leído el `mensaje_nuevo` de esa conversación.
 La base cambió `registrar_rechazo_contrato`: ahora recibe `p_id_usuario` (quién rechazó).
 
-Para el front (pendiente): conectar `NotificationBell` y `/panel/notificaciones`, armar el enlace
-con `tipo` y los `id_*`, y consultar la cantidad cada cierto tiempo (no hay tiempo real). Fuera de
-alcance por ahora: avisos por fecha (vencimientos, fin de contrato, ajustes) y borrado.
+Fuera de alcance por ahora: avisos por fecha (vencimientos, fin de contrato, ajustes) y borrado.
+
+**Front (01/12, `feature/vistas`; probado solo en mock):**
+
+- `services/notificaciones.service.ts` + `adapters/notificacion.adapter.ts` (ids a `string`, textos
+  tal cual). `lib/notificaciones/enlace.ts` arma el destino con `tipo`, `rol_destino` y los `id_*`;
+  un id en `null` nunca arma una URL. `mensaje_nuevo` con `id_reclamo` va al reclamo.
+- `NotificacionesProvider` (layout del panel) pide `GET /notificaciones?limit=5` al iniciar sesión,
+  al cambiar de ruta, al volver a la pestaña, cada 60 s con la pestaña visible y después de marcar
+  leídas o de cargar los mensajes de un chat. Si falla en segundo plano, conserva lo último.
+- Tocar un aviso lo marca leído, cambia al rol de `rol_destino` si no es el activo y navega
+  (pregunta antes si hay cambios sin guardar, US-21).
+- `/panel/notificaciones`: filtro Todas / No leídas, "Marcar todo como leído" (confirma con más de
+  20), grupos por día con `fecha_actualizacion` y "Ver N anteriores" sin ids repetidos.
+- "Mis notificaciones" del UserMenu lleva `no_leidas` como contador.
+
+| Brecha | Qué pasa hoy | Quién |
+|---|---|---|
+| `pago_registrado` trae `id_cobro`, pero el comprobante se abre con el id del **período** | El aviso lleva a `/panel/pagos`, no al comprobante. Pedido: sumar `id_periodo` al aviso | backend |
+| `20261202000000_us22_textos_notificaciones.sql` sin aplicar en la base (01/12) | En real, el título del pago no trae mes ni monto y `reclamo_en_proceso` / `mensaje_nuevo` no nombran la propiedad | backend |
+| `AppShell` no pasa `onSelect` a `NotificationBell` y cuenta las no leídas con la lista recibida (5) | Tocar un aviso de la campanita no hace nada y con más de 5 sin leer el badge muestra de menos; la fecha usa el reloj real (en mock dice "hace 2 meses"). Cambios de `@rentar/ui` pendientes del OK del PO | front (`@rentar/ui`) |
 
 ### US-27 Consultar mis alquileres (Sprint 3, tanda 4, `/panel/alquiler` y `/panel/alquileres`)
 
@@ -1702,6 +1721,7 @@ sesión dura hasta cerrarla).
 | `/panel/reclamos/nuevo` (US-14, Sprint 5) | `reclamo-nuevo-page`, `reclamo-nuevo-form`, `reclamo-nuevo-propiedad` (+ `-error`), `reclamo-nuevo-tipo-<pintura\|reparacion_inmueble\|reparacion_artefactos\|cobros\|otro>` (`role="radio"`, `aria-checked`) + `reclamo-nuevo-tipo-error`, `reclamo-nuevo-mensaje` + `reclamo-nuevo-mensaje-contador` + `reclamo-nuevo-mensaje-error`, `reclamo-nuevo-fotos-dropzone` (es el `<input type="file">`), `reclamo-nuevo-fotos`, `reclamo-nuevo-foto`, `reclamo-nuevo-foto-quitar`, `reclamo-nuevo-foto-agregar`, `reclamo-nuevo-fotos-rechazos`, `reclamo-nuevo-error` + `reclamo-nuevo-reintentar`, `reclamo-nuevo-volver`, `reclamo-nuevo-submit`. Carga: `reclamo-nuevo-cargando`, `reclamo-nuevo-cargar-error` + `reclamo-nuevo-cargar-reintentar`, `reclamo-nuevo-sin-propiedades` + `reclamo-nuevo-sin-propiedades-volver` |
 | `/panel/reclamos/[id]` (US-15 a US-18, Sprint 5) | `reclamo-detalle`, `reclamo-cargando`, `reclamo-error` + `reclamo-reintentar`, `reclamo-no-encontrado` + `reclamo-no-encontrado-volver`, `reclamo-registrado` (llega con `?registrado=1`), `reclamo-conflicto` (el estado cambió en otra pestaña), `reclamo-ver-propiedad`, `reclamo-barra`, `reclamo-estado` (con `data-estado`), `reclamo-tipo`, `reclamo-resolver-button`, `reclamo-resolver-bloqueado` (envuelve al deshabilitado; motivo en el tooltip) + `reclamo-resolver-motivo`, `reclamo-cancelar-button`, `reclamo-resolver-modal` y `reclamo-cancelar-modal` (con `confirm-action-ok` y `confirm-action-cancel`), `reclamo-accion-error`, `reclamo-mensaje-original`, `reclamo-mensaje-texto`, `reclamo-fotos`, `reclamo-foto`, `reclamo-datos` (con `reclamo-datos-estado`), `reclamo-chat-caja`. Chat (`ConversacionChat`, prefijo `reclamo`): `reclamo-chat`, `reclamo-mensaje` (con `data-propio` y `data-eliminado`), `reclamo-mensaje-hora`, `reclamo-mensaje-menu`, `reclamo-mensaje-eliminado`, `reclamo-evento`, `reclamo-texto`, `reclamo-enviar` (dice "Responder" o "Enviar"), `reclamo-aviso` (en lugar de la caja), `reclamo-envio-error` + `reclamo-envio-reintentar` + `reclamo-envio-descartar`, `reclamo-eliminar-modal`, `reclamo-eliminar-error` |
 | `/panel/mensajes` y `/panel/mensajes/[id]` (US-24, Sprint 5) | `mensajes-page`, `mensajes-nueva-button`, `mensajes-buscar`, `mensajes-bandeja`, `mensajes-conversacion-<id>` (link; adentro, `mensajes-conversacion-propiedad`, vacía en real), `mensajes-sin-resultados`, `mensajes-cargando`, `mensajes-error` + `mensajes-reintentar`, `mensajes-vacio` + `mensajes-vacio-nueva`, `mensajes-ninguna-abierta`, `mensajes-panel`, `mensajes-panel-nueva` (conversación nueva desde `?con=`), `mensajes-cabecera`, `mensajes-volver` (móvil), `mensajes-ver-propiedad`, `mensajes-no-encontrada`, `mensajes-bloqueo` (locador sin contrato vigente). Chat (`ConversacionChat`, prefijo `mensajes`): `mensajes-chat`, `mensajes-mensaje`, `mensajes-mensaje-hora`, `mensajes-mensaje-menu`, `mensajes-mensaje-eliminado`, `mensajes-texto`, `mensajes-enviar`, `mensajes-envio-error` + `mensajes-envio-reintentar` + `mensajes-envio-descartar`, `mensajes-eliminar-modal`. Modal: `mensajes-nueva-modal`, `mensajes-nueva-cargando`, `mensajes-nueva-error-carga` + `mensajes-nueva-reintentar`, `mensajes-nueva-sin-destinatarios`, `mensajes-nueva-destinatario` (`role="radio"`), `mensajes-nueva-texto`, `mensajes-nueva-error`, `mensajes-nueva-volver`, `mensajes-nueva-enviar` |
+| `/panel/notificaciones` (US-22 y US-23, Sprint 6) | `notificaciones-page`, `notificaciones-marcar-todas` (+ `notificaciones-marcar-todas-confirmar`, con más de 20 sin leer, y `notificaciones-marcar-error`), `notificaciones-filtro` con `notificaciones-tab-todas` y `notificaciones-tab-no_leidas`, `notificaciones-grupo-<hoy\|ayer\|semana\|anteriores>`, `notificaciones-item` (`data-id`, `data-tipo`, `data-leida`; adentro, `notificaciones-item-sin-leer`), `notificaciones-ver-mas` (+ `notificaciones-ver-mas-error`), `notificaciones-cargando`, `notificaciones-error` + `notificaciones-reintentar`, `notificaciones-vacio` (`data-filtro`) + `notificaciones-vacio-ver-todas`. Pendiente con el cambio de `@rentar/ui`: `app-shell-notificaciones` |
 | `/propiedad/[id]` (US-24, Sprint 5) | `detalle-propiedad-enviar-mensaje-button` ("Escribirle al locador": link a Mensajes, o el botón deshabilitado), `detalle-propiedad-enviar-mensaje-bloqueado` (con el motivo) |
 | Mi alquiler y `/panel` (Sprint 5) | `mi-alquiler-registrar-reclamo` (contrato vigente; lleva `?propiedad=<id>`), `panel-reclamo-link` (al detalle del reclamo) |
 | `/panel/mis-solicitudes` (US-36, Sprint 2) | `mis-solicitudes`, `mis-solicitudes-tab-<todas\|pendientes\|aceptadas\|cerradas>`, `mis-solicitudes-fila`, `mis-solicitudes-estado-texto`, `mis-solicitudes-motivo-rechazo` (rechazada con motivo; adentro, `mis-solicitudes-motivo-rechazo-texto` y, si pasa de 80, `mis-solicitudes-motivo-rechazo-toggle` con `aria-expanded`), `mis-solicitudes-cancelar-button` (pendiente), `mis-solicitudes-ver-button` (pendiente o aceptada), `mis-solicitudes-ver-similares-button` (rechazada o cancelada), `mis-solicitudes-cancelar-modal` (con `confirm-action-ok` y `confirm-action-cancel`), `mis-solicitudes-accion-error` + `mis-solicitudes-accion-reintentar`, `mis-solicitudes-conflicto`, `mis-solicitudes-cargando`, `mis-solicitudes-vacio`, `mis-solicitudes-vacio-buscar`, `mis-solicitudes-sin-resultados`, `mis-solicitudes-error`, `mis-solicitudes-reintentar`, `mis-solicitudes-cerradas-aviso` (en "Cerradas", modo real). Borrado: `placeholder-screen` en esta ruta |

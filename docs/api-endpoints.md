@@ -724,19 +724,19 @@ Propuestos (no existen):
 | Fechas del cambio de estado en `ReclamoResponse` (`fecha_en_proceso`, `fecha_resuelto`, `fecha_cancelado`) | "En proceso desde…" en el detalle | R-9 |
 | `foto_perfil` en `locador` / `locatario` | US-15 | R-10 |
 
-## Notificaciones (US-22 y US-23) · en el back, sin conectar en el front
+## Notificaciones (US-22 y US-23) · conectadas en el front (01/12)
 
-Rama `feature/recibir_notificaciones`. Rutas en `apps/api/src/routes/v1/notificaciones.routes.ts`.
+En `develop` desde el 01/12 (7b34d77). Front: `services/notificaciones.service.ts` (probado solo en mock). Rutas en `apps/api/src/routes/v1/notificaciones.routes.ts`.
 Requieren las migraciones `supabase/migrations/20261201000000_us22_notificaciones.sql` y
 `20261202000000_us22_textos_notificaciones.sql`. Qué genera cada
 aviso: [`HANDOFF-BACKEND.md`](HANDOFF-BACKEND.md) §7, "US-22 y US-23".
 
 | Método y ruta | Auth | Estado | US | Body / query | Respuesta (`data`) |
 |---|---|---|---|---|---|
-| `GET /notificaciones` | Bearer | pendiente (front) | US-23 | `estado=todas\|no_leidas`, `page`, `limit` (20 por defecto, hasta 100) | `{ items, total, no_leidas, page, limit }`. 400 parámetro inválido |
-| `GET /notificaciones/no-leidas/cantidad` | Bearer | pendiente (front) | US-23 | — | `{ no_leidas }` |
-| `PATCH /notificaciones/:id/leida` | Bearer (dueño) | pendiente (front) | US-23 | — | La notificación. Repetirlo no cambia nada. 404 si es ajena o no existe |
-| `PATCH /notificaciones/leidas` | Bearer | pendiente (front) | US-23 | — | `{ actualizadas }` |
+| `GET /notificaciones` | Bearer | conectado (`listarNotificaciones`; la campanita pide `limit=5`) | US-23 | `estado=todas\|no_leidas`, `page`, `limit` (20 por defecto, hasta 100) | `{ items, total, no_leidas, page, limit }`. 400 parámetro inválido |
+| `GET /notificaciones/no-leidas/cantidad` | Bearer | sin uso (la lista ya trae `no_leidas`) | US-23 | — | `{ no_leidas }` |
+| `PATCH /notificaciones/:id/leida` | Bearer (dueño) | conectado (`marcarNotificacionLeida`) | US-23 | — | La notificación. Repetirlo no cambia nada. 404 si es ajena o no existe |
+| `PATCH /notificaciones/leidas` | Bearer | conectado (`marcarTodasLasNotificacionesLeidas`) | US-23 | — | `{ actualizadas }` |
 
 Cada item: `id`, `rol_destino`, `tipo`, `titulo`, `mensaje`, `id_inmueble`, `id_solicitud`,
 `id_reclamo`, `id_contrato`, `id_cobro`, `id_conversacion` (en `null` si no aplican), `cantidad`,
