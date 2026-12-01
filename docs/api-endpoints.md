@@ -726,7 +726,7 @@ Propuestos (no existen):
 
 ## Notificaciones (US-22 y US-23) · conectadas en el front (01/12)
 
-En `develop` desde el 01/12 (7b34d77). Front: `services/notificaciones.service.ts` (probado solo en mock). Rutas en `apps/api/src/routes/v1/notificaciones.routes.ts`.
+En `develop` desde el 01/12 (7b34d77). Front: `services/notificaciones.service.ts` (probado en mock y en real el 01/12: ver `HANDOFF-BACKEND.md` §7). Rutas en `apps/api/src/routes/v1/notificaciones.routes.ts`.
 Requieren las migraciones `supabase/migrations/20261201000000_us22_notificaciones.sql` y
 `20261202000000_us22_textos_notificaciones.sql`. Qué genera cada
 aviso: [`HANDOFF-BACKEND.md`](HANDOFF-BACKEND.md) §7, "US-22 y US-23".
