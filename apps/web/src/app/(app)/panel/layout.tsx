@@ -25,8 +25,13 @@
  * (`/panel/propiedades/nueva`) tiene su propia barra, "‹ Publicar propiedad ·
  * Salir" (Alta de propiedad · 09).
  *
- * De dónde saca los datos: `useAuth()` (`lib/auth/AuthProvider.tsx`) y, para
- * "Viendo como", `services/panel.service.ts#getResumenRoles`.
+ * Notificaciones (US-22 y US-23): `NotificacionesProvider` envuelve el shell; la
+ * campanita recibe las últimas 5 y "Mis notificaciones" del UserMenu, el total
+ * sin leer.
+ *
+ * De dónde saca los datos: `useAuth()` (`lib/auth/AuthProvider.tsx`), para
+ * "Viendo como", `services/panel.service.ts#getResumenRoles`, y para las
+ * notificaciones, `useNotificaciones()`.
  *
  * `'use client'` porque necesita hooks (`useAuth`, `usePathname`). La
  * pregunta "¿hay sesión?" ya la respondió `proxy.ts` antes de llegar acá.
@@ -44,6 +49,7 @@ import { readSessionFromDocument } from '@/lib/auth/session-cookie'
 import { AvisoCambiosProvider, useConfirmarSalida } from '@/lib/navigation/AvisoCambiosProvider'
 import { ITEM_MIS_ALQUILERES, navItemsByRole, RUTAS_DEL_ITEM, type PanelRole } from '@/lib/navigation/navConfig'
 import { useCantidadAlquileres } from '@/lib/navigation/useCantidadAlquileres'
+import { NotificacionesProvider, useNotificaciones } from '@/lib/notificaciones/NotificacionesProvider'
 import { getResumenRoles } from '@/services/panel.service'
 import styles from './PanelLayout.module.css'
 
@@ -90,12 +96,15 @@ function AltaMobileBar({ onBack, exitHref }: { onBack: () => void; exitHref: str
 
 /**
  * Layout del panel: el aviso de cambios sin guardar (US-21) envuelve todo,
- * así el AppShell puede preguntar antes de cerrar sesión.
+ * así el AppShell puede preguntar antes de cerrar sesión (y las notificaciones,
+ * antes de navegar).
  */
 export default function PanelLayout({ children }: { children: ReactNode }) {
   return (
     <AvisoCambiosProvider>
-      <PanelShell>{children}</PanelShell>
+      <NotificacionesProvider>
+        <PanelShell>{children}</PanelShell>
+      </NotificacionesProvider>
     </AvisoCambiosProvider>
   )
 }
@@ -108,6 +117,7 @@ function PanelShell({ children }: { children: ReactNode }) {
   const pathname = usePathname()
   const router = useRouter()
   const [resumenRoles, setResumenRoles] = useState<ResumenContextoRol[]>([])
+  const { recientes, noLeidas } = useNotificaciones()
 
   // ─── Sesión inválida ────────────────────────────────────────────────
   // Hay cookie (el proxy dejó pasar) pero AuthProvider no pudo resolver el
@@ -144,11 +154,19 @@ function PanelShell({ children }: { children: ReactNode }) {
     if (!user || !activeRole) return []
     return [
       { key: 'perfil', label: 'Mi perfil', href: '/panel/perfil', icon: <UserOutlined /> },
-      // NOTA: sin contador de no leídas: las notificaciones no son del Sprint 1
-      // (el UserMenu lo soporta con `badgeCount`).
-      { key: 'notificaciones', label: 'Mis notificaciones', href: '/panel/notificaciones', icon: <BellOutlined /> },
+      // US-23: el total sin leer de la API (`no_leidas`), no el de las 5 recientes. Sin contador en 0.
+      { key: 'notificaciones', label: 'Mis notificaciones', href: '/panel/notificaciones', icon: <BellOutlined />, badgeCount: noLeidas || undefined },
     ]
-  }, [user, activeRole])
+  }, [user, activeRole, noLeidas])
+
+  // ─── Campanita ──────────────────────────────────────────────────────
+  // NOTA: `AppShell` todavía no pasa `onSelect` a `NotificationBell` (tocar un aviso
+  // no hace nada) y cuenta las no leídas con la lista recibida (con más de 5 muestra
+  // de menos). Son cambios de `@rentar/ui` pendientes del OK del PO (guía §6).
+  const notificacionesCampanita = useMemo(
+    () => recientes.map((aviso) => ({ id: aviso.id, title: aviso.titulo, date: aviso.fecha, read: aviso.leida })),
+    [recientes],
+  )
 
   // ─── "Viendo como" (solo cuentas con dos roles) ─────────────────────
   const hasTwoRoles = panelRoles.length > 1
@@ -208,6 +226,7 @@ function PanelShell({ children }: { children: ReactNode }) {
       activeKey={activeKey}
       user={{ name: `${user.nombre} ${user.apellido}`, role: activeRole, avatarUrl: user.avatarUrl, subtitle: isPanelRole(activeRole) ? ROLE_LABEL[activeRole] : undefined }}
       userMenuItems={userMenuItems}
+      notifications={notificacionesCampanita}
       onLogout={() => confirmarSalida(logout, 'cerrar-sesion')}
       mobileTitle={mobileTitle}
       activeRoleLabel={hasTwoRoles && isPanelRole(activeRole) ? ROLE_LABEL[activeRole] : undefined}

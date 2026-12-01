@@ -1087,3 +1087,72 @@ export interface MensajeResponse extends Mensaje {
   es_propio: boolean
   emisor: { id: number; nombre: string; apellido?: string | null }
 }
+
+// ─── Notificaciones (US-22 y US-23, Sprint 6) ───────────────────────────
+
+/**
+ * Los 18 tipos de aviso que crea la base (migración `20261201000000_us22_notificaciones.sql`).
+ * Copia de `TipoNotificacionDTO` (`apps/api/src/dtos/notificacion.dto.ts`).
+ */
+export type TipoNotificacionResponse =
+  | 'solicitud_recibida'
+  | 'solicitud_aceptada'
+  | 'solicitud_rechazada'
+  | 'solicitud_cancelada'
+  | 'reclamo_registrado'
+  | 'reclamo_en_proceso'
+  | 'reclamo_resuelto'
+  | 'reclamo_cancelado'
+  | 'contrato_enviado_firma'
+  | 'contrato_firmado_parte'
+  | 'contrato_vigente'
+  | 'contrato_rechazado'
+  | 'contrato_reabierto'
+  | 'contrato_descartado'
+  | 'pago_registrado'
+  | 'mensaje_nuevo'
+  | 'propiedad_pausada'
+  | 'propiedad_eliminada'
+
+/**
+ * Un aviso de `GET /api/v1/notificaciones` (existe). Copia de `NotificacionDTO`.
+ * `titulo` y `mensaje` ya vienen escritos en español: el front los muestra tal cual.
+ */
+export interface NotificacionResponse {
+  id: number
+  /** Rol con el que le llega el aviso, para cuentas que son locador y locatario. */
+  rol_destino: 'locador' | 'locatario'
+  tipo: TipoNotificacionResponse
+  titulo: string
+  mensaje: string
+  /** Referencias para armar el enlace. En `null` si no aplican o si el registro se borró. */
+  id_inmueble: number | null
+  id_solicitud: number | null
+  id_reclamo: number | null
+  id_contrato: number | null
+  id_cobro: number | null
+  id_conversacion: number | null
+  /** Cuántos hechos agrupa (mensajes sin leer de una conversación); en el resto, 1. */
+  cantidad: number
+  leida: boolean
+  fecha_lectura: string | null
+  fecha_creacion: string
+  /** Fecha del último hecho agrupado. La lista se ordena por este campo. */
+  fecha_actualizacion: string
+}
+
+/** `data` de `GET /api/v1/notificaciones`. Copia de `NotificacionesResultadoDTO`. */
+export interface NotificacionesResultadoResponse {
+  items: NotificacionResponse[]
+  /** Total de avisos que cumplen el filtro (no solo los de esta página). */
+  total: number
+  /** Total de avisos sin leer del usuario, sin importar el filtro. */
+  no_leidas: number
+  page: number
+  limit: number
+}
+
+/** `data` de `PATCH /api/v1/notificaciones/leidas`. Copia de `MarcarTodasLeidasDTO`. */
+export interface MarcarTodasLeidasResponse {
+  actualizadas: number
+}

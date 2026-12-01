@@ -11,6 +11,7 @@ export { propiedades, type PropiedadMock, type FotoMock, type AlquilerMock } fro
 export { reclamos, type FotoReclamoMock, type ReclamoMock } from './reclamos.mock'
 export { conversacionDeReclamo, conversaciones, mensajes, SIN_CUENTA_PREFIJO, type ConversacionMock, type MensajeMock } from './mensajes.mock'
 export { solicitudes, type SolicitudMock } from './solicitudes.mock'
+export { notificaciones, type NotificacionMock } from './notificaciones.mock'
 export { contratos, type ContratoMock, type FirmaMock, type FirmasMock } from './contratos.mock'
 export {
   cobrosDePeriodos,
