@@ -170,6 +170,8 @@ export interface ContratoPorSobre {
 export interface FirmanteRegistrado {
   recipient_id: string;
   estado_firma: string;
+  /** `usuario.id` del locador o locatario; `null` para un garante (no tiene cuenta). */
+  id_usuario: number | null;
 }
 
 /** Un aviso de DocuSign registrado para auditoría e idempotencia. */
@@ -363,7 +365,7 @@ export interface IContratoRepository {
     ip: string,
     hash: string
   ): Promise<FirmaResultado>;
-  registrarRechazo(envelopeId: string): Promise<FirmaResultado>;
+  registrarRechazo(envelopeId: string, idUsuario: number | null): Promise<FirmaResultado>;
   completarContrato(envelopeId: string): Promise<FirmaResultado>;
   registrarEvento(evento: EventoDocusign): Promise<{ id: number; yaProcesado: boolean }>;
   marcarEventoProcesado(id: number): Promise<void>;
@@ -699,7 +701,7 @@ export class ContratoRepository implements IContratoRepository {
     const [partes, garantes] = await Promise.all([
       supabase
         .from('contrato_x_usuario')
-        .select('docusign_recipient_id, estado_firma')
+        .select('id_usuario, docusign_recipient_id, estado_firma')
         .eq('id_contrato', idContrato)
         .in('tipo_firmante', [1, 2]),
       supabase.from('garante').select('docusign_recipient_id, estado_firma').eq('id_contrato', idContrato),
@@ -707,9 +709,18 @@ export class ContratoRepository implements IContratoRepository {
     if (partes.error) throw partes.error;
     if (garantes.error) throw garantes.error;
 
-    return [...(partes.data ?? []), ...(garantes.data ?? [])]
+    const filas = [
+      ...(partes.data ?? []),
+      ...(garantes.data ?? []).map(garante => ({ ...garante, id_usuario: null })),
+    ];
+
+    return filas
       .filter(fila => fila.docusign_recipient_id)
-      .map(fila => ({ recipient_id: fila.docusign_recipient_id as string, estado_firma: fila.estado_firma as string }));
+      .map(fila => ({
+        recipient_id: fila.docusign_recipient_id as string,
+        estado_firma: fila.estado_firma as string,
+        id_usuario: (fila.id_usuario as number | null) ?? null,
+      }));
   }
 
   /**
@@ -734,10 +745,15 @@ export class ContratoRepository implements IContratoRepository {
     return data as FirmaResultado;
   }
 
-  /** US-07: el contrato vuelve a borrador y se borran las firmas (`registrar_rechazo_contrato`). */
-  async registrarRechazo(envelopeId: string): Promise<FirmaResultado> {
+  /**
+   * US-07: el contrato vuelve a borrador y se borran las firmas (`registrar_rechazo_contrato`).
+   * `idUsuario` es quien rechazó (US-22: se avisa a la otra parte); `null` si fue un garante o no
+   * se pudo identificar, y se avisa al locador y al locatario.
+   */
+  async registrarRechazo(envelopeId: string, idUsuario: number | null): Promise<FirmaResultado> {
     const { data, error } = await getSupabaseAdmin().rpc('registrar_rechazo_contrato', {
       p_envelope_id: envelopeId,
+      p_id_usuario: idUsuario,
     });
     if (error) throw error;
     return data as FirmaResultado;

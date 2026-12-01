@@ -370,6 +370,40 @@ Conectado a `GET` y `POST /mensajes/conversaciones`, `GET /mensajes/conversacion
 | Eliminar uno del otro (falla) | Pasa: sin menú en los ajenos; el `DELETE` da 403 (humo) | Pasa |
 | Historial de hasta 100 mensajes (pasa) | Probada en mock (el chat de RCL-2026-0039 tiene 100 y usa el mismo service); en real no se crearon 101 mensajes en la base de la demo | Pasa |
 
+### US-22 y US-23 Notificaciones (backend; `/panel/notificaciones` sigue siendo un placeholder)
+
+Solo dentro de la plataforma: **no hay emails** y los garantes no reciben avisos. Endpoints en
+[`api-endpoints.md`](api-endpoints.md), "Notificaciones".
+
+Los avisos los crea la base (migración `20261201000000_us22_notificaciones.sql`), con triggers y
+tres funciones de contrato redefinidas. La API solo los consulta y los marca como leídos. Si crear
+un aviso falla, la operación principal sigue y queda un `WARNING` en el log de la base. No hay carga
+retroactiva. La migración `20261202000000_us22_textos_notificaciones.sql` pone el mes y el monto en
+el título del pago, y la propiedad en los textos de `reclamo_en_proceso` y `mensaje_nuevo`.
+
+| `tipo` | Cuándo | A quién |
+|---|---|---|
+| `solicitud_recibida`, `solicitud_cancelada` | El locatario envía o cancela | Locador |
+| `solicitud_aceptada`, `solicitud_rechazada` | Respuesta del locador, o rechazo automático al quedar vigente otro contrato | Locatario |
+| `reclamo_registrado`, `reclamo_resuelto`, `reclamo_cancelado` | Acciones del locatario | Locador |
+| `reclamo_en_proceso` | Primera respuesta del locador (no genera además `mensaje_nuevo`) | Locatario |
+| `contrato_enviado_firma` | Se guarda el sobre de DocuSign (si el envío falla, no hay aviso) | Locatario |
+| `contrato_firmado_parte` | Firma una parte o un garante y faltan firmas | Locador y locatario, menos quien firmó |
+| `contrato_vigente` | Firmaron todos | Locador y locatario |
+| `contrato_rechazado` | Rechazo de firma | La otra parte; las dos si rechazó un garante o no se identifica |
+| `contrato_reabierto` | El locador reabre un contrato pendiente de firma | Locatario |
+| `contrato_descartado` | El locador descarta un borrador que ya se había enviado | Locatario |
+| `pago_registrado` | El locador registra un cobro | Locatario |
+| `mensaje_nuevo` | Mensaje común o de reclamo; uno por conversación mientras esté sin leer (`cantidad`) | La otra parte |
+| `propiedad_pausada`, `propiedad_eliminada` | Cambio en una propiedad con solicitudes pendientes | Postulantes |
+
+`GET /mensajes/conversaciones/:id/mensajes` marca como leído el `mensaje_nuevo` de esa conversación.
+La base cambió `registrar_rechazo_contrato`: ahora recibe `p_id_usuario` (quién rechazó).
+
+Para el front (pendiente): conectar `NotificationBell` y `/panel/notificaciones`, armar el enlace
+con `tipo` y los `id_*`, y consultar la cantidad cada cierto tiempo (no hay tiempo real). Fuera de
+alcance por ahora: avisos por fecha (vencimientos, fin de contrato, ajustes) y borrado.
+
 ### US-27 Consultar mis alquileres (Sprint 3, tanda 4, `/panel/alquiler` y `/panel/alquileres`)
 
 Ficha y listado del locatario **conectados** a `GET /alquileres-locatario` y

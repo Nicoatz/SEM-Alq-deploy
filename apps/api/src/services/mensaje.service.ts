@@ -19,6 +19,7 @@ import {
 import { lookupRepository } from '../repositories/lookup.repository';
 import { IInmuebleRepository, inmuebleRepository } from '../repositories/inmueble.repository';
 import { IReclamoRepository, reclamoRepository } from '../repositories/reclamo.repository';
+import { INotificacionRepository, notificacionRepository } from '../repositories/notificacion.repository';
 
 export interface IniciarConversacionResultado {
   conversacion: ConversacionResponse;
@@ -31,7 +32,8 @@ export class MensajeService {
     private readonly mensajeRepo: IMensajeRepository = mensajeRepository,
     private readonly lookupRepo = lookupRepository,
     private readonly inmuebleRepo: Pick<IInmuebleRepository, 'findById'> = inmuebleRepository,
-    private readonly reclamoRepo: Pick<IReclamoRepository, 'findById'> = reclamoRepository
+    private readonly reclamoRepo: Pick<IReclamoRepository, 'findById'> = reclamoRepository,
+    private readonly notificacionRepo: Pick<INotificacionRepository, 'marcarLeidasDeConversacion'> = notificacionRepository
   ) {}
 
   private throwValidationError(message: string, statusCode = 400, codigo?: string): never {
@@ -403,6 +405,14 @@ export class MensajeService {
 
     // Hasta 100 mensajes cronológicamente ordenados
     const mensajes = await this.mensajeRepo.findByConversacionId(idConversacion, 100);
+
+    // US-23: al abrir la conversación, su aviso de mensajes queda leído. Si falla, los mensajes se
+    // muestran igual: solo queda en el log.
+    try {
+      await this.notificacionRepo.marcarLeidasDeConversacion(user.id, idConversacion);
+    } catch (error) {
+      console.error(`[mensajes] No se pudo marcar el aviso de la conversación ${idConversacion}:`, error);
+    }
 
     return mensajes.map(m => ({
       ...m,

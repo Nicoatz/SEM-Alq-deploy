@@ -180,7 +180,7 @@ export class ContratoFirmaService {
       this.throwError('El contrato todavía no tiene el sobre de firma listo.', 409, 'SOBRE_NO_DISPONIBLE');
     }
 
-    const resultado = await this.contratoRepo.registrarRechazo(contrato.envelope_id);
+    const resultado = await this.contratoRepo.registrarRechazo(contrato.envelope_id, user.id);
 
     if (!resultado.success) {
       this.throwError(resultado.message, resultado.statusCode, resultado.codigo);
