@@ -9,6 +9,7 @@ import {
   FiltrosInmueblesDisponiblesDTO,
   InmueblesDisponiblesResultadoDTO,
   UpdateInmuebleDTO,
+  MisAlquileresDTO,
 } from '../dtos';
 import { getSupabaseAdmin } from '../config/supabase';
 import { lookupRepository } from './lookup.repository';
@@ -41,6 +42,7 @@ export interface IInmuebleRepository {
     idLocador: number,
     data: UpdateInmuebleDTO
   ): Promise<InmuebleDTO | null>;
+  findMisAlquileresEnriched(locadorId: number, filtros?: FiltrosMisAlquileresDTO): Promise<MisAlquileresDTO[]>;
 }
 
 export class InmuebleRepository implements IInmuebleRepository {
@@ -397,6 +399,23 @@ async eliminarLogicamente(
     }
   
     return (resultado?.[0] ?? null) as InmuebleDTO | null;
+  }
+
+  async findMisAlquileresEnriched(locadorId: number, filtros?: FiltrosMisAlquileresDTO): Promise<MisAlquileresDTO[]> {
+    const { data, error } = await getSupabaseAdmin().rpc(
+      'listar_mis_alquileres_locador',
+      {
+        p_id_locador: locadorId,
+        p_barrio: filtros?.barrio ?? null,
+        p_tipo: filtros?.tipo ?? null,
+        p_estado: filtros?.estado ?? null,
+        p_reclamos: filtros?.reclamos ?? null
+      }
+    );
+
+    if (error) throw error;
+    const rows = (data ?? []) as unknown as Array<{ payload: MisAlquileresDTO }>;
+    return rows.map(row => row.payload).filter(Boolean);
   }
 }
 

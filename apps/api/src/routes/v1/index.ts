@@ -16,6 +16,7 @@ import webhooksRoutes from './webhooks.routes';
 import mensajesRoutes from './mensajes.routes';
 import reclamosRoutes from './reclamos.routes';
 import notificacionesRoutes from './notificaciones.routes';
+import reportesCobrosRoutes from './reportes-cobros.routes';
 
 const v1Router = Router();
 
@@ -38,5 +39,6 @@ v1Router.use('/notificaciones', notificacionesRoutes);
 v1Router.use('/firma-garante', firmaGaranteRoutes);
 // Lo llama DocuSign (sin sesión): se autentica con la firma HMAC del aviso.
 v1Router.use('/webhooks', webhooksRoutes);
+v1Router.use('/reportes/cobros', reportesCobrosRoutes);
 
 export default v1Router;
