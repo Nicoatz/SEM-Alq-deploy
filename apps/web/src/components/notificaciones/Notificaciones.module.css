@@ -8,8 +8,11 @@
   max-width: 100%;
 }
 
+/* Dos filas de pastillas: estado arriba, tipo abajo (en móvil, cada una con scroll horizontal). */
 .toolbar {
   display: flex;
+  flex-direction: column;
+  gap: 0.625rem;
   min-width: 0;
 }
 

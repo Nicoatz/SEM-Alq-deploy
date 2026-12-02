@@ -18,7 +18,7 @@
  *
  * Quién lo usa: `NotificacionesProvider#abrir` (la campanita y la página).
  */
-import type { Notificacion } from './tipos'
+import type { CategoriaNotificacion, Notificacion } from './tipos'
 
 /** Ruta a la que lleva el aviso, o `null` si no hay a dónde ir. */
 export function enlaceDeNotificacion(aviso: Pick<Notificacion, 'tipo' | 'rolDestino' | 'propiedadId' | 'reclamoId' | 'contratoId' | 'conversacionId'>): string | null {
@@ -83,3 +83,34 @@ export function familiaDeNotificacion(tipo: Notificacion['tipo']): FamiliaNotifi
       return 'mensaje'
   }
 }
+
+/**
+ * Categoría del filtro por tipo (US-23), igual que `TIPOS_POR_CATEGORIA` del back
+ * (`apps/api/src/dtos/notificacion.dto.ts`). La usa la rama mock para filtrar.
+ * NOTA: `propiedad_pausada` y `propiedad_eliminada` van en "solicitudes": avisan
+ * sobre las solicitudes pendientes del postulante.
+ */
+export function categoriaDeNotificacion(tipo: Notificacion['tipo']): CategoriaNotificacion {
+  switch (familiaDeNotificacion(tipo)) {
+    case 'pago':
+      return 'cobros'
+    case 'reclamo':
+      return 'reclamos'
+    case 'contrato':
+      return 'contratos'
+    case 'mensaje':
+      return 'mensajes'
+    case 'solicitud':
+    case 'propiedad':
+      return 'solicitudes'
+  }
+}
+
+/** Texto de cada categoría, en el orden de las pastillas del diseño. */
+export const CATEGORIAS_NOTIFICACION: readonly { value: CategoriaNotificacion; label: string }[] = [
+  { value: 'cobros', label: 'Cobros' },
+  { value: 'reclamos', label: 'Reclamos' },
+  { value: 'contratos', label: 'Contratos' },
+  { value: 'mensajes', label: 'Mensajes' },
+  { value: 'solicitudes', label: 'Solicitudes' },
+]

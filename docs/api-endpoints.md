@@ -733,7 +733,7 @@ aviso: [`HANDOFF-BACKEND.md`](HANDOFF-BACKEND.md) §7, "US-22 y US-23".
 
 | Método y ruta | Auth | Estado | US | Body / query | Respuesta (`data`) |
 |---|---|---|---|---|---|
-| `GET /notificaciones` | Bearer | conectado (`listarNotificaciones`; la campanita pide `limit=5`) | US-23 | `estado=todas\|no_leidas`, `categoria=cobros\|reclamos\|contratos\|mensajes\|solicitudes` (opcional; propiedad pausada o eliminada va en solicitudes), `page`, `limit` (20 por defecto, hasta 100) | `{ items, total, no_leidas, page, limit }` (`total` respeta estado y categoría; `no_leidas` es siempre el total del usuario). 400 parámetro inválido |
+| `GET /notificaciones` | Bearer | conectado (`listarNotificaciones`; la campanita pide `limit=5`; `categoria` conectada el 02/12, probada en mock) | US-23 | `estado=todas\|no_leidas`, `categoria=cobros\|reclamos\|contratos\|mensajes\|solicitudes` (opcional; propiedad pausada o eliminada va en solicitudes), `page`, `limit` (20 por defecto, hasta 100) | `{ items, total, no_leidas, page, limit }` (`total` respeta estado y categoría; `no_leidas` es siempre el total del usuario). 400 parámetro inválido |
 | `GET /notificaciones/no-leidas/cantidad` | Bearer | sin uso (la lista ya trae `no_leidas`) | US-23 | — | `{ no_leidas }` |
 | `PATCH /notificaciones/:id/leida` | Bearer (dueño) | conectado (`marcarNotificacionLeida`) | US-23 | — | La notificación. Repetirlo no cambia nada. 404 si es ajena o no existe |
 | `PATCH /notificaciones/leidas` | Bearer | conectado (`marcarTodasLasNotificacionesLeidas`) | US-23 | — | `{ actualizadas }` |
@@ -742,13 +742,27 @@ Cada item: `id`, `rol_destino`, `tipo`, `titulo`, `mensaje`, `id_inmueble`, `id_
 `id_reclamo`, `id_contrato`, `id_cobro`, `id_conversacion` (en `null` si no aplican), `cantidad`,
 `leida`, `fecha_lectura`, `fecha_creacion`, `fecha_actualizacion` (la lista se ordena por esta).
 
+## Reportes de cobros (US-28) · conectados en el front (02/12)
+
+En `develop` desde el 01/12 (6c09987). Front: `services/reportes.service.ts`, probado en mock; sin
+probar en real. Rutas en `apps/api/src/routes/v1/reportes-cobros.routes.ts`. Requieren la migración
+`supabase/migrations/20261201000003_us28_reportes_cobros.sql`. Observaciones para backend:
+[`HANDOFF-BACKEND.md`](HANDOFF-BACKEND.md) §7, "US-28".
+
+| Método y ruta | Auth | Estado | US | Query | Respuesta (`data`) |
+|---|---|---|---|---|---|
+| `GET /reportes/cobros` | Bearer + rol `locador` | conectado (`obtenerReporteCobros`) | US-28 | `rango=ultimos_12\|ultimos_6\|anio_actual\|personalizado` (por defecto `ultimos_12`); `desde` y `hasta` (`AAAA-MM`, solo con `personalizado`); `id_inmueble` | `{ rango: { tipo, desde, hasta }, id_inmueble, resumen: { cobrado_en_periodo, no_cobrado, promedio_mensual, cobrabilidad, variacion_cobrado }, mensual[], por_propiedad[], cantidad_propiedades, sin_datos }`. 400 filtros inválidos o propiedad ajena |
+| `GET /reportes/cobros/csv` | Bearer + rol `locador` | conectado (`exportarReporteCobrosCsv`) | US-28 | Los mismos | `text/csv` (sin sobre), separado por `;`, con BOM |
+| `GET /reportes/cobros/pdf` | — | **no existe** (el front imprime la hoja) | US-28 | Los mismos | — |
+
 ## Panel del locador (`/panel`)
 
 Módulos de sprints futuros. En modo real, las funciones devuelven vacío (con `TODO(backend)`) y la
-pantalla muestra sus estados vacíos; los conteos de propiedades salen de `GET /mis-alquileres`.
+pantalla muestra sus estados vacíos; los conteos de propiedades salen de `GET /mis-alquileres/resumen`.
 
 | Método y ruta | Auth | Estado | US del módulo | Service | Respuesta (`data`) |
 |---|---|---|---|---|---|
+| `GET /mis-alquileres/resumen` | Bearer + rol `locador` | conectado (01/12, `develop` 1571a41) | sin US en Sprint 0 (mapa A3) | `propiedades.service#obtenerResumenMisPropiedades` | `{ total, alquiladas, publicadas, nuevas_este_mes }` (`nuevas_este_mes` siempre `null` por ahora) |
 | `GET /panel/cobros` | Bearer | pendiente (propuesto) | US-08, US-09 | `panel.service#getResumenCobros` | `ResumenCobros` |
 | `GET /reclamos?rol=locador` | Bearer + rol `locador` | conectado (cierre del Sprint 5); reemplaza al `GET /panel/reclamos` propuesto | US-15 | `panel.service#getResumenReclamos` | `ReclamoResponse[]` → `ResumenReclamos` (abiertos, sin responder = abiertos, los más recientes) |
 | `GET /panel/contratos?dias=60` | Bearer | pendiente (propuesto) | US-05 a US-07 | `panel.service#getEventosContratos` | `EventoContratoPanel[]` |

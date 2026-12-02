@@ -18,8 +18,8 @@ import type {
   ReclamosFiltro,
 } from '@rentar/shared-types'
 
-/** Filas por página del listado de propiedades. */
-export const MIS_PROPIEDADES_PAGE_SIZE = 8
+/** Filas por página: el diseño pagina recién a partir de 20 ("No hay paginación con 7 filas"). */
+export const MIS_PROPIEDADES_PAGE_SIZE = 20
 
 /** Sin filtros: todas las propiedades, las más recientes primero. */
 export const FILTROS_INICIALES: MisPropiedadesFiltros = {

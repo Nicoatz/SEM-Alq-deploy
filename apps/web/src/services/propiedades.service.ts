@@ -349,9 +349,21 @@ export async function listarMisPropiedades(): Promise<PropiedadLocador[]> {
   return items.map(misAlquileresItemToPropiedadLocador)
 }
 
+/** Pedido de `/mis-alquileres/resumen` en vuelo: ver la NOTA de `obtenerResumenMisPropiedades`. */
 let resumenMisPropiedadesEnCurso: Promise<ResumenMisAlquileresLocador> | null = null
 
-/** Conteos ligeros para el panel; no descarga fotos ni datos de cada propiedad. */
+/**
+ * Conteos de propiedades del locador (cargadas, alquiladas, publicadas y
+ * nuevas este mes) para las StatCards del inicio y el resumen por rol.
+ * Cubre: sin US en Sprint 0 (mapa A3, inicio del locador).
+ * @backend GET /api/v1/mis-alquileres/resumen   (existe · token + rol locador) → ResumenMisAlquileresLocador
+ * @returns ResumenMisAlquileresLocador (en mock, contado sobre el elenco del locador)
+ * @throws {ServiceError} `unauthorized` sin sesión; `forbidden` si la cuenta no es locadora.
+ *
+ * NOTA: solo trae cantidades, sin fotos ni contratos, para no bajar todo
+ * `/mis-alquileres` en el inicio. El panel y el resumen por rol lo piden a la
+ * vez: si ya hay un pedido en vuelo se reutiliza, así sale uno solo.
+ */
 export async function obtenerResumenMisPropiedades(): Promise<ResumenMisAlquileresLocador> {
   if (USE_MOCKS) {
     await delay()

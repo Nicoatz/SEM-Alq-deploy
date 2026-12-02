@@ -17,7 +17,8 @@
  * Quién lo usa: `lib/notificaciones/NotificacionesProvider.tsx` y
  * `components/notificaciones/Notificaciones.tsx`.
  */
-import type { FiltroNotificaciones, PaginaNotificaciones } from '@/lib/notificaciones/tipos'
+import { categoriaDeNotificacion } from '@/lib/notificaciones/enlace'
+import type { CategoriaNotificacion, FiltroNotificaciones, PaginaNotificaciones } from '@/lib/notificaciones/tipos'
 import { errorDeNotificaciones, MARCAR_LEIDAS_ERROR_MESSAGE, NOTIFICACIONES_ERROR_MESSAGE, paginaDeDto } from './adapters/notificacion.adapter'
 import { notificacionMockToVista, readNotificacionesMock } from './adapters/notificacion-mock.adapter'
 import { apiRequest } from './shared/apiClient'
@@ -37,6 +38,8 @@ const LIMITE_MAXIMO = 100
 export interface OpcionesListarNotificaciones {
   /** Por defecto, `'todas'`. */
   filtro?: FiltroNotificaciones
+  /** Tipo de aviso; sin valor (o `null`), todos los tipos. */
+  categoria?: CategoriaNotificacion | null
   /** Desde 1. */
   pagina?: number
   /** Por defecto 20 (como la API); máximo 100. */
@@ -45,11 +48,13 @@ export interface OpcionesListarNotificaciones {
 
 /**
  * US-23 — los avisos del usuario en sesión, el más reciente primero (por
- * `fecha_actualizacion`), con el total del filtro y el total sin leer.
- * @backend GET /api/v1/notificaciones?estado=todas|no_leidas&page=&limit=   (existe; en `develop` desde el 01/12) → NotificacionesResultadoDTO
+ * `fecha_actualizacion`), con el total de los filtros y el total sin leer.
+ * Los dos filtros se combinan: "No leídas" + "Reclamos" trae los reclamos sin leer.
+ * @backend GET /api/v1/notificaciones?estado=todas|no_leidas&categoria=&page=&limit=   (existe; `categoria` en `develop` desde el 02/12, aad67a6) → NotificacionesResultadoDTO
+ * `total` respeta el estado y la categoría; `no_leidas` es siempre el total del usuario.
  * @throws {ServiceError} `unauthorized` sin sesión; `network` / `server` con {@link NOTIFICACIONES_ERROR_MESSAGE}.
  */
-export async function listarNotificaciones({ filtro = 'todas', pagina = 1, limite = 20 }: OpcionesListarNotificaciones = {}): Promise<PaginaNotificaciones> {
+export async function listarNotificaciones({ filtro = 'todas', categoria = null, pagina = 1, limite = 20 }: OpcionesListarNotificaciones = {}): Promise<PaginaNotificaciones> {
   const limiteValido = Math.min(Math.max(1, limite), LIMITE_MAXIMO)
   if (USE_MOCKS) {
     await delay(300)
@@ -57,7 +62,9 @@ export async function listarNotificaciones({ filtro = 'todas', pagina = 1, limit
     const delUsuario = readNotificacionesMock()
       .filter((aviso) => aviso.userId === userId)
       .sort((a, b) => Date.parse(b.fecha) - Date.parse(a.fecha))
-    const filtrados = filtro === 'no_leidas' ? delUsuario.filter((aviso) => !aviso.leida) : delUsuario
+    // Como la API: se filtra antes de contar, y `noLeidas` sale de todos los del usuario.
+    const porEstado = filtro === 'no_leidas' ? delUsuario.filter((aviso) => !aviso.leida) : delUsuario
+    const filtrados = categoria ? porEstado.filter((aviso) => categoriaDeNotificacion(aviso.tipo) === categoria) : porEstado
     const desde = (pagina - 1) * limiteValido
     return {
       items: filtrados.slice(desde, desde + limiteValido).map(notificacionMockToVista),
@@ -67,7 +74,8 @@ export async function listarNotificaciones({ filtro = 'todas', pagina = 1, limit
   }
   try {
     const data = await apiRequest<NotificacionesResultadoResponse>('/notificaciones', {
-      query: { estado: filtro, page: pagina, limit: limiteValido },
+      // `apiRequest` omite los `undefined`: sin categoría, el parámetro no viaja.
+      query: { estado: filtro, categoria: categoria ?? undefined, page: pagina, limit: limiteValido },
     })
     return paginaDeDto(data)
   } catch (error) {

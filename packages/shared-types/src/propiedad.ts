@@ -270,7 +270,14 @@ export interface PropiedadLocador {
   availableFrom: string | null
 }
 
-/** Conteos ligeros para el panel del locador; `nuevas_este_mes` no existe hasta persistir fecha de alta. */
+/**
+ * Conteos de propiedades del locador para las StatCards del panel de inicio
+ * (sin US en Sprint 0, mapa A3). Es el DTO de `GET /mis-alquileres/resumen`
+ * tal cual (por eso en snake_case): solo cuenta las propiedades activas.
+ *
+ * TODO(backend): `nuevas_este_mes` llega siempre `null` en real (el back dice
+ * que falta la fecha de alta), así que el "+N este mes" solo se ve en mock.
+ */
 export interface ResumenMisAlquileresLocador {
   total: number
   alquiladas: number

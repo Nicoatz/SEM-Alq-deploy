@@ -30,6 +30,7 @@ import { LOGO } from '@rentar/ui/src/assets/logo'
 import { ETIQUETA_MEDIO } from '@/lib/cobros/medios'
 import { montoEnLetras } from '@/lib/cobros/montoEnLetras'
 import { useServiceCall } from '@/lib/hooks/useServiceCall'
+import { guardarArchivo } from '@/lib/utils/archivos'
 import { descargarComprobantePdf, getComprobanteDePeriodo, PDF_COMPROBANTE_DISPONIBLE } from '@/services/cobros.service'
 import { ServiceError } from '@/services/shared/errors'
 import styles from './HojaComprobante.module.css'
@@ -145,16 +146,6 @@ function Hoja({ comprobante }: { comprobante: Comprobante }) {
       </p>
     </article>
   )
-}
-
-/** Baja un archivo con su nombre. */
-function guardarArchivo(archivo: Blob, nombre: string): void {
-  const url = URL.createObjectURL(archivo)
-  const enlace = document.createElement('a')
-  enlace.href = url
-  enlace.download = nombre
-  enlace.click()
-  URL.revokeObjectURL(url)
 }
 
 /** El comprobante con sus acciones. */

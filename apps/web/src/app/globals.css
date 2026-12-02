@@ -72,3 +72,26 @@ body {
     border: none;
   }
 }
+
+/*
+ * "Exportar a PDF" del reporte de cobros (US-28): se imprime solo la hoja del
+ * reporte, sin el menú, los filtros ni los botones. Va acá por lo mismo que la
+ * regla del comprobante: oculta el resto de la página.
+ */
+@media print {
+  body:has([data-reporte-hoja]) * {
+    visibility: hidden;
+  }
+
+  body [data-reporte-hoja],
+  body [data-reporte-hoja] * {
+    visibility: visible;
+  }
+
+  body [data-reporte-hoja] {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+  }
+}

@@ -916,3 +916,15 @@ y el ejemplo "por las 2 partes"), `IndexBadge` (CAC y "Sin ajuste"), el bundle y
   `useEffectEvent` y de `React.use(`. No se probó en las plantillas: corren en la app, después de subir.
 - **No correr `finalize_plan` con la terminal parada en `ds-bundle/`:** con `localDir` relativo busca
   `ds-bundle/ds-bundle`. Usar la ruta absoluta.
+
+## `HistogramaCobros` (US-28, 02/12/2026): candidato a `@rentar/ui`, sin subir
+
+El diseño "Reportes de cobros" lo marca como "Histograma: a construir en @rentar/ui". Por ahora vive en
+`apps/web/src/components/reportes/HistogramaCobros.tsx` (con su `.module.css` y `LeyendaHistograma`):
+pasarlo al paquete es un cambio del design system y se consulta antes con el PO. Si se aprueba, sumar
+su tarjeta al catálogo y al bundle de `/design-sync`.
+
+- Barras apiladas cobrado / pendiente / vencido con `--rentar-color-blue`, `--rentar-color-sky` y
+  `--rentar-status-error-bg` + borde; eje desde $0 con escala "redonda"; mes en curso resaltado.
+- En móvil (< 640 px) pasa a filas con barras horizontales, solo de los meses con períodos.
+- Al imprimir mantiene los colores (`print-color-adjust: exact`) y la versión de escritorio.

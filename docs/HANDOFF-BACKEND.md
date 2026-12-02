@@ -167,11 +167,12 @@ faltan datos o una parte (ver sección 7); **pendiente** = no existe o el front 
 | `POST /registrar-usuario` | `/registro` | **Conectado** (sin `rol`: el back registra locatario) |
 | `GET /inmuebles/disponibles` | `/buscar`, landing | **Conectado**: desde ce677a4 (29/09) filtra, ordena y pagina (probado el 06/10). La landing pide `limit=6`; `/buscar` todavía trae todas y filtra en el cliente (sección 7). Tarda 7–10 s |
 | `GET /inmuebles/disponibles/:id` | `/propiedad/[id]` (US-41) | **Conectado** (09/10, revisado contra la base real): la usa `getPropiedad`, con `Authorization` si hay sesión (la ruta lo ignora). Todavía le faltan dueño, estado, condiciones, medios de pago y si el usuario ya la solicitó: esas secciones no se muestran (sección 7, US-41) |
-| `GET /mis-alquileres` | `/panel/propiedades`, conteos de `/panel`; **puente** del detalle y la edición del locador (US-03, US-04) | **Parcial**: desde el 29/09 trae locatario, próximo ajuste y si tiene reclamos sin resolver (el front los suma en el próximo PR); siguen faltando pagos y fecha de alta |
+| `GET /mis-alquileres` | `/panel/propiedades`, filtro "Propiedad" de `/panel/reportes`; **puente** del detalle y la edición del locador (US-03, US-04) | **Parcial**: desde el 29/09 trae locatario, próximo ajuste y si tiene reclamos sin resolver (el front los suma en el próximo PR); siguen faltando pagos y fecha de alta |
 | `POST /inmuebles` | Alta | **Conectado** (29/09): alta real de punta a punta desde la pantalla, con fotos en Storage; cualquier rol, y suma el rol locador |
 | Supabase Storage, bucket `fotos-propiedades` | Alta | **Conectado** (29/09): el alta sube las fotos y, si falla, las borra (desde el 30/09, con la política de SELECT; sección 8) |
 | `GET /locadores/:idLocador/barrios` | — | Existe desde el 29/09 (Bearer + rol locador; solo el propio id). El front no la usa: arma los barrios del filtro de US-02 con sus propias propiedades |
-| `GET /usuarios/me/contextos` | "Viendo como" del UserMenu | **Pendiente** (propuesto; hoy se arma en el front con `/mis-alquileres`) |
+| `GET /usuarios/me/contextos` | "Viendo como" del UserMenu | **Pendiente** (propuesto; hoy se arma en el front con `/mis-alquileres/resumen`) |
+| `GET /mis-alquileres/resumen` | StatCards de `/panel` (locador) y "Viendo como" | **Conectado** (01/12, `develop` 1571a41, lo conectó backend): `total`, `alquiladas`, `publicadas`. `nuevas_este_mes` llega siempre `null` (§7, "`/panel` (inicio del locador)") |
 | `GET /catalogos/ubicaciones` | Filtros de ubicación | **Pendiente** (propuesto; hoy se arman con los datos) |
 | `GET /cobros-locador/historial`, `GET /cobros-locatario`, `GET /cobros/:id` | `/panel/cobros`, `/panel/pagos` (US-09) | **Implementado en API** (04/11): historial, pagos, detalle común con autorización por relación, mora, saldo, URLs temporales e historial de eventos. Pendiente aplicar `20261104000000_us09_consultar_cobro.sql` e integrar el frontend |
 | `GET /panel/cobros`, `/panel/contratos` | `/panel` | **Pendiente** (módulos de sprints futuros; en modo real se muestran vacíos) |
@@ -180,6 +181,7 @@ faltan datos o una parte (ver sección 7); **pendiente** = no existe o el front 
 | `PATCH /reclamos/:id/resolver`, `/cancelar`; `GET`, `POST /mensajes/conversaciones/:id/mensajes`; `DELETE /mensajes/:id` | `/panel/reclamos/[id]` (US-15 a US-18) | **Conectados** (Sprint 5, Tanda B, 25/11); probados en real |
 | `GET`, `POST /mensajes/conversaciones`, `GET /mensajes/conversaciones/:id` | `/panel/mensajes` (US-24) | **Conectados** (Sprint 5, Tanda C, 25/11); probados en real. Ver §7, "US-24" |
 | `GET /notificaciones`, `PATCH /notificaciones/:id/leida`, `PATCH /notificaciones/leidas` | `/panel/notificaciones`, campanita y contador del UserMenu (US-22 y US-23) | **Conectados** (01/12, `feature/vistas`); probados en real el 01/12 (mensajes, reclamo y solicitud; sin pago ni contratos). `GET /notificaciones/no-leidas/cantidad` no se usa: la lista ya trae `no_leidas`. Ver §7, "US-22 y US-23" |
+| `GET /reportes/cobros`, `GET /reportes/cobros/csv` | `/panel/reportes` (US-28) | **Conectados** (02/12, `feature/vistas`; API del 01/12, `develop` 6c09987). Probados en mock; **sin probar en real**. El PDF lo arma el front con la impresión del navegador. Ver §7, "US-28" |
 | `GET /solicitudes/recibidas?estado=pendiente` | `/panel` (inicio del locador) | **Conectado** (13/10, tanda 5): `panel.service#getSolicitudesPendientes` |
 | `POST /solicitudes`, `GET /solicitudes/preparar`, `GET /solicitudes/mias`, `GET /solicitudes/recibidas`, `PATCH /solicitudes/:id/{aceptar,rechazar,cancelar}` | `/propiedad/[id]` (US-35), `/panel/mis-solicitudes` y `/panel/solicitudes` (US-36 a US-38) | **Conectado** (13/10, tanda 5; `develop` 0060e0a). Errores traducidos en `solicitud.adapter.ts`. Brechas en §7, "US-35 a US-38" |
 | `GET /solicitudes/:id` | Detalle del postulante (US-36) | **Pendiente** (propuesto). Puente: `getSolicitudRecibida` filtra `GET /recibidas?inmueble=` en el cliente (§7, brecha 5) |
@@ -371,6 +373,39 @@ Conectado a `GET` y `POST /mensajes/conversaciones`, `GET /mensajes/conversacion
 | Eliminar uno del otro (falla) | Pasa: sin menú en los ajenos; el `DELETE` da 403 (humo) | Pasa |
 | Historial de hasta 100 mensajes (pasa) | Probada en mock (el chat de RCL-2026-0039 tiene 100 y usa el mismo service); en real no se crearon 101 mensajes en la base de la demo | Pasa |
 
+### US-28 Generar y emitir histogramas de cobros (Sprint 6, `/panel/reportes`)
+
+Endpoints en [`api-endpoints.md`](api-endpoints.md), "Reportes de cobros". Front:
+`services/reportes.service.ts` (rama real con `adapters/reporte.adapter.ts`; rama mock con
+`lib/reportes/calculo.ts`, que copia las reglas de `ReporteCobroService` para que mock y real muestren
+lo mismo con los mismos datos). Diseño: Claude Design, "Reportes de cobros (US-28)".
+
+Qué hace la pantalla: filtro por propiedad (las de `GET /mis-alquileres`) y por rango (los cuatro del
+back; el personalizado no acepta "desde" posterior a "hasta" ni más de 60 meses, y no se pide al back
+si no es válido), las cuatro tarjetas, el histograma de barras apiladas (horizontales en móvil), la
+tabla "esperado contra cobrado" por mes, el desglose por propiedad y el estado vacío.
+
+- **"Exportar a CSV"** baja `GET /reportes/cobros/csv` con los mismos filtros (en mock lo arma
+  `lib/reportes/csv.ts` con el mismo formato). Nombre: `rentar-cobros-<desde>_<hasta>.csv`.
+- **"Exportar a PDF"** abre la impresión del navegador con una hoja armada para eso (encabezado,
+  tarjetas, histograma, tabla y desglose; sin menú ni filtros), como el comprobante en mock (US-10).
+  El usuario elige "Guardar como PDF". Si se quiere un archivo sin el diálogo, hace falta
+  `GET /reportes/cobros/pdf` (no existe).
+- **Datos del elenco:** los períodos de prueba son de agosto y septiembre de 2026, así que el
+  histograma de los últimos 12 meses muestra dos barras.
+
+**Observaciones para backend (revisión del 02/12 de 6c09987):**
+
+| # | Qué pasa | Qué proponemos |
+|---|---|---|
+| R-1 | **Un solo período inconsistente tira el reporte entero con 500**: `calcularPeriodo` corta si el cobro difiere del exigible en más de $0,01 (por ejemplo, mora calculada con otra fecha o zona horaria) o si `estado` no coincide con el cobro. | Registrar el caso en el log y seguir con el resto. El front muestra "No pudimos calcular el reporte" con Reintentar, pero no hay forma de salir del error. |
+| R-2 | **"Año en curso" incluye los meses que todavía no llegaron:** sus períodos suman a "No cobrado" y el promedio mensual divide por 12. En septiembre, "No cobrado" incluye octubre a diciembre. | Que lo decida el PO: cortar el rango (o al menos "No cobrado" y el promedio) en el mes actual. Mientras tanto, la pantalla avisa al pie del histograma que los meses futuros muestran lo que vence. |
+| R-3 | La consulta filtra `inmueble.activo = true`: lo cobrado de una propiedad dada de baja (US-04) desaparece del reporte histórico. | Incluir las inactivas en el reporte (no en el filtro). |
+| R-4 | "Vencido" es `hoy > fecha_vencimiento`, en UTC y sin días de gracia: después de las 21 h de Argentina ya cuenta el día siguiente. | Usar el mismo criterio que US-09 (`/cobros-locador/historial`). |
+| R-5 | CSV: la fila "Propiedad" lleva el id y no la dirección, y "Cobrabilidad" va sin `%`. Los decimales van con punto (Excel en español los puede leer como texto). | Dirección en la fila y redondear o usar coma decimal. |
+| R-6 | `obtener_reportes_cobros_locador` y `listar_mis_alquileres_locador` se crean sin `REVOKE ... FROM PUBLIC, anon, authenticated` ni `SET search_path`. Hoy RLS (sin políticas) evita que se filtre algo, pero la de `/mis-alquileres/resumen` sí lo hace bien. | Igualarlas a esa migración. |
+| R-7 | (No es de US-28: viene de antes y quedó copiado en `listar_mis_alquileres_locador`.) "Tiene reclamos sin resolver" es `id_estado_reclamo <> 3`, así que los **cancelados** (4) cuentan como abiertos. Pasa también en `inmueble.repository#poseeReclamosNoResueltos`. | `NOT IN (3, 4)`. |
+
 ### US-22 y US-23 Notificaciones (Sprint 6, `/panel/notificaciones`, campanita y UserMenu)
 
 Solo dentro de la plataforma: **no hay emails** y los garantes no reciben avisos. Endpoints en
@@ -413,9 +448,20 @@ Fuera de alcance por ahora: avisos por fecha (vencimientos, fin de contrato, aju
   leídas o de cargar los mensajes de un chat. Si falla en segundo plano, conserva lo último.
 - Tocar un aviso lo marca leído, cambia al rol de `rol_destino` si no es el activo y navega
   (pregunta antes si hay cambios sin guardar, US-21).
-- `GET /notificaciones` acepta `categoria` (cobros, reclamos, contratos, mensajes, solicitudes) desde la rama `feature/consultar_notificacion`; el front todavía no la usa (sin contadores por categoría).
 - `/panel/notificaciones`: filtro Todas / No leídas, "Marcar todo como leído" (confirma con más de
   20), grupos por día con `fecha_actualizacion` y "Ver N anteriores" sin ids repetidos.
+- **Filtro por tipo (02/12, `develop` aad67a6; front en `feature/vistas`, probado en mock):**
+  `GET /notificaciones` acepta `categoria` (cobros, reclamos, contratos, mensajes, solicitudes;
+  propiedad pausada o eliminada va en solicitudes). En la pantalla es una segunda fila de pastillas,
+  "Todos los tipos" y las cinco categorías, **sin contador** (la API no da cantidades por categoría),
+  que se combina con Todas / No leídas. La categoría viaja también en "Ver N anteriores". El subtítulo
+  y el contador de "Todas" no cambian con la categoría. Sin avisos de un tipo: "No tenés
+  notificaciones de cobros" con "Ver todas" (limpia los dos filtros). "Marcar todo como leído" marca
+  todas: con una categoría elegida, la confirmación lo aclara. La campanita no filtra. La categoría
+  no se guarda al salir de la pantalla.
+  NOTA: la guía de backend pedía llamar a `marcarTodas.pedir()` al cambiar de categoría, "igual que
+  `cambiarFiltro`". No se hizo: `cambiarFiltro` no lo llama, y hacerlo marcaría todo como leído (o
+  abriría la confirmación) con solo tocar una pastilla.
 - "Mis notificaciones" del UserMenu lleva `no_leidas` como contador.
 - Campanita (`@rentar/ui`, OK del PO del 01/12): las últimas 5 con título y mensaje, el badge con
   `no_leidas`, "Ver todas las notificaciones" y "Marcar todo como leído"; tocar un aviso hace lo mismo
@@ -1211,8 +1257,13 @@ locatario (US-11, US-12) es de otro sprint.
 
 Cobros, reclamos y contratos son módulos de sprints futuros. En modo real esos bloques
 se muestran vacíos ("Todavía no hay cobros registrados", etc.), no con error. Los conteos de
-propiedades salen del `/mis-alquileres` real, y las solicitudes pendientes, de
+propiedades salen de `GET /mis-alquileres/resumen` (01/12, `develop` 1571a41, solo cantidades), y las
+solicitudes pendientes, de
 `GET /solicitudes/recibidas?estado=pendiente` (tanda 5). Rutas propuestas: [`api-endpoints.md`](api-endpoints.md#panel-del-locador-panel).
+
+**`nuevas_este_mes` llega siempre `null`** en `/mis-alquileres/resumen`, así que el "+N este mes" de
+"Propiedades cargadas" solo se ve en mock. El back dice que falta guardar la fecha de alta; confirmar,
+porque `inmueble` parece tener `created_at` (`inmueble.repository#create` lo excluye).
 
 ## 8. Bucket de fotos
 
@@ -1762,7 +1813,8 @@ sesión dura hasta cerrarla).
 | `/panel/reclamos/nuevo` (US-14, Sprint 5) | `reclamo-nuevo-page`, `reclamo-nuevo-form`, `reclamo-nuevo-propiedad` (+ `-error`), `reclamo-nuevo-tipo-<pintura\|reparacion_inmueble\|reparacion_artefactos\|cobros\|otro>` (`role="radio"`, `aria-checked`) + `reclamo-nuevo-tipo-error`, `reclamo-nuevo-mensaje` + `reclamo-nuevo-mensaje-contador` + `reclamo-nuevo-mensaje-error`, `reclamo-nuevo-fotos-dropzone` (es el `<input type="file">`), `reclamo-nuevo-fotos`, `reclamo-nuevo-foto`, `reclamo-nuevo-foto-quitar`, `reclamo-nuevo-foto-agregar`, `reclamo-nuevo-fotos-rechazos`, `reclamo-nuevo-error` + `reclamo-nuevo-reintentar`, `reclamo-nuevo-volver`, `reclamo-nuevo-submit`. Carga: `reclamo-nuevo-cargando`, `reclamo-nuevo-cargar-error` + `reclamo-nuevo-cargar-reintentar`, `reclamo-nuevo-sin-propiedades` + `reclamo-nuevo-sin-propiedades-volver` |
 | `/panel/reclamos/[id]` (US-15 a US-18, Sprint 5) | `reclamo-detalle`, `reclamo-cargando`, `reclamo-error` + `reclamo-reintentar`, `reclamo-no-encontrado` + `reclamo-no-encontrado-volver`, `reclamo-registrado` (llega con `?registrado=1`), `reclamo-conflicto` (el estado cambió en otra pestaña), `reclamo-ver-propiedad`, `reclamo-barra`, `reclamo-estado` (con `data-estado`), `reclamo-tipo`, `reclamo-resolver-button`, `reclamo-resolver-bloqueado` (envuelve al deshabilitado; motivo en el tooltip) + `reclamo-resolver-motivo`, `reclamo-cancelar-button`, `reclamo-resolver-modal` y `reclamo-cancelar-modal` (con `confirm-action-ok` y `confirm-action-cancel`), `reclamo-accion-error`, `reclamo-mensaje-original`, `reclamo-mensaje-texto`, `reclamo-fotos`, `reclamo-foto`, `reclamo-datos` (con `reclamo-datos-estado`), `reclamo-chat-caja`. Chat (`ConversacionChat`, prefijo `reclamo`): `reclamo-chat`, `reclamo-mensaje` (con `data-propio` y `data-eliminado`), `reclamo-mensaje-hora`, `reclamo-mensaje-menu`, `reclamo-mensaje-eliminado`, `reclamo-evento`, `reclamo-texto`, `reclamo-enviar` (dice "Responder" o "Enviar"), `reclamo-aviso` (en lugar de la caja), `reclamo-envio-error` + `reclamo-envio-reintentar` + `reclamo-envio-descartar`, `reclamo-eliminar-modal`, `reclamo-eliminar-error` |
 | `/panel/mensajes` y `/panel/mensajes/[id]` (US-24, Sprint 5) | `mensajes-page`, `mensajes-nueva-button`, `mensajes-buscar`, `mensajes-bandeja`, `mensajes-conversacion-<id>` (link; adentro, `mensajes-conversacion-propiedad`, vacía en real), `mensajes-sin-resultados`, `mensajes-cargando`, `mensajes-error` + `mensajes-reintentar`, `mensajes-vacio` + `mensajes-vacio-nueva`, `mensajes-ninguna-abierta`, `mensajes-panel`, `mensajes-panel-nueva` (conversación nueva desde `?con=`), `mensajes-cabecera`, `mensajes-volver` (móvil), `mensajes-ver-propiedad`, `mensajes-no-encontrada`, `mensajes-bloqueo` (locador sin contrato vigente). Chat (`ConversacionChat`, prefijo `mensajes`): `mensajes-chat`, `mensajes-mensaje`, `mensajes-mensaje-hora`, `mensajes-mensaje-menu`, `mensajes-mensaje-eliminado`, `mensajes-texto`, `mensajes-enviar`, `mensajes-envio-error` + `mensajes-envio-reintentar` + `mensajes-envio-descartar`, `mensajes-eliminar-modal`. Modal: `mensajes-nueva-modal`, `mensajes-nueva-cargando`, `mensajes-nueva-error-carga` + `mensajes-nueva-reintentar`, `mensajes-nueva-sin-destinatarios`, `mensajes-nueva-destinatario` (`role="radio"`), `mensajes-nueva-texto`, `mensajes-nueva-error`, `mensajes-nueva-volver`, `mensajes-nueva-enviar` |
-| `/panel/notificaciones` (US-22 y US-23, Sprint 6) | `notificaciones-page`, `notificaciones-marcar-todas` (+ `notificaciones-marcar-todas-confirmar`, con más de 20 sin leer, y `notificaciones-marcar-error`), `notificaciones-filtro` con `notificaciones-tab-todas` y `notificaciones-tab-no_leidas`, `notificaciones-grupo-<hoy\|ayer\|semana\|anteriores>`, `notificaciones-item` (`data-id`, `data-tipo`, `data-leida`; adentro, `notificaciones-item-sin-leer`), `notificaciones-ver-mas` (+ `notificaciones-ver-mas-error`), `notificaciones-cargando`, `notificaciones-error` + `notificaciones-reintentar`, `notificaciones-vacio` (`data-filtro`) + `notificaciones-vacio-ver-todas`. Campanita (`AppShell`): `app-shell-notificaciones` (en móvil, un link a la página), `notification-bell-item` (`data-read`), `notification-bell-ver-todas`, `notification-bell-marcar-todas` y `app-shell-notificaciones-marcar-todas-confirmar` (con más de 20 sin leer) |
+| `/panel/notificaciones` (US-22 y US-23, Sprint 6) | `notificaciones-page`, `notificaciones-marcar-todas` (+ `notificaciones-marcar-todas-confirmar`, con más de 20 sin leer, y `notificaciones-marcar-error`), `notificaciones-filtro` con `notificaciones-tab-todas` y `notificaciones-tab-no_leidas` y, abajo, `notificaciones-categoria-tab-<todos\|cobros\|reclamos\|contratos\|mensajes\|solicitudes>` (02/12), `notificaciones-grupo-<hoy\|ayer\|semana\|anteriores>`, `notificaciones-item` (`data-id`, `data-tipo`, `data-leida`; adentro, `notificaciones-item-sin-leer`), `notificaciones-ver-mas` (+ `notificaciones-ver-mas-error`), `notificaciones-cargando`, `notificaciones-error` + `notificaciones-reintentar`, `notificaciones-vacio` (`data-filtro` y `data-categoria`) + `notificaciones-vacio-ver-todas`. Campanita (`AppShell`): `app-shell-notificaciones` (en móvil, un link a la página), `notification-bell-item` (`data-read`), `notification-bell-ver-todas`, `notification-bell-marcar-todas` y `app-shell-notificaciones-marcar-todas-confirmar` (con más de 20 sin leer) |
+| `/panel/reportes` (US-28, Sprint 6) | `reportes`, `reportes-exportar-csv`, `reportes-exportar-pdf` (deshabilitados sin datos o mientras carga), `reportes-exportar-error`, `reportes-filtros`, `reportes-filtro-propiedad`, `reportes-rango-tab-<ultimos_12\|ultimos_6\|anio_actual\|personalizado>`, `reportes-filtro-meses` ("Desde / hasta"), `reportes-rango-error`, `reportes-cargando`, `reportes-error` + `reportes-reintentar`, `reportes-vacio` (+ `reportes-vacio-reiniciar`, con otros filtros), `reportes-contenido`, `reportes-stat-<cobrado\|no-cobrado\|promedio\|cobrabilidad>`, `reportes-histograma` con un `reportes-histograma-mes` por mes (`data-mes` = `AAAA-MM`), `reportes-total`, `reportes-tabla` (adentro, `reportes-mes-estado`), `reportes-por-propiedad` con un `reportes-propiedad` por propiedad |
 | `/propiedad/[id]` (US-24, Sprint 5) | `detalle-propiedad-enviar-mensaje-button` ("Escribirle al locador": link a Mensajes, o el botón deshabilitado), `detalle-propiedad-enviar-mensaje-bloqueado` (con el motivo) |
 | Mi alquiler y `/panel` (Sprint 5) | `mi-alquiler-registrar-reclamo` (contrato vigente; lleva `?propiedad=<id>`), `panel-reclamo-link` (al detalle del reclamo) |
 | `/panel/mis-solicitudes` (US-36, Sprint 2) | `mis-solicitudes`, `mis-solicitudes-tab-<todas\|pendientes\|aceptadas\|cerradas>`, `mis-solicitudes-fila`, `mis-solicitudes-estado-texto`, `mis-solicitudes-motivo-rechazo` (rechazada con motivo; adentro, `mis-solicitudes-motivo-rechazo-texto` y, si pasa de 80, `mis-solicitudes-motivo-rechazo-toggle` con `aria-expanded`), `mis-solicitudes-cancelar-button` (pendiente), `mis-solicitudes-ver-button` (pendiente o aceptada), `mis-solicitudes-ver-similares-button` (rechazada o cancelada), `mis-solicitudes-cancelar-modal` (con `confirm-action-ok` y `confirm-action-cancel`), `mis-solicitudes-accion-error` + `mis-solicitudes-accion-reintentar`, `mis-solicitudes-conflicto`, `mis-solicitudes-cargando`, `mis-solicitudes-vacio`, `mis-solicitudes-vacio-buscar`, `mis-solicitudes-sin-resultados`, `mis-solicitudes-error`, `mis-solicitudes-reintentar`, `mis-solicitudes-cerradas-aviso` (en "Cerradas", modo real). Borrado: `placeholder-screen` en esta ruta |

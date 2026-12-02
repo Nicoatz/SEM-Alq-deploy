@@ -1,4 +1,3 @@
-import { ResumenMisAlquileresLocador } from './propiedad';
 /**
  * Shared Types for RentAR (Alineado con US-01)
  */
@@ -406,6 +405,17 @@ export type {
   RegistrarCobroDatos,
   VarianteProximo,
 } from './cobro';
+
+export type {
+  RangoReporte,
+  FiltrosReporteCobros,
+  ResumenReporte,
+  EstadoMesReporte,
+  MesReporte,
+  PropiedadReporte,
+  ReporteCobros,
+  PropiedadOpcionReporte,
+} from './reporte';
 
 export type {
   TipoTemaConversacion,
