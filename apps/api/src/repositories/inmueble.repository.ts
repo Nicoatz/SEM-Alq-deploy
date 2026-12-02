@@ -10,6 +10,7 @@ import {
   InmueblesDisponiblesResultadoDTO,
   UpdateInmuebleDTO,
   MisAlquileresDTO,
+  ResumenMisAlquileresLocadorDTO,
 } from '../dtos';
 import { getSupabaseAdmin } from '../config/supabase';
 import { lookupRepository } from './lookup.repository';
@@ -18,6 +19,7 @@ export interface IInmuebleRepository {
   findAll(): Promise<InmuebleDTO[]>     ;
   findById(id: number): Promise<InmuebleDTO | null>;
   findByLocadorId(locadorId: number, filtros?: FiltrosMisAlquileresDTO): Promise<InmuebleDTO[]>;
+  getResumenMisAlquileres(locadorId: number): Promise<ResumenMisAlquileresLocadorDTO>;
   findBarriosByLocadorId(locadorId: number): Promise<string[]>;
   create(data: Omit<InmuebleDTO, 'id' | 'created_at'>): Promise<InmuebleDTO>;
   eliminarLogicamente(
@@ -416,6 +418,22 @@ async eliminarLogicamente(
     if (error) throw error;
     const rows = (data ?? []) as unknown as Array<{ payload: MisAlquileresDTO }>;
     return rows.map(row => row.payload).filter(Boolean);
+  }
+
+  async getResumenMisAlquileres(locadorId: number): Promise<ResumenMisAlquileresLocadorDTO> {
+    const { data, error } = await getSupabaseAdmin().rpc(
+      'resumir_mis_alquileres_locador',
+      { p_id_locador: locadorId }
+    );
+
+    if (error) throw error;
+    const row = (data ?? [])[0] as Omit<ResumenMisAlquileresLocadorDTO, 'nuevas_este_mes'> | undefined;
+    return {
+      total: Number(row?.total ?? 0),
+      alquiladas: Number(row?.alquiladas ?? 0),
+      publicadas: Number(row?.publicadas ?? 0),
+      nuevas_este_mes: null
+    };
   }
 }
 

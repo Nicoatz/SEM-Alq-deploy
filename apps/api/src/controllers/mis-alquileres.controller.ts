@@ -1,9 +1,33 @@
 import { Request, Response, NextFunction } from 'express';
 import { inmuebleService } from '../services/inmueble.service';
-import { ApiResponse, MisAlquileresDTO } from '../dtos';
+import { ApiResponse, MisAlquileresDTO, ResumenMisAlquileresLocadorDTO } from '../dtos';
 import { FiltrosMisAlquileresDTO } from '../dtos';
+import type { AuthenticatedUser } from '../gateway/middlewares/auth.middleware';
 
 export class MisAlquileresController {
+  async getResumenMisAlquileres(
+    req: Request,
+    res: Response<ApiResponse<ResumenMisAlquileresLocadorDTO>>,
+    next: NextFunction
+  ): Promise<void> {
+    try {
+      const user = (req as Request & { user?: AuthenticatedUser }).user;
+      if (!user) {
+        res.status(401).json({ success: false, error: 'No autorizado.' });
+        return;
+      }
+
+      const resumen = await inmuebleService.getResumenMisAlquileres(user.id);
+      res.status(200).json({
+        success: true,
+        message: 'Resumen de propiedades obtenido exitosamente.',
+        data: resumen
+      });
+    } catch (error) {
+      next(error);
+    }
+  }
+
   async getBarrios(
     req: Request<{ idLocador: string }>,
     res: Response<ApiResponse<string[]>>,

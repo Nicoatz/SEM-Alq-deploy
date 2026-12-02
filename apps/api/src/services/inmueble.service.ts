@@ -418,6 +418,11 @@ export class InmuebleService {
     });
   }
 
+  /** Devuelve conteos para el panel sin cargar ni transformar el listado de propiedades. */
+  async getResumenMisAlquileres(idLocador: number) {
+    return this.inmRepo.getResumenMisAlquileres(idLocador);
+  }
+
   async getBarriosByLocadorId(idLocador: number): Promise<string[]> {
     return this.inmRepo.findBarriosByLocadorId(idLocador);
   }

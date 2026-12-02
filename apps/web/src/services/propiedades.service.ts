@@ -28,6 +28,7 @@ import type {
   PropertyStatus,
   PropiedadDetalle,
   PropiedadLocador,
+  ResumenMisAlquileresLocador,
   PropiedadNueva,
   PropiedadResumen,
   UbicacionOpciones,
@@ -35,7 +36,7 @@ import type {
 } from '@rentar/shared-types'
 import { buscarEnLista, FILTROS_INICIALES, ordenar, ubicacionesDe } from '@/lib/search/busqueda'
 import { propiedades as propiedadesElenco, solicitudes as solicitudesElenco, type PropiedadMock, type SolicitudMock } from '@/lib/mocks'
-import { ahoraIso, hoy } from '@/lib/utils/fechas'
+import { ahoraIso, esDelMesActual, hoy } from '@/lib/utils/fechas'
 import {
   aplicarCambiosMock,
   isSearchable,
@@ -346,6 +347,27 @@ export async function listarMisPropiedades(): Promise<PropiedadLocador[]> {
   }
   const items = await apiRequest<MisAlquileresItem[]>('/mis-alquileres')
   return items.map(misAlquileresItemToPropiedadLocador)
+}
+
+let resumenMisPropiedadesEnCurso: Promise<ResumenMisAlquileresLocador> | null = null
+
+/** Conteos ligeros para el panel; no descarga fotos ni datos de cada propiedad. */
+export async function obtenerResumenMisPropiedades(): Promise<ResumenMisAlquileresLocador> {
+  if (USE_MOCKS) {
+    await delay()
+    const propiedades = misPropiedadesMock(requireSessionUserId())
+    return {
+      total: propiedades.length,
+      alquiladas: propiedades.filter((item) => item.status === 'alquilada' || item.status === 'alquilada_publicada').length,
+      publicadas: propiedades.filter((item) => item.status === 'publicada').length,
+      nuevas_este_mes: propiedades.filter((item) => item.publishedAt && esDelMesActual(item.publishedAt)).length,
+    }
+  }
+  if (!resumenMisPropiedadesEnCurso) {
+    resumenMisPropiedadesEnCurso = apiRequest<ResumenMisAlquileresLocador>('/mis-alquileres/resumen')
+      .finally(() => { resumenMisPropiedadesEnCurso = null })
+  }
+  return resumenMisPropiedadesEnCurso
 }
 
 // ─── Alta (US-01) ───────────────────────────────────────────────────────

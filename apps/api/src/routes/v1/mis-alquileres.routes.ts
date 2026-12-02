@@ -6,6 +6,27 @@ const router = Router();
 
 /**
  * @openapi
+ * /api/v1/mis-alquileres/resumen:
+ *   get:
+ *     summary: Consultar los conteos de propiedades del locador
+ *     description: Devuelve únicamente cantidades agregadas, sin fotos ni datos de detalle.
+ *     tags: [Mis Alquileres]
+ *     security:
+ *       - SupabaseBearerAuth: []
+ *     responses:
+ *       200: { description: Resumen de propiedades del locador autenticado. }
+ *       401: { description: No autenticado. }
+ *       403: { description: Se requiere el rol locador. }
+ */
+router.get(
+  '/resumen',
+  authenticateGateway,
+  requireRole('locador'),
+  misAlquileresController.getResumenMisAlquileres.bind(misAlquileresController)
+);
+
+/**
+ * @openapi
  * /api/v1/mis-alquileres:
  *   get:
  *     summary: Consultar las propiedades del locador autenticado

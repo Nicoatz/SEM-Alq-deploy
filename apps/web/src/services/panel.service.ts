@@ -4,7 +4,7 @@
  *
  * Qué es: los bloques del panel que NO son propiedades: cobros del mes,
  * reclamos, contratos por vencer o ajustar y solicitudes nuevas (los conteos
- * de propiedades salen de `propiedades.service.ts#listarMisPropiedades`).
+ * de propiedades salen de `propiedades.service.ts#obtenerResumenMisPropiedades`).
  * Cada bloque es una función aparte: si falla una, la pantalla muestra el
  * error solo en ese bloque (Claude Design, "Panel de inicio" · 03).
  * Cubre: sin US en Sprint 0 (mapa A3, inicio del locador). Los datos son de
@@ -33,7 +33,7 @@ import { formatAddress } from './adapters/propiedad-mock.adapter'
 import { readReclamosMock } from './adapters/reclamo-mock.adapter'
 import { listarReclamos } from './reclamos.service'
 import { filasDeLocador } from './cobros.service'
-import { listarMisPropiedades } from './propiedades.service'
+import { obtenerResumenMisPropiedades } from './propiedades.service'
 import { listarSolicitudesRecibidas, readSolicitudesMock } from './solicitudes.service'
 import { USE_MOCKS } from './shared/config'
 import { delay } from './shared/delay'
@@ -236,8 +236,8 @@ function contarTexto(cantidad: number, singular: string, plural: string): string
  * ve cuando ese rol no es el activo).
  * @backend GET /api/v1/usuarios/me/contextos   (no existe — propuesto) → ResumenContextoRol[]
  * TODO(backend): crear la ruta. Mientras tanto, en modo real se arma acá:
- * la cantidad de propiedades sale del `/mis-alquileres` real
- * (`listarMisPropiedades`); cobros vencidos y contratos del locatario no
+ * la cantidad de propiedades sale de `/mis-alquileres/resumen`
+ * (`obtenerResumenMisPropiedades`); cobros vencidos y contratos del locatario no
  * existen todavía, así que no se cuentan.
  */
 export async function getResumenRoles(roles: UserRole[]): Promise<ResumenContextoRol[]> {
@@ -263,8 +263,8 @@ export async function getResumenRoles(roles: UserRole[]): Promise<ResumenContext
   }
   const resumen: ResumenContextoRol[] = []
   if (roles.includes('locador')) {
-    const propias = await listarMisPropiedades()
-    resumen.push({ role: 'locador', description: contarTexto(propias.length, 'propiedad', 'propiedades'), pendingCount: 0 })
+    const propias = await obtenerResumenMisPropiedades()
+    resumen.push({ role: 'locador', description: contarTexto(propias.total, 'propiedad', 'propiedades'), pendingCount: 0 })
   }
   if (roles.includes('locatario')) {
     resumen.push({ role: 'locatario', description: 'Sin contratos todavía', pendingCount: 0 })

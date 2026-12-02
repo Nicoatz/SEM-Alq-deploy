@@ -1,3 +1,4 @@
+import { ResumenMisAlquileresLocador } from './propiedad';
 /**
  * Shared Types for RentAR (Alineado con US-01)
  */
@@ -295,6 +296,7 @@ export type {
   PropiedadDetalle,
   ProximoAjuste,
   PropiedadLocador,
+  ResumenMisAlquileresLocador,
   EstadoPublicacionAlta,
   FotoNueva,
   PropiedadNueva,

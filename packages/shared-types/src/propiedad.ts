@@ -270,6 +270,14 @@ export interface PropiedadLocador {
   availableFrom: string | null
 }
 
+/** Conteos ligeros para el panel del locador; `nuevas_este_mes` no existe hasta persistir fecha de alta. */
+export interface ResumenMisAlquileresLocador {
+  total: number
+  alquiladas: number
+  publicadas: number
+  nuevas_este_mes: number | null
+}
+
 /**
  * Estado de la publicación que se elige en el alta (US-01: "publicado,
  * pausado o alquilado"). `alquilada_publicada` no se elige a mano: la
