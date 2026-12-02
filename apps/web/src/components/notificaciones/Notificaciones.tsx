@@ -7,9 +7,17 @@
  * notificación). Claude Design, "US-22-23-Notificaciones" · 02 y 03, con los
  * ajustes que pide el backend (`Ajustes-notificaciones-front.md`):
  * - Subtítulo "4 sin leer · 28 en total" (`no_leidas` y `total`).
- * - Filtros solo "Todas" y "No leídas": la API no filtra por tipo.
+ * - Dos filas de filtros que se combinan (ajustes del filtro por tipo, 02/12):
+ *   arriba "Todas" y "No leídas", con contador; abajo "Todos los tipos" y las
+ *   cinco categorías del diseño, sin contador (la API no da cantidades por
+ *   categoría). La categoría no se guarda: al volver, "Todos los tipos".
+ * - El subtítulo y el contador de "Todas" son del usuario: no cambian con la categoría.
+ * - Vacío por categoría: "No tenés notificaciones de cobros" con "Ver todas"
+ *   ("Estás al día" sería falso: puede haber avisos de otros tipos).
  * - Un solo "Marcar todo como leído", arriba a la derecha; deshabilitado sin no
  *   leídas y con confirmación si hay más de 20 (regla del diseño, solo front).
+ *   Marca TODAS, aunque haya una categoría elegida: la API no marca por
+ *   categoría, y la confirmación lo aclara.
  * - Agrupado por día ("Hoy", "Ayer", "Esta semana", "Anteriores") y "Ver N
  *   anteriores" mientras haya menos que `total`.
  * - Sin "Cómo te avisamos", "Retención" ni columna derecha: la lista ocupa todo el ancho.
@@ -20,6 +28,8 @@
  * - La lista trae los avisos de los dos roles: en cuentas con dos roles cada
  *   fila dice a cuál le llegó, y abrirla cambia de rol si hace falta.
  * - "Ver más" descarta ids repetidos: si entran avisos nuevos, las páginas se corren.
+ *   Pide con el mismo estado y la misma categoría, para no mezclar tipos.
+ * - La campanita no filtra: siempre muestra los últimos avisos de todos los tipos.
  * Sin `RequireRole`: es para cualquier usuario con sesión.
  *
  * De dónde saca los datos: `listarNotificaciones` (`services/notificaciones.service.ts`);
@@ -33,7 +43,8 @@ import { EmptyState, PageHeader } from '@rentar/ui'
 import { useAuth } from '@/lib/auth/AuthProvider'
 import { agruparPorDia } from '@/lib/notificaciones/agrupar'
 import { useNotificaciones } from '@/lib/notificaciones/NotificacionesProvider'
-import type { FiltroNotificaciones, Notificacion } from '@/lib/notificaciones/tipos'
+import { CATEGORIAS_NOTIFICACION } from '@/lib/notificaciones/enlace'
+import type { CategoriaNotificacion, FiltroNotificaciones, Notificacion } from '@/lib/notificaciones/tipos'
 import { listarNotificaciones } from '@/services/notificaciones.service'
 import { ServiceError } from '@/services/shared/errors'
 import { PestaniasSolicitudes } from '@/components/solicitudes/PestaniasSolicitudes'
@@ -49,7 +60,20 @@ const FILTROS: readonly { value: FiltroNotificaciones; label: string }[] = [
   { value: 'no_leidas', label: 'No leídas' },
 ]
 
-/** Lo cargado para un filtro. `clave` dice de qué pedido es (filtro + intento). */
+/** Valor de la pastilla "Todos los tipos" (sin categoría). */
+const TODOS_LOS_TIPOS = 'todos'
+
+const CATEGORIAS: readonly { value: CategoriaNotificacion | typeof TODOS_LOS_TIPOS; label: string }[] = [
+  { value: TODOS_LOS_TIPOS, label: 'Todos los tipos' },
+  ...CATEGORIAS_NOTIFICACION,
+]
+
+/** "cobros", para las frases ("No tenés notificaciones de cobros"). */
+function nombreDeCategoria(categoria: CategoriaNotificacion): string {
+  return (CATEGORIAS_NOTIFICACION.find((opcion) => opcion.value === categoria)?.label ?? categoria).toLowerCase()
+}
+
+/** Lo cargado para un filtro. `clave` dice de qué pedido es (filtro + categoría + intento). */
 type Lista =
   | { clave: string; ok: true; items: Notificacion[]; total: number; paginas: number }
   | { clave: string; ok: false; message: string }
@@ -87,28 +111,32 @@ export function Notificaciones() {
 
   // ─── Estado local ───────────────────────────────────────────────────
   const [filtro, setFiltro] = useState<FiltroNotificaciones>('todas')
+  /** `null` = "Todos los tipos". */
+  const [categoria, setCategoria] = useState<CategoriaNotificacion | null>(null)
   const [intento, setIntento] = useState(0)
   const [lista, setLista] = useState<Lista | null>(null)
   /** Total sin leer según la última respuesta de la página. */
   const [noLeidas, setNoLeidas] = useState<number | null>(null)
-  /** Total de "Todas" (para el subtítulo y su pestaña), aunque el filtro sea "No leídas". */
+  /** Total de "Todas" (para el subtítulo y su pestaña), aunque el filtro sea "No leídas" o haya categoría. */
   const [totalTodas, setTotalTodas] = useState<number | null>(null)
   const [cargandoMas, setCargandoMas] = useState(false)
   const [errorMas, setErrorMas] = useState<string | null>(null)
   const [errorMarcar, setErrorMarcar] = useState<string | null>(null)
 
   // `marcadasTodas` cambia al marcar todo (acá o desde la campanita): la lista se recarga.
-  const clave = `${filtro}-${intento}-${marcadasTodas}`
+  // La categoría va en la clave: así una respuesta de otro tipo nunca se mezcla con la actual.
+  const clave = `${filtro}-${categoria ?? TODOS_LOS_TIPOS}-${intento}-${marcadasTodas}`
 
   // ─── Carga ──────────────────────────────────────────────────────────
   useEffect(() => {
     let cancelado = false
-    listarNotificaciones({ filtro, pagina: 1, limite: POR_PAGINA })
+    listarNotificaciones({ filtro, categoria, pagina: 1, limite: POR_PAGINA })
       .then((pagina) => {
         if (cancelado) return
         setLista({ clave, ok: true, items: pagina.items, total: pagina.total, paginas: 1 })
         setNoLeidas(pagina.noLeidas)
-        if (filtro === 'todas') setTotalTodas(pagina.total)
+        // Con categoría, `total` es solo de ese tipo: el subtítulo diría "2 en total".
+        if (filtro === 'todas' && !categoria) setTotalTodas(pagina.total)
       })
       .catch((error: unknown) => {
         if (!cancelado) setLista({ clave, ok: false, message: textoDeError(error) })
@@ -116,7 +144,7 @@ export function Notificaciones() {
     return () => {
       cancelado = true
     }
-  }, [clave, filtro])
+  }, [clave, filtro, categoria])
 
   // Lo cargado vale solo si es del pedido actual; si no, se está cargando.
   const actual = lista && lista.clave === clave ? lista : null
@@ -135,6 +163,17 @@ export function Notificaciones() {
     setErrorMas(null)
   }
 
+  function cambiarCategoria(nueva: CategoriaNotificacion | null): void {
+    setCategoria(nueva)
+    setErrorMas(null)
+  }
+
+  /** "Ver todas" del vacío: sin estado ni categoría. */
+  function verTodas(): void {
+    cambiarFiltro('todas')
+    cambiarCategoria(null)
+  }
+
   /** Marca leído en la lista al momento (sin sacarlo de "No leídas", para que no salte) y abre. */
   function abrirAviso(aviso: Notificacion): void {
     if (!aviso.leida) {
@@ -149,7 +188,7 @@ export function Notificaciones() {
     setCargandoMas(true)
     setErrorMas(null)
     try {
-      const pagina = await listarNotificaciones({ filtro, pagina: listo.paginas + 1, limite: POR_PAGINA })
+      const pagina = await listarNotificaciones({ filtro, categoria, pagina: listo.paginas + 1, limite: POR_PAGINA })
       setLista((actual) =>
         actual?.ok && actual.clave === listo.clave
           ? { ...actual, items: sumarPagina(actual.items, pagina.items), total: pagina.total, paginas: actual.paginas + 1 }
@@ -163,7 +202,12 @@ export function Notificaciones() {
     }
   }
 
-  const marcarTodas = useMarcarTodas({ noLeidas: sinLeer, onError: setErrorMarcar, testIdPrefix: 'notificaciones' })
+  const marcarTodas = useMarcarTodas({
+    noLeidas: sinLeer,
+    onError: setErrorMarcar,
+    testIdPrefix: 'notificaciones',
+    categoria: categoria ? nombreDeCategoria(categoria) : null,
+  })
 
   function pedirMarcarTodas(): void {
     setErrorMarcar(null)
@@ -201,7 +245,16 @@ export function Notificaciones() {
           onChange={cambiarFiltro}
           contadores={totalTodas !== null ? { todas: totalTodas, no_leidas: sinLeer } : null}
           testIdPrefix="notificaciones"
-          ariaLabel="Filtrar notificaciones"
+          ariaLabel="Filtrar notificaciones por estado"
+        />
+        <PestaniasSolicitudes
+          opciones={CATEGORIAS}
+          value={categoria ?? TODOS_LOS_TIPOS}
+          onChange={(valor) => cambiarCategoria(valor === TODOS_LOS_TIPOS ? null : valor)}
+          contadores={null}
+          sinContador
+          testIdPrefix="notificaciones-categoria"
+          ariaLabel="Filtrar notificaciones por tipo"
         />
       </div>
 
@@ -223,8 +276,18 @@ export function Notificaciones() {
       )}
 
       {listo && listo.items.length === 0 && (
-        <div className={styles.vacio} data-testid="notificaciones-vacio" data-filtro={filtro}>
-          {filtro === 'todas' ? (
+        <div className={styles.vacio} data-testid="notificaciones-vacio" data-filtro={filtro} data-categoria={categoria ?? TODOS_LOS_TIPOS}>
+          {categoria ? (
+            <EmptyState
+              title={`No tenés notificaciones de ${nombreDeCategoria(categoria)}${filtro === 'no_leidas' ? ' sin leer' : ''}`}
+              description="Probá con otro tipo o mirá todas tus notificaciones."
+              action={
+                <Button onClick={verTodas} data-testid="notificaciones-vacio-ver-todas">
+                  Ver todas
+                </Button>
+              }
+            />
+          ) : filtro === 'todas' ? (
             <EmptyState title="No tenés notificaciones nuevas" description={textoVacio} />
           ) : (
             <EmptyState

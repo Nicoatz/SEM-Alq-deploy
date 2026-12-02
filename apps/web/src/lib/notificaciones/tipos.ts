@@ -43,13 +43,20 @@ export interface Notificacion {
   fecha: string
 }
 
-/** Filtro de la lista: el único que ofrece la API (no filtra por tipo). */
+/** Filtro de la lista por estado (`estado` de la API). Se combina con la categoría. */
 export type FiltroNotificaciones = 'todas' | 'no_leidas'
+
+/**
+ * Filtro de la lista por tipo de aviso (`categoria` de la API, desde el 02/12).
+ * Sin categoría se listan todas. Qué tipos entran en cada una: `categoriaDeNotificacion`
+ * (`enlace.ts`).
+ */
+export type CategoriaNotificacion = 'cobros' | 'reclamos' | 'contratos' | 'mensajes' | 'solicitudes'
 
 /** Una página de avisos, con los totales del usuario. */
 export interface PaginaNotificaciones {
   items: Notificacion[]
-  /** Total de avisos que cumplen el filtro (no solo los de esta página). */
+  /** Total de avisos que cumplen el estado y la categoría (no solo los de esta página). */
   total: number
   /** Total de avisos sin leer del usuario, sin importar el filtro. */
   noLeidas: number
