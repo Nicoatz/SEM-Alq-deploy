@@ -109,7 +109,9 @@ El front conserva como respaldo el mensaje del 403 y el éxito sin "Ir a mis pro
 ### 4.1 Probar el modo real
 
 1. Levantar la API: `npm run dev:api` (puerto **3000**, Swagger en `http://localhost:3000/api/v1/docs`).
-   Necesita `apps/api/.env` con `SUPABASE_URL`, `SUPABASE_SECRET_KEY` y `SUPABASE_JWKS_URL`.
+  Necesita `apps/api/.env` con `SUPABASE_URL`, `SUPABASE_SECRET_KEY` y `SUPABASE_JWKS_URL`. Para US-29,
+  agregar `USAGE_ANALYTICS_HMAC_SECRET` con al menos 32 caracteres aleatorios; solo la API lo usa para
+  pseudonimizar el identificador de visitante y nunca debe exponerse al frontend.
 2. Crear `apps/web/.env.local` (no se commitea; ver `apps/web/.env.example`):
    ```
    NEXT_PUBLIC_USE_MOCKS=false
@@ -121,6 +123,12 @@ El front conserva como respaldo el mensaje del 403 y el éxito sin "Ir a mis pro
    `.env.local`: Next lee las `NEXT_PUBLIC_*` al arrancar.
 4. Entrar con una cuenta que esté en Supabase Auth **y** tenga fila en `usuario` (por ejemplo
    `locador@rentar.com`, id 1, locador con 3 inmuebles). Los usuarios 2 y 3 no están en Auth.
+5. Para crear el administrador local de US-29, tras aplicar las migraciones, ejecutar
+  `ALLOW_LOCAL_ADMIN_SEED=true npm run seed:admin:local --workspace=@rentar/api`. El script solo
+  acepta Supabase en `localhost`/`127.0.0.1`; usa `admin@rentar.com` y `Admin123` como contraseña
+  inicial (se puede reemplazar con `LOCAL_ADMIN_PASSWORD`). No ejecutarlo contra un proyecto remoto.
+6. La ruta pública de medición de búsquedas requiere `USAGE_ANALYTICS_HMAC_SECRET` en `apps/api/.env`,
+  con al menos 32 caracteres aleatorios. Es un secreto exclusivo del backend; no copiarlo a la web.
 
 ### 4.2 Un ejemplo: US-02 "Mis propiedades"
 

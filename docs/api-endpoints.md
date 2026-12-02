@@ -46,6 +46,18 @@ conectados; enviar a firmar y la firma siguen propuestos. Las brechas están en
 | `GET /mis-alquileres` | locador | **Conectado**; parcial | Puede devolver el id de la oferta. Tarda más de 30 segundos (S4-21) |
 | `GET` y `PATCH /usuarios/me` | sesión | Conectado | El GET y el PATCH traen `bloqueo_identidad` y los 409 llevan `codigo` (06/11). El legajo salió de US-20 y US-21 |
 
+## US-29 — Reporte de uso administrativo (backend)
+
+Implementación backend; el frontend todavía no consume estas rutas.
+
+| Método y ruta | Auth | Respuesta | Notas |
+|---|---|---|---|
+| `GET /admin/reportes/uso` | Bearer + rol `administrador` | Totales, actividad de seis meses, beneficios y embudo, todo agregado | Nunca devuelve PII ni importes. La cobertura histórica indica fuentes con instrumentación reciente. |
+| `GET /admin/reportes/uso/csv` | Bearer + rol `administrador` | CSV UTF-8 con BOM, `;` y mismas secciones que el DTO | Comparte el serializador genérico con US-28. |
+| `POST /eventos/uso/busqueda` | Público, payload limitado | `202` aceptado/deduplicado | Recibe UUID aleatorios; persiste HMAC, sin consulta, IP ni user-agent. Deduplica por visitante durante 30 minutos. |
+
+La generación PDF no forma parte del backend de US-29. El bootstrap `npm run seed:admin:local --workspace=@rentar/api` crea/vincula `admin@rentar.com` solo contra Supabase local, con `ALLOW_LOCAL_ADMIN_SEED=true`; permite `LOCAL_ADMIN_PASSWORD` y usa `Admin123` como contraseña local inicial si no se define. No ejecutar contra proyectos alojados.
+
 **Nombres (front → back):**
 
 | Propuesta del front | API |

@@ -33,6 +33,7 @@ export * from './cobro.dto';
 export * from './consulta-cobro.dto';
 export * from './comprobante-pago.dto';
 export * from './reporte-cobros.dto';
+export * from './reporte-uso.dto';
 export * from './inmueble.dto';
 export * from './solicitud.dto';
 export * from './mensaje.dto';
