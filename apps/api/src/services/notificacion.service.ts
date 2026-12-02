@@ -3,6 +3,7 @@
  *
  * Quién lo usa: `notificacion.controller.ts`. Contra qué: `notificacion.repository.ts`.
  */
+import { TIPOS_POR_CATEGORIA } from '../dtos';
 import type {
   FiltrosNotificacionesDTO,
   NotificacionDTO,
@@ -36,14 +37,16 @@ export class NotificacionService {
     const limit = filtros.limit ?? LIMITE_NOTIFICACIONES_POR_DEFECTO;
     const soloNoLeidas = filtros.estado === 'no_leidas';
     const desde = (page - 1) * limit;
+    const tipos = filtros.categoria ? TIPOS_POR_CATEGORIA[filtros.categoria] : undefined;
 
+    // `no_leidas` es siempre el total del usuario: no depende de los filtros.
     const [total, noLeidas] = await Promise.all([
-      this.repo.contar(user.id, soloNoLeidas),
+      this.repo.contar(user.id, soloNoLeidas, tipos),
       this.repo.contar(user.id, true),
     ]);
 
     // Pedir un rango más allá del total es un error en Supabase: esa página está vacía.
-    const items = desde < total ? await this.repo.listar(user.id, soloNoLeidas, desde, limit) : [];
+    const items = desde < total ? await this.repo.listar(user.id, soloNoLeidas, desde, limit, tipos) : [];
 
     return { items, total, no_leidas: noLeidas, page, limit };
   }

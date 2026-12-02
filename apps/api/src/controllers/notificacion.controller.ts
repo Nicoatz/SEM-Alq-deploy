@@ -3,9 +3,11 @@
  */
 import type { NextFunction, Request, Response } from 'express';
 
+import { TIPOS_POR_CATEGORIA } from '../dtos';
 import type {
   ApiResponse,
   CantidadNoLeidasDTO,
+  CategoriaNotificacionDTO,
   EstadoFiltroNotificacionDTO,
   MarcarTodasLeidasDTO,
   NotificacionDTO,
@@ -42,6 +44,15 @@ function estadoOpcional(valor: unknown): EstadoFiltroNotificacionDTO | undefined
   return valor as EstadoFiltroNotificacionDTO;
 }
 
+function categoriaOpcional(valor: unknown): CategoriaNotificacionDTO | undefined {
+  if (valor === undefined) return undefined;
+  const categorias = Object.keys(TIPOS_POR_CATEGORIA);
+  if (typeof valor !== 'string' || !categorias.includes(valor)) {
+    throw errorDeValidacion(`La categoría debe ser una de: ${categorias.join(', ')}.`);
+  }
+  return valor as CategoriaNotificacionDTO;
+}
+
 export class NotificacionController {
   constructor(private readonly service: NotificacionService = notificacionService) {}
 
@@ -53,6 +64,7 @@ export class NotificacionController {
     try {
       const data = await this.service.listar(usuarioAutenticado(req), {
         estado: estadoOpcional(req.query.estado),
+        categoria: categoriaOpcional(req.query.categoria),
         page: enteroPositivo(req.query.page, 'page', 100_000),
         limit: enteroPositivo(req.query.limit, 'limit', 100),
       });

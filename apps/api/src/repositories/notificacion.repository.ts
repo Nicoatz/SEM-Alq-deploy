@@ -5,7 +5,7 @@
  * `id_usuario`, así nadie lee ni modifica avisos ajenos.
  */
 import { getSupabaseAdmin } from '../config/supabase';
-import type { NotificacionDTO } from '../dtos';
+import type { NotificacionDTO, TipoNotificacionDTO } from '../dtos';
 
 /** Columnas que se devuelven: `id_usuario` no sale de la API. */
 const COLUMNAS =
@@ -13,8 +13,14 @@ const COLUMNAS =
   'id_cobro, id_conversacion, cantidad, leida, fecha_lectura, fecha_creacion, fecha_actualizacion';
 
 export interface INotificacionRepository {
-  listar(idUsuario: number, soloNoLeidas: boolean, desde: number, limite: number): Promise<NotificacionDTO[]>;
-  contar(idUsuario: number, soloNoLeidas: boolean): Promise<number>;
+  listar(
+    idUsuario: number,
+    soloNoLeidas: boolean,
+    desde: number,
+    limite: number,
+    tipos?: readonly TipoNotificacionDTO[]
+  ): Promise<NotificacionDTO[]>;
+  contar(idUsuario: number, soloNoLeidas: boolean, tipos?: readonly TipoNotificacionDTO[]): Promise<number>;
   findPropia(id: number, idUsuario: number): Promise<NotificacionDTO | null>;
   marcarLeida(id: number, idUsuario: number): Promise<void>;
   marcarTodasLeidas(idUsuario: number): Promise<number>;
@@ -26,10 +32,12 @@ export class NotificacionRepository implements INotificacionRepository {
     idUsuario: number,
     soloNoLeidas: boolean,
     desde: number,
-    limite: number
+    limite: number,
+    tipos?: readonly TipoNotificacionDTO[]
   ): Promise<NotificacionDTO[]> {
     let consulta = getSupabaseAdmin().from('notificacion').select(COLUMNAS).eq('id_usuario', idUsuario);
     if (soloNoLeidas) consulta = consulta.eq('leida', false);
+    if (tipos) consulta = consulta.in('tipo', [...tipos]);
 
     const { data, error } = await consulta
       .order('fecha_actualizacion', { ascending: false })
@@ -40,12 +48,17 @@ export class NotificacionRepository implements INotificacionRepository {
     return (data ?? []) as unknown as NotificacionDTO[];
   }
 
-  async contar(idUsuario: number, soloNoLeidas: boolean): Promise<number> {
+  async contar(
+    idUsuario: number,
+    soloNoLeidas: boolean,
+    tipos?: readonly TipoNotificacionDTO[]
+  ): Promise<number> {
     let consulta = getSupabaseAdmin()
       .from('notificacion')
       .select('id', { count: 'exact', head: true })
       .eq('id_usuario', idUsuario);
     if (soloNoLeidas) consulta = consulta.eq('leida', false);
+    if (tipos) consulta = consulta.in('tipo', [...tipos]);
 
     const { count, error } = await consulta;
     if (error) throw error;
