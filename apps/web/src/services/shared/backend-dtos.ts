@@ -1156,3 +1156,72 @@ export interface NotificacionesResultadoResponse {
 export interface MarcarTodasLeidasResponse {
   actualizadas: number
 }
+
+// ─── Reporte de cobros (US-28, Sprint 6) · EXISTE ─────────────────────────
+
+/** `rango` de `GET /api/v1/reportes/cobros`. Copia de `TipoRangoReporteCobrosDTO`. */
+export type TipoRangoReporteCobrosResponse = 'ultimos_12' | 'ultimos_6' | 'anio_actual' | 'personalizado'
+
+/** Un mes del reporte. Copia de `MesReporteCobrosDTO`. */
+export interface MesReporteCobrosResponse {
+  /** `AAAA-MM`. */
+  periodo: string
+  cobrado: number
+  pendiente: number
+  vencido: number
+  esperado: number
+  estado: 'Pagado' | 'Pendiente' | 'Vencido' | 'Sin datos'
+  cantidad_periodos: number
+}
+
+/** Una propiedad del reporte. Copia de `PropiedadReporteCobrosDTO`. */
+export interface PropiedadReporteCobrosResponse {
+  id_inmueble: number
+  propiedad: {
+    direccion: string
+    numero: number
+    piso: string | null
+    barrio: string
+    ciudad: string
+  }
+  cobrado: number
+  esperado: number
+  /** 0 a 100. */
+  porcentaje_cobrado: number
+  periodos_pagados: number
+  periodos_totales: number
+  periodos_vencidos: number
+  periodos_pendientes: number
+  /** Períodos con interés por mora mayor a 0. */
+  periodos_recargados: number
+  /** Siempre 0: no hay cobros anulados (decisión del PO, 05/11). */
+  periodos_anulados: number
+}
+
+/**
+ * `data` de `GET /api/v1/reportes/cobros` (existe desde el 01/12, `develop`
+ * 6c09987). Copia de `ReporteCobrosDTO` (`apps/api/src/dtos/reporte-cobros.dto.ts`).
+ */
+export interface ReporteCobrosResponse {
+  rango: {
+    tipo: TipoRangoReporteCobrosResponse
+    /** `AAAA-MM`. */
+    desde: string
+    /** `AAAA-MM`. */
+    hasta: string
+  }
+  id_inmueble: number | null
+  resumen: {
+    cobrado_en_periodo: number
+    no_cobrado: number
+    promedio_mensual: number
+    /** 0 a 100. */
+    cobrabilidad: number
+    /** Porcentaje contra el rango anterior del mismo largo; `null` si antes no se cobró nada. */
+    variacion_cobrado: number | null
+  }
+  mensual: MesReporteCobrosResponse[]
+  por_propiedad: PropiedadReporteCobrosResponse[]
+  cantidad_propiedades: number
+  sin_datos: boolean
+}

@@ -407,6 +407,17 @@ export type {
 } from './cobro';
 
 export type {
+  RangoReporte,
+  FiltrosReporteCobros,
+  ResumenReporte,
+  EstadoMesReporte,
+  MesReporte,
+  PropiedadReporte,
+  ReporteCobros,
+  PropiedadOpcionReporte,
+} from './reporte';
+
+export type {
   TipoTemaConversacion,
   Conversacion,
   Mensaje,

@@ -1,0 +1,220 @@
+/* HistogramaCobros.module.css — "Cobros por mes" de /panel/reportes (US-28). */
+
+/* ─── Colores de los tramos (también los usa la leyenda) ─── */
+
+.cobrado {
+  display: block;
+  background: var(--rentar-color-blue);
+}
+
+.pendiente {
+  display: block;
+  background: var(--rentar-color-sky);
+}
+
+.vencido {
+  display: block;
+  background: var(--rentar-status-error-bg);
+  box-shadow: inset 0 0 0 1px var(--rentar-status-error-border);
+}
+
+/* Que la impresión ("Exportar a PDF") no saque los fondos de las barras. */
+.cobrado,
+.pendiente,
+.vencido {
+  -webkit-print-color-adjust: exact;
+  print-color-adjust: exact;
+}
+
+/* ─── Escritorio ─── */
+
+.histograma {
+  min-width: 0;
+}
+
+.escritorio {
+  display: flex;
+  gap: 0.75rem;
+}
+
+.escala {
+  flex: none;
+  width: 4.5rem;
+  height: 18.75rem;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  align-items: flex-end;
+  /* La escala termina donde empieza la etiqueta del mes. */
+  padding-bottom: 1.625rem;
+  font-size: 0.75rem;
+  line-height: 0;
+  color: var(--rentar-color-text-tertiary);
+}
+
+.area {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  height: 18.75rem;
+}
+
+.lineas {
+  position: absolute;
+  inset: 0 0 1.625rem;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  pointer-events: none;
+}
+
+.linea {
+  display: block;
+  height: 1px;
+  background: var(--rentar-color-border-hairline);
+}
+
+.columnas {
+  position: relative;
+  height: 100%;
+  margin: 0;
+  padding: 0 0.375rem;
+  list-style: none;
+  display: grid;
+  gap: 0.5625rem;
+}
+
+.columna {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.375rem;
+}
+
+.pila {
+  flex: 1;
+  width: 100%;
+  max-width: 2.75rem;
+  display: flex;
+  flex-direction: column-reverse;
+  border-radius: var(--rentar-radius-sm) var(--rentar-radius-sm) 0 0;
+  overflow: hidden;
+  outline-offset: 2px;
+}
+
+.pila:focus-visible {
+  outline: 2px solid var(--rentar-color-blue);
+}
+
+/* Con `column-reverse`, el último tramo es el de arriba: lleva las esquinas redondeadas. */
+.pila > span:last-child {
+  border-radius: var(--rentar-radius-sm) var(--rentar-radius-sm) 0 0;
+}
+
+.etiqueta {
+  height: 1.25rem;
+  font-size: 0.71875rem;
+  white-space: nowrap;
+  color: var(--rentar-color-text-secondary);
+}
+
+.etiquetaActual {
+  font-weight: 700;
+  color: var(--rentar-color-blue);
+}
+
+/* ─── Móvil ─── */
+
+.movil {
+  display: none;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  flex-direction: column;
+  gap: 0.625rem;
+}
+
+.fila {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.filaTexto {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.125rem 0.75rem;
+  font-size: 0.84375rem;
+  color: var(--rentar-color-text-primary);
+}
+
+.filaMes {
+  font-weight: 600;
+}
+
+.filaMontos {
+  text-align: right;
+}
+
+.filaVencido {
+  color: var(--rentar-status-error-ink);
+}
+
+.filaApagada {
+  color: var(--rentar-color-text-secondary);
+}
+
+.pista {
+  height: 0.625rem;
+  display: flex;
+  border-radius: var(--rentar-radius-pill);
+  background: rgba(var(--rentar-color-ink-rgb), 0.08);
+  overflow: hidden;
+}
+
+/* ─── Leyenda ─── */
+
+.leyenda {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.875rem;
+  font-size: 0.8125rem;
+  color: var(--rentar-color-text-secondary);
+}
+
+.leyenda li {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4375rem;
+}
+
+.muestra {
+  width: 0.75rem;
+  height: 0.75rem;
+  border-radius: var(--rentar-radius-sm);
+}
+
+@media (max-width: 639px) {
+  .escritorio {
+    display: none;
+  }
+
+  .movil {
+    display: flex;
+  }
+}
+
+@media print {
+  .escritorio {
+    display: flex;
+  }
+
+  .movil {
+    display: none;
+  }
+}
