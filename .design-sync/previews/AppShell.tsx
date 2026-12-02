@@ -9,11 +9,28 @@ const navItems = [
   { key: 'reclamos', label: 'Reclamos', href: '#' },
 ]
 
+// Textos con el formato del back (US-22 y US-23); el "cuándo" lo escribe la app (`dateLabel`).
 const notifications = [
-  { id: '1', title: 'Nuevo reclamo de Sofía Ledesma', date: new Date('2026-09-08T18:03:00-03:00'), read: false },
-  { id: '2', title: 'Cobro de septiembre registrado', date: new Date('2026-09-05T09:00:00-03:00'), read: true },
-  { id: '3', title: 'Julieta Peralta firmó el contrato CT-2026-0207', date: new Date('2026-09-02T12:15:00-03:00'), read: true },
+  {
+    id: '1',
+    title: 'Nuevo reclamo',
+    description: 'Sofía Ledesma registró el reclamo "Reclamo: Reparación de artefactos" sobre Obispo Trejo 1250.',
+    date: new Date('2026-09-16T08:05:00-03:00'),
+    dateLabel: 'hace 7 días',
+    read: false,
+  },
+  {
+    id: '2',
+    title: 'Nueva solicitud de alquiler',
+    description: 'Matías Quiroga quiere alquilar Rondeau 480.',
+    date: new Date('2026-09-19T18:40:00-03:00'),
+    dateLabel: 'hace 3 días',
+    read: true,
+  },
 ]
+
+/** Props de la campanita: total sin leer de la API, "Ver todas" y "Marcar todo como leído". */
+const notificationProps = { notifications, unreadCount: 4, notificationsHref: '#', onMarkAllRead: () => {}, onNotificationSelect: () => {} }
 
 /** Panel del locador — sidebar, header con notificaciones y menú de usuario, y contenido de página. */
 export function Default() {
@@ -22,7 +39,7 @@ export function Default() {
       navItems={navItems}
       activeKey="propiedades"
       user={{ name: 'Nicolás Arrieta', role: 'locador' }}
-      notifications={notifications}
+      {...notificationProps}
       userMenuItems={[{ key: 'perfil', label: 'Mi perfil' }]}
       onLogout={() => {}}
       compact
@@ -42,7 +59,7 @@ export function ConPublicarPropiedad() {
       navItems={navItems}
       activeKey="panel"
       user={{ name: 'Julieta Peralta', role: 'locatario' }}
-      notifications={notifications}
+      {...notificationProps}
       userMenuItems={[{ key: 'perfil', label: 'Mi perfil' }]}
       onLogout={() => {}}
       headerAction={{ label: 'Publicar propiedad', href: '#' }}

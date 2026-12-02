@@ -18,6 +18,7 @@ import { Button, Skeleton } from 'antd'
 import Link from 'next/link'
 import { EmptyState } from '@rentar/ui'
 import { useServiceCall } from '@/lib/hooks/useServiceCall'
+import { useRefrescarNotificaciones } from '@/lib/notificaciones/NotificacionesProvider'
 import { eliminarMensaje, enviarMensaje, getConversacion, getMensajes } from '@/services/mensajes.service'
 import { CabeceraConversacion } from './CabeceraConversacion'
 import { ConversacionChat } from './ConversacionChat'
@@ -36,7 +37,17 @@ interface PanelConversacionProps {
 /** La conversación abierta. */
 export function PanelConversacion({ conversacionId, usuarioId, recarga, onCambio }: PanelConversacionProps) {
   const cargarConversacion = useCallback(() => getConversacion(conversacionId, usuarioId), [conversacionId, usuarioId])
-  const cargarMensajes = useCallback(() => getMensajes(conversacionId), [conversacionId])
+  const refrescarNotificaciones = useRefrescarNotificaciones()
+  // US-22: el back marca leído el aviso de esta conversación al pedir los mensajes;
+  // al terminar se refresca la campanita (el refresco por cambio de ruta puede llegar antes).
+  const cargarMensajes = useCallback(
+    () =>
+      getMensajes(conversacionId).then((lista) => {
+        refrescarNotificaciones()
+        return lista
+      }),
+    [conversacionId, refrescarNotificaciones],
+  )
   const conversacion = useServiceCall(cargarConversacion)
   const mensajes = useServiceCall(cargarMensajes)
   const reintentarMensajes = mensajes.reintentar

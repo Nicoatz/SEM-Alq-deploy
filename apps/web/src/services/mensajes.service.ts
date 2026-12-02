@@ -47,6 +47,7 @@ import {
   readConversacionesMock,
   readMensajesMock,
 } from './adapters/mensaje-mock.adapter'
+import { marcarLeidasDeConversacionMock } from './adapters/notificacion-mock.adapter'
 import { formatAddress } from './adapters/propiedad-mock.adapter'
 import { readReclamosMock, reclamoMockToReclamo } from './adapters/reclamo-mock.adapter'
 import { readPropiedadesMock, readPropiedadesMockConBorradas } from './propiedades.service'
@@ -103,7 +104,8 @@ function conversacionVisibleMock(conversacionId: string, userId: string): Conver
 
 /**
  * US-24 y US-18 — los mensajes de una conversación (hasta los últimos 100), del
- * más viejo al más nuevo.
+ * más viejo al más nuevo. Además marca como leído el aviso de `mensaje_nuevo` de
+ * esa conversación (US-22; en real lo hace el back en este mismo pedido).
  * @backend GET /api/v1/mensajes/conversaciones/:id/mensajes   (existe; probado en real el 24/11) → MensajeResponse[]
  * @throws {ServiceError} `not_found` (no existe o no participa); `unauthorized`; `network` / `server`.
  */
@@ -112,6 +114,8 @@ export async function getMensajes(conversacionId: string): Promise<MensajeChat[]
     await delay(350)
     const userId = requireSessionUserId()
     conversacionVisibleMock(conversacionId, userId)
+    // US-22: como el back, leer los mensajes marca como leído el aviso de esta conversación.
+    marcarLeidasDeConversacionMock(userId, conversacionId)
     const usuarios = readUsuariosMock()
     return mensajesDeConversacionMock(conversacionId).map((mensaje) => mensajeMockToChat(mensaje, userId, usuarios))
   }

@@ -36,14 +36,17 @@ import { createContext, useCallback, useContext, useEffect, useId, useMemo, useR
 import { useRouter } from 'next/navigation'
 import { ConfirmActionModal } from '@rentar/ui'
 
-/** Las acciones que pasan por el aviso (además de los links). */
-export type MotivoSalida = 'cerrar-sesion' | 'cambiar-rol'
+/**
+ * Las acciones que pasan por el aviso (además de los links). `navegar`: una
+ * navegación por código (`router.push`), como abrir una notificación (US-23).
+ */
+export type MotivoSalida = 'cerrar-sesion' | 'cambiar-rol' | 'navegar'
 
 /** Lo que se quiso hacer y quedó esperando la respuesta del modal. */
 type SalidaPendiente = { tipo: 'navegar'; destino: string } | { tipo: 'accion'; accion: () => void; motivo: MotivoSalida }
 
 /** Textos del modal según qué se quiso hacer. */
-const TEXTOS_SALIDA: Record<'navegar' | MotivoSalida, { descripcion: string; confirmar: string }> = {
+const TEXTOS_SALIDA: Record<MotivoSalida, { descripcion: string; confirmar: string }> = {
   navegar: {
     descripcion: 'Si salís ahora, se pierden. Para no perderlos, quedate y tocá Guardar en el bloque que estabas editando.',
     confirmar: 'Salir sin guardar',

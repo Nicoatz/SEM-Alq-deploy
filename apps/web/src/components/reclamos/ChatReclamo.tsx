@@ -31,6 +31,7 @@ import { useCallback, useEffect, useMemo } from 'react'
 import { formatDate } from '@rentar/ui'
 import { useServiceCall } from '@/lib/hooks/useServiceCall'
 import type { EventoChat } from '@/lib/mensajes/tipos'
+import { useRefrescarNotificaciones } from '@/lib/notificaciones/NotificacionesProvider'
 import { esEstadoFinal, esLocadorDelReclamo, esLocatarioDelReclamo } from '@/lib/reclamos/reglas'
 import type { Reclamo } from '@/lib/reclamos/tipos'
 import { eliminarMensaje, enviarMensaje, getMensajes } from '@/services/mensajes.service'
@@ -71,7 +72,19 @@ function eventosDelReclamo(reclamo: Reclamo): EventoChat[] {
 /** El chat del reclamo. */
 export function ChatReclamo({ reclamo, usuarioId, onCambio, recarga }: ChatReclamoProps) {
   const conversacionId = reclamo.conversacionId
-  const cargar = useCallback(() => (conversacionId ? getMensajes(conversacionId) : Promise.resolve([])), [conversacionId])
+  const refrescarNotificaciones = useRefrescarNotificaciones()
+  // US-22: el back marca leído el aviso de mensaje de este chat al pedir los mensajes
+  // (los avisos `reclamo_*` no: solo al tocarlos); al terminar se refresca la campanita.
+  const cargar = useCallback(
+    () =>
+      conversacionId
+        ? getMensajes(conversacionId).then((lista) => {
+            refrescarNotificaciones()
+            return lista
+          })
+        : Promise.resolve([]),
+    [conversacionId, refrescarNotificaciones],
+  )
   const carga = useServiceCall(cargar)
   const { reintentar } = carga
 

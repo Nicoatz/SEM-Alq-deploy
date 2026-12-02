@@ -22,6 +22,7 @@ mocks ni llama a `fetch` directo**: llaman a una función de un service y recibe
 | | `contarSolicitudesQueSeCancelan`: para el modal de eliminar (US-04); en real, 0 (el `DELETE` del back no cancela solicitudes) | US-04 |
 | | `cancelarSolicitud`: el locador una aceptada (US-38; en real el back todavía no lo permite) o el postulante una pendiente (sin US en Sprint 0). Una sola aceptada por propiedad: en mock `aceptarSolicitud` da 409 si ya hay otra; en real lo sostiene la pantalla | US-38 |
 | | Constantes según el modo: `avisaPorMail`, `puedeCancelarAceptada`, `muestraCanceladas` (en real, `false` mientras el back no cierre las brechas de HANDOFF §7) | US-35 a US-38 |
+| `notificaciones.service.ts` | `listarNotificaciones({ filtro, pagina, limite })` (`GET /notificaciones`), `marcarNotificacionLeida(id)` (`PATCH /notificaciones/:id/leida`), `marcarTodasLasNotificacionesLeidas()` (`PATCH /notificaciones/leidas`). Existen en `develop` desde el 01/12; adaptador en `adapters/notificacion.adapter.ts`. La lista trae los avisos de los dos roles. El estado compartido (campanita, contador y página) vive en `lib/notificaciones/NotificacionesProvider.tsx` | US-22, US-23 |
 | `panel.service.ts` | `getResumenCobros`, `getResumenReclamos`, `getEventosContratos`, `getSolicitudesPendientes`, `getResumenRoles` | `/panel` (sin US en Sprint 0) |
 
 ## Cómo está armada cada función

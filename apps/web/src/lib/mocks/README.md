@@ -341,6 +341,25 @@ Belgrano, Bv. San Juan, Duarte Quirós, el tipo "Local", Familia Suárez, Tomás
 Medina. Tampoco se usa el banner de suscripción del export ("Locador Plus vence el 30/09"): la
 suscripción no es de este sprint y el elenco no la define.
 
+## Las notificaciones (`notificaciones.mock.ts`, US-22 y US-23, Sprint 6)
+
+Una lista fija por cuenta. Cada aviso cuenta algo que ya pasó en el elenco, con la fecha de ese hecho
+y el texto con el formato de la base (`trg_notificar_*` en las migraciones `us22_*`). No se simulan
+los triggers: lo que pasa en la sesión (enviar una solicitud, registrar un cobro) no crea avisos.
+
+| Cuenta | Avisos | Sin leer | Para probar |
+|---|---|---|---|
+| Nicolás | 8 (NTF-0001 a 0008): mensajes de Julieta, Matías y Sofía (uno en el chat de RCL-2026-0041), solicitud recibida y cancelada, reclamo registrado y resuelto | 4 | Locador; un mensaje de reclamo va al reclamo, no a Mensajes |
+| Sofía | 8 (NTF-0009 a 0016), de sus **dos roles** | 3 | Cada fila dice "Como locador/locatario"; tocar una del otro rol cambia de panel |
+| Julieta | 3 (NTF-0017 a 0019): CT-2026-0207 para firmar, solicitud aceptada y rechazada | 2 | El contrato lleva a `/panel/alquiler?contrato=CT-2026-0207` |
+| Diego | 3 (NTF-0020 a 0022) | 1 | — |
+| Camila | 3 (NTF-0023 a 0025): reclamo en proceso, mensaje de Sofía y pago de agosto | 1 | — |
+| Matías | ninguno | 0 | **El estado vacío** |
+
+- Lo marcado como leído se guarda en `rentar:mock:notificaciones`. Abrir una conversación o el chat de
+  un reclamo marca su aviso de mensaje, como el back.
+- Ningún locador tiene avisos de pago: `pago_registrado` es solo para el locatario.
+
 ## Datos completados en el sprint 1
 
 **No son datos del diseño ni del mapa.** Se completaron para que el panel y el listado de la tanda
