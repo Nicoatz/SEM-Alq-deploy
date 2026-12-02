@@ -413,6 +413,7 @@ Fuera de alcance por ahora: avisos por fecha (vencimientos, fin de contrato, aju
   leídas o de cargar los mensajes de un chat. Si falla en segundo plano, conserva lo último.
 - Tocar un aviso lo marca leído, cambia al rol de `rol_destino` si no es el activo y navega
   (pregunta antes si hay cambios sin guardar, US-21).
+- `GET /notificaciones` acepta `categoria` (cobros, reclamos, contratos, mensajes, solicitudes) desde la rama `feature/consultar_notificacion`; el front todavía no la usa (sin contadores por categoría).
 - `/panel/notificaciones`: filtro Todas / No leídas, "Marcar todo como leído" (confirma con más de
   20), grupos por día con `fecha_actualizacion` y "Ver N anteriores" sin ids repetidos.
 - "Mis notificaciones" del UserMenu lleva `no_leidas` como contador.

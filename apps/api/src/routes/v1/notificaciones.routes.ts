@@ -23,6 +23,10 @@ router.use(authenticateGateway);
  *         name: estado
  *         schema: { type: string, enum: [todas, no_leidas], default: todas }
  *       - in: query
+ *         name: categoria
+ *         description: "Filtra por tipo de aviso. Sin valor, trae todas. Propiedad pausada o eliminada va en solicitudes."
+ *         schema: { type: string, enum: [cobros, reclamos, contratos, mensajes, solicitudes] }
+ *       - in: query
  *         name: page
  *         schema: { type: integer, minimum: 1, default: 1 }
  *       - in: query

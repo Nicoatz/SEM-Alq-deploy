@@ -733,7 +733,7 @@ aviso: [`HANDOFF-BACKEND.md`](HANDOFF-BACKEND.md) §7, "US-22 y US-23".
 
 | Método y ruta | Auth | Estado | US | Body / query | Respuesta (`data`) |
 |---|---|---|---|---|---|
-| `GET /notificaciones` | Bearer | conectado (`listarNotificaciones`; la campanita pide `limit=5`) | US-23 | `estado=todas\|no_leidas`, `page`, `limit` (20 por defecto, hasta 100) | `{ items, total, no_leidas, page, limit }`. 400 parámetro inválido |
+| `GET /notificaciones` | Bearer | conectado (`listarNotificaciones`; la campanita pide `limit=5`) | US-23 | `estado=todas\|no_leidas`, `categoria=cobros\|reclamos\|contratos\|mensajes\|solicitudes` (opcional; propiedad pausada o eliminada va en solicitudes), `page`, `limit` (20 por defecto, hasta 100) | `{ items, total, no_leidas, page, limit }` (`total` respeta estado y categoría; `no_leidas` es siempre el total del usuario). 400 parámetro inválido |
 | `GET /notificaciones/no-leidas/cantidad` | Bearer | sin uso (la lista ya trae `no_leidas`) | US-23 | — | `{ no_leidas }` |
 | `PATCH /notificaciones/:id/leida` | Bearer (dueño) | conectado (`marcarNotificacionLeida`) | US-23 | — | La notificación. Repetirlo no cambia nada. 404 si es ajena o no existe |
 | `PATCH /notificaciones/leidas` | Bearer | conectado (`marcarTodasLasNotificacionesLeidas`) | US-23 | — | `{ actualizadas }` |
