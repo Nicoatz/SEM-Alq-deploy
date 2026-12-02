@@ -1,4 +1,3 @@
-import { ResumenMisAlquileresLocador } from './propiedad';
 /**
  * Shared Types for RentAR (Alineado con US-01)
  */
