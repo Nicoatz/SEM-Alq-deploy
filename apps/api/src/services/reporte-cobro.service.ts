@@ -14,6 +14,7 @@ import {
   reporteCobroRepository,
 } from '../repositories/reporte-cobro.repository';
 import { calcularInteresesMora } from './cobro.service';
+import { fechaActualCalendario } from '../utils/fecha-calendario';
 
 function monthStart(year: number, month: number): Date {
   return new Date(Date.UTC(year, month - 1, 1));
@@ -58,14 +59,10 @@ function money(value: number): number {
   return Math.round((value + Number.EPSILON) * 100) / 100;
 }
 
-function todayUtc(now: Date): Date {
-  return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
-}
-
 function status(record: ReporteCobroRecordDTO, now: Date): 'pendiente' | 'vencido' | 'pagado' {
   if (record.cobro) return 'pagado';
   const due = new Date(`${record.fecha_vencimiento}T00:00:00.000Z`);
-  return todayUtc(now) > due ? 'vencido' : 'pendiente';
+  return fechaActualCalendario(now) > due ? 'vencido' : 'pendiente';
 }
 
 function parseDateOnly(value: string): Date | null {
@@ -93,7 +90,7 @@ export class ReporteCobroService {
   ) {}
 
   normalizarRango(filtros: FiltrosReporteCobrosDTO, now: Date): RangoReporteCobrosDTO {
-    const current = todayUtc(now);
+    const current = fechaActualCalendario(now);
     const currentMonth = monthKey(current);
 
     if (filtros.rango === 'ultimos_6') {
@@ -101,7 +98,7 @@ export class ReporteCobroService {
       return { tipo: 'ultimos_6', desde: monthKey(start), hasta: currentMonth };
     }
     if (filtros.rango === 'anio_actual') {
-      return { tipo: 'anio_actual', desde: `${current.getUTCFullYear()}-01`, hasta: `${current.getUTCFullYear()}-12` };
+      return { tipo: 'anio_actual', desde: `${current.getUTCFullYear()}-01`, hasta: currentMonth };
     }
     if (filtros.rango === 'personalizado') {
       if (!filtros.desde || !filtros.hasta) {
@@ -126,6 +123,10 @@ export class ReporteCobroService {
   async obtenerReporte(locadorId: number, filtros: FiltrosReporteCobrosDTO): Promise<ReporteCobrosDTO> {
     const now = this.now();
     const rango = this.normalizarRango(filtros, now);
+    const mesActual = monthKey(fechaActualCalendario(now));
+    const aclaracionMesesFuturos = rango.hasta > mesActual
+      ? 'Los meses posteriores al actual muestran períodos previstos; no representan cobros proyectados.'
+      : null;
 
     if (filtros.id_inmueble !== undefined && !await this.repository.isPropertyOwned(locadorId, filtros.id_inmueble)) {
       throw validationError('La propiedad no pertenece al locador autenticado.');
@@ -137,8 +138,10 @@ export class ReporteCobroService {
       this.repository.findByLocadorId(locadorId, previous.desde, previous.hasta, filtros.id_inmueble)
     ]);
 
-    const finances = records.map(record => this.calcularPeriodo(record, now));
-    const previousFinances = previousRecords.map(record => this.calcularPeriodo(record, now));
+    const currentPeriodos = this.calcularPeriodosConsistentes(records, now);
+    const previousPeriodos = this.calcularPeriodosConsistentes(previousRecords, now);
+    const finances = currentPeriodos.items;
+    const previousFinances = previousPeriodos.items;
 
     const monthly = this.agregarMensual(finances, rango.desde, rango.hasta, now);
     const properties = this.agregarPropiedades(finances);
@@ -159,13 +162,36 @@ export class ReporteCobroService {
         no_cobrado: noCobrado,
         promedio_mensual: money(cobrado / countMonths(rango.desde, rango.hasta)),
         cobrabilidad: expected === 0 ? 0 : money((cobrado / expected) * 100),
-        variacion_cobrado: variation
+        variacion_cobrado: variation,
+        periodos_inconsistentes_omitidos:
+          currentPeriodos.omitidos + previousPeriodos.omitidos
       },
       mensual: monthly,
       por_propiedad: properties,
       cantidad_propiedades: properties.length,
-      sin_datos: finances.length === 0
+      sin_datos: finances.length === 0,
+      aclaracion_meses_futuros: aclaracionMesesFuturos
     };
+  }
+
+  private calcularPeriodosConsistentes(
+    records: ReporteCobroRecordDTO[],
+    now: Date
+  ): { items: PeriodFinance[]; omitidos: number } {
+    const items: PeriodFinance[] = [];
+    let omitidos = 0;
+    for (const record of records) {
+      try {
+        items.push(this.calcularPeriodo(record, now));
+      } catch (error) {
+        omitidos += 1;
+        console.error('[US-28] Se omitió un período inconsistente del reporte.', {
+          idPeriodo: record.id_periodo,
+          error: error instanceof Error ? error.message : 'Error desconocido'
+        });
+      }
+    }
+    return { items, omitidos };
   }
 
   private calcularPeriodo(record: ReporteCobroRecordDTO, now: Date): PeriodFinance {
@@ -179,7 +205,7 @@ export class ReporteCobroService {
       throw Object.assign(new Error(`El período ${record.id_periodo} tiene un cobro inconsistente.`), { statusCode: 500 });
     }
 
-    const calcDate = cobro ? parseDateOnly(cobro.fecha_cobro) : todayUtc(now);
+    const calcDate = cobro ? parseDateOnly(cobro.fecha_cobro) : fechaActualCalendario(now);
     if (!calcDate) {
       throw Object.assign(new Error(`El período ${record.id_periodo} tiene una fecha de cobro inválida.`), { statusCode: 500 });
     }

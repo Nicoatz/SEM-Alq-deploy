@@ -21,6 +21,7 @@ export interface ResumenReporteCobrosDTO {
   promedio_mensual: number;
   cobrabilidad: number;
   variacion_cobrado: number | null;
+  periodos_inconsistentes_omitidos: number;
 }
 
 export type EstadoMensualReporteCobrosDTO = 'Pagado' | 'Pendiente' | 'Vencido' | 'Sin datos';
@@ -63,6 +64,7 @@ export interface ReporteCobrosDTO {
   por_propiedad: PropiedadReporteCobrosDTO[];
   cantidad_propiedades: number;
   sin_datos: boolean;
+  aclaracion_meses_futuros: string | null;
 }
 
 export interface ReporteCobroRecordDTO {

@@ -251,7 +251,7 @@ async eliminarLogicamente(
       .from('reclamo')
       .select('*', { count: 'exact', head: true })
       .eq('id_inmueble', idInmueble)
-      .neq('id_estado_reclamo', 3);
+      .not('id_estado_reclamo', 'in', '(3,4)');
 
     if (error) throw error;
 

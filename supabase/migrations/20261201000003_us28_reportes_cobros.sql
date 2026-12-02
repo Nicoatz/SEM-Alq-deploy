@@ -40,6 +40,7 @@ RETURNS TABLE (
 )
 LANGUAGE sql
 STABLE
+SET search_path = ''
 AS $$
   SELECT
     pc.id,
@@ -70,13 +71,14 @@ AS $$
   JOIN public.contrato co ON co.id = pc.id_contrato
   JOIN public.inmueble i ON i.id = co.id_inmueble
   WHERE i.id_locador = p_id_locador
-    AND i.activo = true
     AND pc.periodo >= p_desde
     AND pc.periodo <= p_hasta
     AND (p_id_inmueble IS NULL OR i.id = p_id_inmueble)
   ORDER BY pc.periodo ASC, i.id ASC, pc.id ASC;
 $$;
 
+REVOKE ALL ON FUNCTION public.obtener_reportes_cobros_locador(INTEGER, CHAR(7), CHAR(7), INTEGER)
+  FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.obtener_reportes_cobros_locador(INTEGER, CHAR(7), CHAR(7), INTEGER) TO service_role;
 
 -- Optimiza GET /api/v1/mis-alquileres en una sola llamada RPC.
@@ -91,6 +93,7 @@ CREATE OR REPLACE FUNCTION public.listar_mis_alquileres_locador(
 RETURNS TABLE (id_inmueble INTEGER, payload JSONB)
 LANGUAGE sql
 STABLE
+SET search_path = ''
 AS $$
   SELECT
     i.id,
@@ -150,7 +153,7 @@ AS $$
         SELECT 1
         FROM public.reclamo r
         WHERE r.id_inmueble = i.id
-          AND r.id_estado_reclamo <> 3
+          AND r.id_estado_reclamo NOT IN (3, 4)
       ),
       'contrato', jsonb_build_object(
         'id', COALESCE(sc.id, 0),
@@ -224,14 +227,16 @@ AS $$
       p_reclamos IS NULL
       OR (p_reclamos = true AND EXISTS (
         SELECT 1 FROM public.reclamo r
-        WHERE r.id_inmueble = i.id AND r.id_estado_reclamo <> 3
+        WHERE r.id_inmueble = i.id AND r.id_estado_reclamo NOT IN (3, 4)
       ))
       OR (p_reclamos = false AND NOT EXISTS (
         SELECT 1 FROM public.reclamo r
-        WHERE r.id_inmueble = i.id AND r.id_estado_reclamo <> 3
+        WHERE r.id_inmueble = i.id AND r.id_estado_reclamo NOT IN (3, 4)
       ))
     )
   ORDER BY i.id ASC;
 $$;
 
+REVOKE ALL ON FUNCTION public.listar_mis_alquileres_locador(INTEGER, VARCHAR, INTEGER, VARCHAR, BOOLEAN)
+  FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.listar_mis_alquileres_locador(INTEGER, VARCHAR, INTEGER, VARCHAR, BOOLEAN) TO service_role;

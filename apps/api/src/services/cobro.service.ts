@@ -12,6 +12,7 @@ import {
   periodoCobroRepository,
   PeriodoCobroRecord,
 } from '../repositories/cobro.repository';
+import { fechaActualCalendario } from '../utils/fecha-calendario';
 
 const MEDIOS_VALIDOS: readonly MedioCobroManualDTO[] = [
   'transferencia',
@@ -44,8 +45,8 @@ function dateOnly(date: Date): string {
   return date.toISOString().slice(0, 10);
 }
 
-function startOfToday(now: Date): Date {
-  return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
+function startOfDate(date: Date): Date {
+  return new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate()));
 }
 
 function daysBetween(later: Date, earlier: Date): number {
@@ -62,7 +63,7 @@ export function calcularInteresesMora(
   const vencimiento = parseDate(fechaVencimiento);
   if (!vencimiento) return { intereses: 0, diasInteres: 0 };
 
-  const diasAtraso = Math.max(0, daysBetween(startOfToday(fechaCalculo), vencimiento));
+  const diasAtraso = Math.max(0, daysBetween(startOfDate(fechaCalculo), vencimiento));
   const diasInteres = Math.max(0, diasAtraso - Math.max(0, diasGracia));
   const intereses = Math.round(montoBase * (interesDiarioPct / 100) * diasInteres * 100) / 100;
   return { intereses, diasInteres };
@@ -70,7 +71,7 @@ export function calcularInteresesMora(
 
 function estadoPeriodo(record: PeriodoCobroRecord, now: Date): 'pendiente' | 'vencido' {
   const vencimiento = parseDate(record.fecha_vencimiento);
-  return vencimiento && startOfToday(now) > vencimiento ? 'vencido' : 'pendiente';
+  return vencimiento && fechaActualCalendario(now) > vencimiento ? 'vencido' : 'pendiente';
 }
 
 function itemFromRecord(record: PeriodoCobroRecord, now: Date): PeriodoCobroItemDTO {
@@ -79,7 +80,7 @@ function itemFromRecord(record: PeriodoCobroRecord, now: Date): PeriodoCobroItem
     Number(record.interes_diario_pct),
     Number(record.dias_gracia),
     record.fecha_vencimiento,
-    now
+    fechaActualCalendario(now)
   );
   const montoBase = Number(record.monto_base_alquiler);
 

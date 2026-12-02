@@ -11,6 +11,7 @@ import type {
   IPeriodoCobroRepository,
   PeriodoCobroRecord,
 } from '../../src/repositories/cobro.repository';
+import { fechaActualCalendario } from '../../src/utils/fecha-calendario';
 
 function crearPeriodo(overrides: Partial<PeriodoCobroRecord> = {}): PeriodoCobroRecord {
   return {
@@ -70,6 +71,13 @@ describe('CobroService', () => {
       '2026-11-10',
       new Date('2026-11-14T12:00:00.000Z')
     )).toEqual({ intereses: 6000, diasInteres: 2 });
+  });
+
+  it('mantiene el día calendario de Córdoba después de las 21 h locales', () => {
+    const businessDate = fechaActualCalendario(new Date('2026-12-02T00:30:00.000Z'));
+    expect(businessDate.toISOString()).toBe('2026-12-01T00:00:00.000Z');
+    expect(calcularInteresesMora(100000, 1, 0, '2026-12-01', businessDate))
+      .toEqual({ intereses: 0, diasInteres: 0 });
   });
 
   it('lista períodos cobrables y calcula el estado vencido', async () => {

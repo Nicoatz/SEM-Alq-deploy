@@ -46,7 +46,11 @@ export class CsvReportExporter implements ICsvReportExporter {
 
   serializarCelda(value: CsvCell): string {
     if (value === null) return '';
-    const text = String(value);
+    const text = typeof value === 'number'
+      ? Number.isInteger(value)
+        ? String(value)
+        : new Intl.NumberFormat('es-AR', { useGrouping: false, maximumFractionDigits: 20 }).format(value)
+      : String(value);
     const protectedText = typeof value === 'string' && /^[\s]*[=+@\-\t\r]/.test(text)
       ? `'${text}`
       : text;

@@ -5,6 +5,13 @@ import type { CsvReportDocument } from './csv-report.dto';
 
 export class ReporteCobrosCsvMapper {
   toDocument(reporte: ReporteCobrosDTO): CsvReportDocument {
+    const selectedProperty = reporte.id_inmueble === null
+      ? 'Todas las propiedades'
+      : reporte.por_propiedad.find(item => item.id_inmueble === reporte.id_inmueble);
+    const selectedPropertyLabel = selectedProperty && typeof selectedProperty !== 'string'
+      ? `${selectedProperty.propiedad.direccion} ${selectedProperty.propiedad.numero}${selectedProperty.propiedad.piso ? `, piso ${selectedProperty.propiedad.piso}` : ''}, ${selectedProperty.propiedad.barrio}, ${selectedProperty.propiedad.ciudad}`
+      : selectedProperty ?? 'Sin períodos en el rango';
+
     const properties = reporte.por_propiedad.map(item => [
       `${item.propiedad.direccion} ${item.propiedad.numero}${item.propiedad.piso ? `, piso ${item.propiedad.piso}` : ''}, ${item.propiedad.barrio}, ${item.propiedad.ciudad}`,
       item.cobrado,
@@ -26,11 +33,12 @@ export class ReporteCobrosCsvMapper {
           headers: ['Indicador', 'Valor'],
           rows: [
             ['Rango', `${reporte.rango.desde} a ${reporte.rango.hasta}`],
-            ['Propiedad', reporte.id_inmueble ?? 'Todas las propiedades'],
+            ['Propiedad', selectedPropertyLabel],
             ['Cobrado en el período', reporte.resumen.cobrado_en_periodo],
             ['No cobrado', reporte.resumen.no_cobrado],
             ['Promedio mensual', reporte.resumen.promedio_mensual],
-            ['Cobrabilidad', reporte.resumen.cobrabilidad]
+            ['Cobrabilidad (%)', reporte.resumen.cobrabilidad],
+            ['Períodos inconsistentes omitidos', reporte.resumen.periodos_inconsistentes_omitidos]
           ]
         },
         {
@@ -43,9 +51,14 @@ export class ReporteCobrosCsvMapper {
         },
         {
           title: 'Por propiedad',
-          headers: ['Propiedad', 'Cobrado', 'Esperado', 'Porcentaje cobrado', 'Pagados', 'Totales', 'Vencidos', 'Pendientes', 'Recargados'],
+          headers: ['Propiedad', 'Cobrado', 'Esperado', 'Porcentaje cobrado (%)', 'Pagados', 'Totales', 'Vencidos', 'Pendientes', 'Recargados'],
           rows: properties
         },
+        ...(reporte.aclaracion_meses_futuros ? [{
+          title: 'Aclaración',
+          headers: ['Información'],
+          rows: [[reporte.aclaracion_meses_futuros]]
+        }] : []),
         ...(reporte.sin_datos ? [{
           title: 'Estado',
           headers: ['Información'],

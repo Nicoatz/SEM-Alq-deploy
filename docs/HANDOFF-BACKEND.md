@@ -402,17 +402,17 @@ tabla "esperado contra cobrado" por mes, el desglose por propiedad y el estado v
 - **Datos del elenco:** los períodos de prueba son de agosto y septiembre de 2026, así que el
   histograma de los últimos 12 meses muestra dos barras.
 
-**Observaciones para backend (revisión del 02/12 de 6c09987):**
+**Observaciones para backend (revisión del 02/12 de 6c09987; estado después de los ajustes):**
 
 | # | Qué pasa | Qué proponemos |
 |---|---|---|
-| R-1 | **Un solo período inconsistente tira el reporte entero con 500**: `calcularPeriodo` corta si el cobro difiere del exigible en más de $0,01 (por ejemplo, mora calculada con otra fecha o zona horaria) o si `estado` no coincide con el cobro. | Registrar el caso en el log y seguir con el resto. El front muestra "No pudimos calcular el reporte" con Reintentar, pero no hay forma de salir del error. |
-| R-2 | **"Año en curso" incluye los meses que todavía no llegaron:** sus períodos suman a "No cobrado" y el promedio mensual divide por 12. En septiembre, "No cobrado" incluye octubre a diciembre. | Que lo decida el PO: cortar el rango (o al menos "No cobrado" y el promedio) en el mes actual. Mientras tanto, la pantalla avisa al pie del histograma que los meses futuros muestran lo que vence. |
-| R-3 | La consulta filtra `inmueble.activo = true`: lo cobrado de una propiedad dada de baja (US-04) desaparece del reporte histórico. | Incluir las inactivas en el reporte (no en el filtro). |
-| R-4 | "Vencido" es `hoy > fecha_vencimiento`, en UTC y sin días de gracia: después de las 21 h de Argentina ya cuenta el día siguiente. | Usar el mismo criterio que US-09 (`/cobros-locador/historial`). |
-| R-5 | CSV: la fila "Propiedad" lleva el id y no la dirección, y "Cobrabilidad" va sin `%`. Los decimales van con punto (Excel en español los puede leer como texto). | Dirección en la fila y redondear o usar coma decimal. |
-| R-6 | `obtener_reportes_cobros_locador` y `listar_mis_alquileres_locador` se crean sin `REVOKE ... FROM PUBLIC, anon, authenticated` ni `SET search_path`. Hoy RLS (sin políticas) evita que se filtre algo, pero la de `/mis-alquileres/resumen` sí lo hace bien. | Igualarlas a esa migración. |
-| R-7 | (No es de US-28: viene de antes y quedó copiado en `listar_mis_alquileres_locador`.) "Tiene reclamos sin resolver" es `id_estado_reclamo <> 3`, así que los **cancelados** (4) cuentan como abiertos. Pasa también en `inmueble.repository#poseeReclamosNoResueltos`. | `NOT IN (3, 4)`. |
+| R-1 | **Resuelto:** un período inconsistente se registra con su ID en el log y se omite; los demás períodos continúan agregándose. La respuesta/CSV expone `periodos_inconsistentes_omitidos`. | No se cambia el flujo del front. Si no queda ningún período válido, el reporte devuelve sus listas y montos vacíos/cero con el contador de omisiones. |
+| R-2 | **Resuelto en backend:** `anio_actual` termina en el mes actual y el promedio divide por los meses transcurridos. Un rango personalizado que incluya meses futuros devuelve `aclaracion_meses_futuros` para que el front lo muestre. | La pantalla todavía debe consumir esa aclaración al pie del histograma. |
+| R-3 | **Resuelto:** el agregado histórico incluye inmuebles inactivos. La lista/selector de propiedades no cambia; solo se validan como filtros propiedades activas propias. | — |
+| R-4 | **Resuelto:** US-08, US-09 y US-28 usan `fechaActualCalendario` en `America/Argentina/Cordoba`; el día no cambia a las 21 h locales. | Se agregó cobertura unitaria del límite horario. |
+| R-5 | **Resuelto:** el resumen CSV muestra dirección en lugar del ID, etiqueta `Cobrabilidad (%)` y el serializador común usa coma decimal para números no enteros. | US-28 comparte el serializador CSV con US-29. |
+| R-6 | **Resuelto:** `obtener_reportes_cobros_locador` y `listar_mis_alquileres_locador` definen `search_path` vacío y revocan ejecución a `PUBLIC`, `anon` y `authenticated`; solo `service_role` puede invocarlas. | La RPC del resumen de `/mis-alquileres` también quedó con `search_path` vacío. |
+| R-7 | **Resuelto:** estados `resuelto` (3) y `cancelado` (4) quedan excluidos del conteo de reclamos abiertos tanto en `listar_mis_alquileres_locador` como en `inmueble.repository#poseeReclamosNoResueltos`. | — |
 
 ### US-22 y US-23 Notificaciones (Sprint 6, `/panel/notificaciones`, campanita y UserMenu)
 
