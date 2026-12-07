@@ -6,8 +6,8 @@
  * pendiente, además se le pregunta a DocuSign y se deja la base igual. No es un proceso
  * periódico: un contrato que nadie abre no genera consultas.
  *
- * Quién lo usa: el detalle del locador (`contrato.service.ts`), el del locatario
- * (`alquiler-locatario.service.ts`) y la firma de las partes y garantes
+ * Quién lo usa: el detalle y la reapertura del locador (`contrato.service.ts`), el detalle del
+ * locatario (`alquiler-locatario.service.ts`) y la firma y el rechazo
  * (`contrato-firma.service.ts`). Contra qué: `docusignWebhookService.sincronizar`, la misma
  * lógica que procesa los avisos.
  */
@@ -19,7 +19,8 @@ export interface OpcionesSincronizacion {
 }
 
 export interface ISincronizadorFirmas {
-  sincronizar(envelopeId: string, opciones?: OpcionesSincronizacion): Promise<void>;
+  /** `false` si no se pudo consultar a DocuSign. */
+  sincronizar(envelopeId: string, opciones?: OpcionesSincronizacion): Promise<boolean>;
 }
 
 /** Tiempo mínimo entre dos consultas del mismo sobre al solo mirar: DocuSign limita las llamadas. */
@@ -40,11 +41,14 @@ export class SincronizadorFirmas implements ISincronizadorFirmas {
     private readonly esperaMaximaMs: number = ESPERA_MAXIMA_MS
   ) {}
 
-  /** Nunca lanza: si DocuSign falla o tarda, la operación sigue con lo que dice la base. */
-  async sincronizar(envelopeId: string, { forzar = false }: OpcionesSincronizacion = {}): Promise<void> {
+  /**
+   * Nunca lanza: si DocuSign falla o tarda devuelve `false`, y quien llama decide si sigue con lo
+   * que dice la base (mirar, firmar) o se detiene (rechazar, reabrir).
+   */
+  async sincronizar(envelopeId: string, { forzar = false }: OpcionesSincronizacion = {}): Promise<boolean> {
     if (!forzar) {
       const anterior = this.ultimaConsulta.get(envelopeId);
-      if (anterior !== undefined && this.ahora() - anterior < INTERVALO_MINIMO_MS) return;
+      if (anterior !== undefined && this.ahora() - anterior < INTERVALO_MINIMO_MS) return true;
       this.ultimaConsulta.set(envelopeId, this.ahora());
     }
 
@@ -57,8 +61,10 @@ export class SincronizadorFirmas implements ISincronizadorFirmas {
           temporizador = setTimeout(() => rechazar(new Error('DocuSign no respondió a tiempo.')), this.esperaMaximaMs);
         }),
       ]);
+      return true;
     } catch (error) {
       console.error(`[firma] No se pudo consultar el sobre ${envelopeId} en DocuSign:`, error);
+      return false;
     } finally {
       clearTimeout(temporizador);
     }

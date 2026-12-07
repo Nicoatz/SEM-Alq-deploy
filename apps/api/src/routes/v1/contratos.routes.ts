@@ -454,6 +454,10 @@ router.put(
  *           No se puede modificar. Trae `codigo` con el motivo: CONTRATO_VIGENTE,
  *           CONTRATO_FINALIZADO, CONTRATO_FIRMADO_POR_LOCATARIO o CONTRATO_YA_EN_BORRADOR
  *           (un borrador se retoma directo con `GET` y `PATCH`).
+ *       502:
+ *         description: >
+ *           `codigo`: FIRMAS_NO_VERIFICADAS. DocuSign no respondió y no se sabe si alguien ya firmó:
+ *           no se modifica nada.
  */
 router.post(
   '/:id/reabrir',
@@ -658,6 +662,10 @@ router.post('/:id/firmar', authenticateGateway, firmaController.firmar.bind(firm
  *         description: >
  *           `codigo`: CONTRATO_NO_PENDIENTE, YA_FIRMO (ya firmó: no puede rechazar) o
  *           SOBRE_NO_DISPONIBLE.
+ *       502:
+ *         description: >
+ *           `codigo`: FIRMAS_NO_VERIFICADAS. DocuSign no respondió y no se sabe si alguien ya firmó:
+ *           no se rechaza.
  */
 router.post('/:id/rechazar', authenticateGateway, firmaController.rechazar.bind(firmaController));
 

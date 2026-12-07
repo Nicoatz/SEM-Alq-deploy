@@ -410,6 +410,18 @@ export class ContratoService {
     // El sobre de DocuSign hay que leerlo antes: la función SQL lo desvincula del contrato.
     const previo = await this.contratoRepo.findParaPdf(idContrato, user.id);
 
+    // US-06: puede haber firmas hechas en DocuSign que todavía no avisó. Se consultan antes de
+    // aplicar las reglas; sin respuesta no se reabre, porque se podría perder una firma real.
+    if (previo?.estado === ESTADO_CONTRATO.PENDIENTE_FIRMA && previo.envelope_id) {
+      if (!(await this.sincronizador.sincronizar(previo.envelope_id, { forzar: true }))) {
+        this.throwError(
+          'No pudimos verificar las firmas. Probá de nuevo en unos minutos.',
+          502,
+          'FIRMAS_NO_VERIFICADAS'
+        );
+      }
+    }
+
     const resultado = await this.contratoRepo.reabrirContrato(idContrato, user.id);
 
     if (!resultado.success) {

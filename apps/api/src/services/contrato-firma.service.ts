@@ -169,7 +169,24 @@ export class ContratoFirmaService {
 
     const motivo = validarRechazar(cuerpo);
 
-    const contrato = await this.contratoRepo.findParaFirma(idContrato, user.id);
+    let contrato = await this.contratoRepo.findParaFirma(idContrato, user.id);
+
+    // US-07: puede haber firmas hechas en DocuSign que todavía no avisó. Se consultan antes de
+    // aplicar las reglas; sin respuesta no se rechaza, porque se podría perder una firma real.
+    if (
+      contrato?.estado === ESTADO_CONTRATO.PENDIENTE_FIRMA &&
+      contrato.parte.estado_firma !== 'firmado' &&
+      contrato.envelope_id
+    ) {
+      if (!(await this.sincronizador.sincronizar(contrato.envelope_id, { forzar: true }))) {
+        this.throwError(
+          'No pudimos verificar las firmas. Probá de nuevo en unos minutos.',
+          502,
+          'FIRMAS_NO_VERIFICADAS'
+        );
+      }
+      contrato = await this.contratoRepo.findParaFirma(idContrato, user.id);
+    }
 
     if (!contrato) {
       this.throwError('No encontramos este contrato.', 404);
