@@ -14,6 +14,15 @@ export type CreateSolicitudEntity = Omit<
   'id' | 'fecha_creacion' | 'fecha_actualizacion'
 >;
 
+/** Respuesta de las funciones SQL de solicitudes: la regla que no se cumple viene con su status. */
+export type ResultadoSolicitud =
+  | { success: true; statusCode: number }
+  | { success: false; statusCode: number; message: string; codigo?: string };
+
+export type ResultadoAlta =
+  | { success: true; statusCode: number; id: number }
+  | Extract<ResultadoSolicitud, { success: false }>;
+
 export interface ISolicitudRepository {
   findById(id: number): Promise<SolicitudDTO | null>;
   findByInmuebleId(idInmueble: number): Promise<SolicitudDTO[]>;
@@ -30,7 +39,7 @@ export interface ISolicitudRepository {
     idLocador: number,
     filtros?: FiltrosMisSolicitudesDTO
   ): Promise<SolicitudResponse[]>;
-  existeOtraAceptadaEnCurso(idInmueble: number, idSolicitudExcluida: number): Promise<boolean>;
+  aceptar(idSolicitud: number, idLocador: number): Promise<ResultadoSolicitud>;
   updateEstado(
     idSolicitud: number,
     idLocador: number,
@@ -41,8 +50,7 @@ export interface ISolicitudRepository {
     idSolicitud: number,
     idLocatario: number
   ): Promise<SolicitudResponse | null>;
-  create(data: CreateSolicitudEntity): Promise<SolicitudDTO>;
-  addGarantias(idSolicitud: number, garantiaIds: number[]): Promise<void>;
+  create(data: CreateSolicitudEntity, garantiaIds: number[]): Promise<ResultadoAlta>;
   findGarantiasByIds(garantiaIds: number[]): Promise<TipoGarantiaDTO[]>;
   findGarantiasByNames(names: string[]): Promise<TipoGarantiaDTO[]>;
   getGarantiasBySolicitudId(idSolicitud: number): Promise<TipoGarantiaDTO[]>;
@@ -91,6 +99,8 @@ export class SolicitudRepository implements ISolicitudRepository {
       .neq('id_estado_solicitud', 3)
       .neq('id_estado_solicitud', 4)
       .order('fecha_creacion', { ascending: false })
+      // NOTA: si quedaron duplicadas viejas, alcanza con una (`maybeSingle` falla con dos).
+      .limit(1)
       .maybeSingle();
 
     if (error) throw error;
@@ -188,40 +198,18 @@ export class SolicitudRepository implements ISolicitudRepository {
   }
 
   /**
-   * ¿La propiedad ya tiene otra solicitud aceptada "en curso"? Es la que todavía no originó un
-   * contrato o la que originó uno borrador, pendiente de firma o vigente. Una aceptada cuyo
-   * contrato ya finalizó no cuenta: la propiedad volvió a alquilarse y puede aceptar otra.
-   * Solo hay una aceptada en curso por propiedad (el locador elige a un solo locatario).
+   * Acepta una pendiente. La regla de una sola aceptada en curso por propiedad se controla en la
+   * función SQL, con la propiedad bloqueada, para que dos aceptaciones simultáneas no pasen.
    */
-  async existeOtraAceptadaEnCurso(idInmueble: number, idSolicitudExcluida: number): Promise<boolean> {
-    const supabase = getSupabaseAdmin();
+  async aceptar(idSolicitud: number, idLocador: number): Promise<ResultadoSolicitud> {
+    const { data, error } = await getSupabaseAdmin().rpc('aceptar_solicitud', {
+      p_id_solicitud: idSolicitud,
+      p_id_locador: idLocador
+    });
 
-    const { data: aceptadas, error } = await supabase
-      .from('solicitud')
-      .select('id')
-      .eq('id_inmueble', idInmueble)
-      .eq('id_estado_solicitud', 2)
-      .neq('id', idSolicitudExcluida);
     if (error) throw error;
 
-    const ids = ((aceptadas ?? []) as { id: number }[]).map(solicitud => solicitud.id);
-    if (ids.length === 0) return false;
-
-    const { data: contratos, error: errorContratos } = await supabase
-      .from('contrato')
-      .select('id_solicitud, estado')
-      .in('id_solicitud', ids);
-    if (errorContratos) throw errorContratos;
-
-    // Estados de contrato: 2 vigente, 4 pendiente de firma, 5 borrador (3 = finalizado, no cuenta).
-    const enCurso = new Set(
-      ((contratos ?? []) as { id_solicitud: number; estado: number }[])
-        .filter(contrato => [2, 4, 5].includes(contrato.estado))
-        .map(contrato => contrato.id_solicitud)
-    );
-    const conContrato = new Set(((contratos ?? []) as { id_solicitud: number }[]).map(c => c.id_solicitud));
-
-    return ids.some(id => !conContrato.has(id) || enCurso.has(id));
+    return data as ResultadoSolicitud;
   }
 
   async updateEstado(
@@ -271,33 +259,16 @@ export class SolicitudRepository implements ISolicitudRepository {
     return this.findByIdWithRelations(data.id);
   }
 
-  async create(data: CreateSolicitudEntity): Promise<SolicitudDTO> {
-    const { data: created, error } = await getSupabaseAdmin()
-      .from('solicitud')
-      .insert(data)
-      .select('*')
-      .single();
+  /** Guarda la solicitud y sus garantías juntas: o se guarda todo o nada. */
+  async create(data: CreateSolicitudEntity, garantiaIds: number[]): Promise<ResultadoAlta> {
+    const { data: resultado, error } = await getSupabaseAdmin().rpc('crear_solicitud', {
+      p_data: data,
+      p_garantias: garantiaIds
+    });
 
     if (error) throw error;
 
-    return created as SolicitudDTO;
-  }
-
-  async addGarantias(idSolicitud: number, garantiaIds: number[]): Promise<void> {
-    if (!garantiaIds.length) {
-      return;
-    }
-
-    const rows = garantiaIds.map(idTipoGarantia => ({
-      id_solicitud: idSolicitud,
-      id_tipo_garantia: idTipoGarantia
-    }));
-
-    const { error } = await getSupabaseAdmin()
-      .from('solicitud_x_garantia')
-      .insert(rows);
-
-    if (error) throw error;
+    return resultado as ResultadoAlta;
   }
 
   async findGarantiasByIds(garantiaIds: number[]): Promise<TipoGarantiaDTO[]> {

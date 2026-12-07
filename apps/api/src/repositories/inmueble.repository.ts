@@ -9,6 +9,8 @@ import {
   FiltrosInmueblesDisponiblesDTO,
   InmueblesDisponiblesResultadoDTO,
   UpdateInmuebleDTO,
+  MisAlquileresDTO,
+  ResumenMisAlquileresLocadorDTO,
 } from '../dtos';
 import { getSupabaseAdmin } from '../config/supabase';
 import { lookupRepository } from './lookup.repository';
@@ -17,6 +19,7 @@ export interface IInmuebleRepository {
   findAll(): Promise<InmuebleDTO[]>     ;
   findById(id: number): Promise<InmuebleDTO | null>;
   findByLocadorId(locadorId: number, filtros?: FiltrosMisAlquileresDTO): Promise<InmuebleDTO[]>;
+  getResumenMisAlquileres(locadorId: number): Promise<ResumenMisAlquileresLocadorDTO>;
   findBarriosByLocadorId(locadorId: number): Promise<string[]>;
   create(data: Omit<InmuebleDTO, 'id' | 'created_at'>): Promise<InmuebleDTO>;
   eliminarLogicamente(
@@ -41,6 +44,7 @@ export interface IInmuebleRepository {
     idLocador: number,
     data: UpdateInmuebleDTO
   ): Promise<InmuebleDTO | null>;
+  findMisAlquileresEnriched(locadorId: number, filtros?: FiltrosMisAlquileresDTO): Promise<MisAlquileresDTO[]>;
 }
 
 export class InmuebleRepository implements IInmuebleRepository {
@@ -247,7 +251,7 @@ async eliminarLogicamente(
       .from('reclamo')
       .select('*', { count: 'exact', head: true })
       .eq('id_inmueble', idInmueble)
-      .neq('id_estado_reclamo', 3);
+      .not('id_estado_reclamo', 'in', '(3,4)');
 
     if (error) throw error;
 
@@ -397,6 +401,39 @@ async eliminarLogicamente(
     }
   
     return (resultado?.[0] ?? null) as InmuebleDTO | null;
+  }
+
+  async findMisAlquileresEnriched(locadorId: number, filtros?: FiltrosMisAlquileresDTO): Promise<MisAlquileresDTO[]> {
+    const { data, error } = await getSupabaseAdmin().rpc(
+      'listar_mis_alquileres_locador',
+      {
+        p_id_locador: locadorId,
+        p_barrio: filtros?.barrio ?? null,
+        p_tipo: filtros?.tipo ?? null,
+        p_estado: filtros?.estado ?? null,
+        p_reclamos: filtros?.reclamos ?? null
+      }
+    );
+
+    if (error) throw error;
+    const rows = (data ?? []) as unknown as Array<{ payload: MisAlquileresDTO }>;
+    return rows.map(row => row.payload).filter(Boolean);
+  }
+
+  async getResumenMisAlquileres(locadorId: number): Promise<ResumenMisAlquileresLocadorDTO> {
+    const { data, error } = await getSupabaseAdmin().rpc(
+      'resumir_mis_alquileres_locador',
+      { p_id_locador: locadorId }
+    );
+
+    if (error) throw error;
+    const row = (data ?? [])[0] as Omit<ResumenMisAlquileresLocadorDTO, 'nuevas_este_mes'> | undefined;
+    return {
+      total: Number(row?.total ?? 0),
+      alquiladas: Number(row?.alquiladas ?? 0),
+      publicadas: Number(row?.publicadas ?? 0),
+      nuevas_este_mes: null
+    };
   }
 }
 

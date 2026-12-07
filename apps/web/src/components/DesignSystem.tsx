@@ -182,7 +182,7 @@ const semanticColors: SemanticSwatch[] = [
   { name: 'Warning', hex: '#92400E', text: '#ffffff', usage: 'pausada, pendiente_firma, pendiente, en_proceso.' },
   { name: 'Error', hex: '#9F1239', text: '#ffffff', usage: 'rescindido, rechazado, vencido, abierto, vencida.' },
   { name: 'Info', hex: '#004D98', text: '#ffffff', usage: 'alquilada, alquilada_publicada, finalizado — reusa el azul de marca.' },
-  { name: 'Neutral', hex: 'rgba(18,32,46,0.5)', text: '#ffffff', usage: 'borrador, anulado, cerrado, cancelada.' },
+  { name: 'Neutral', hex: 'rgba(18,32,46,0.5)', text: '#ffffff', usage: 'borrador, anulado, cancelado, cancelada.' },
   { name: 'Money', hex: '#8C6B1D', text: '#ffffff', usage: 'MoneyAmount con emphasis, nunca para estados.' },
 ]
 
@@ -448,9 +448,17 @@ const demoTableColumns: DataTableColumn<PropiedadResumen>[] = [
   { key: 'status', title: 'Estado', render: () => <StatusTag domain="propiedad" status="publicada" /> },
 ]
 
+/** Textos con el formato del back (US-22 y US-23; avisos NTF-0001, NTF-0003 y NTF-0005 del elenco). */
 const demoNotifications: NotificationItem[] = [
-  { id: '1', title: 'Nuevo mensaje de un locatario interesado', date: new Date(Date.now() - 1000 * 60 * 30), read: false },
-  { id: '2', title: 'Cobro vencido: Depto Nueva Córdoba', date: new Date(Date.now() - 1000 * 60 * 60 * 5), read: true },
+  { id: '1', title: 'Mensaje nuevo', description: 'Julieta Peralta te envió un mensaje sobre Rondeau 480.', date: new Date(Date.now() - 1000 * 60 * 30), read: false },
+  { id: '2', title: 'Nueva solicitud de alquiler', description: 'Matías Quiroga quiere alquilar Rondeau 480.', date: new Date(Date.now() - 1000 * 60 * 60 * 5), read: false },
+  {
+    id: '3',
+    title: 'Nuevo reclamo',
+    description: 'Sofía Ledesma registró el reclamo "Reclamo: Reparación de artefactos" sobre Obispo Trejo 1250.',
+    date: new Date(Date.now() - 1000 * 60 * 60 * 30),
+    read: true,
+  },
 ]
 
 /** Mismos ítems que arma `(app)/panel/layout.tsx`. El cambio de rol va aparte, en "Viendo como". */
@@ -819,7 +827,7 @@ export default function DesignSystem() {
                 />
                 <StatusGroup domain="firma" label="Firma" statuses={['pendiente', 'firmado', 'rechazado']} />
                 <StatusGroup domain="cobro" label="Cobro" statuses={['pendiente', 'pagado', 'vencido', 'anulado', 'parcial']} />
-                <StatusGroup domain="reclamo" label="Reclamo" statuses={['abierto', 'en_proceso', 'resuelto', 'cerrado']} />
+                <StatusGroup domain="reclamo" label="Reclamo" statuses={['abierto', 'en_proceso', 'resuelto', 'cancelado']} />
                 <StatusGroup domain="suscripcion" label="Suscripción" statuses={['activa', 'vencida', 'cancelada']} />
                 <StatusGroup domain="solicitud" label="Solicitud" statuses={['pendiente', 'aceptada', 'rechazada', 'cancelada']} />
                 <StatusGroup domain="usuario" label="Usuario" statuses={['activo', 'suspendido', 'sin_verificar']} />
@@ -1112,6 +1120,9 @@ export default function DesignSystem() {
                     activeKey={navItemsByRole[demoRole][0]?.key ?? ''}
                     user={{ name: 'Sofía Ledesma', role: demoRole }}
                     notifications={demoNotifications}
+                    unreadCount={4}
+                    notificationsHref="/panel/notificaciones"
+                    onMarkAllRead={() => undefined}
                     userMenuItems={demoUserMenuItems}
                     mobileTitle="Mi panel"
                     activeRoleLabel={demoRole === 'locador' ? 'Locador' : 'Locatario'}
@@ -1403,7 +1414,7 @@ export default function DesignSystem() {
                   <Button onClick={() => setBlockedOpen(true)} data-testid="design-system-confirm-hide-cancel-trigger">
                     Aviso sin botón secundario
                   </Button>
-                  <NotificationBell notifications={demoNotifications} />
+                  <NotificationBell notifications={demoNotifications} unreadCount={4} href="/panel/notificaciones" onMarkAllRead={() => undefined} />
                   <UserMenu name="Sofía Ledesma" role="locador" items={demoUserMenuItems} roleOptions={demoRoleOptions} />
                 </div>
               </div>

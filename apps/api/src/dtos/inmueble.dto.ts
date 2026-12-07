@@ -5,15 +5,22 @@ import type {
   EstadoAlquiler as SharedEstadoAlquiler,
   Inmueble as SharedInmueble,
   InmuebleXTag as SharedInmuebleXTag,
-  MisAlquileresItem
+  MisAlquileresItem,
+  ResumenMisAlquileresLocador as SharedResumenMisAlquileresLocador,
 } from '@rentar/shared-types';
 
 export type EstadoAlquiler = SharedEstadoAlquiler;
 export type InmuebleDTO = SharedInmueble;
 export type InmuebleXTagDTO = SharedInmuebleXTag;
+export type ResumenMisAlquileresLocadorDTO = SharedResumenMisAlquileresLocador;
 
 export interface InmuebleDetalleDTO {
   id: number;
+  locador: {
+    id: number;
+    nombre: string;
+    apellido: string | null;
+  } | null;
 
   tipo: {
     id: number;

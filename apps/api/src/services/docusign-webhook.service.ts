@@ -114,7 +114,15 @@ export class DocusignWebhookService {
 
     // US-07: al rechazar, el contrato vuelve a borrador y se borran las firmas.
     if (sobre.estado === 'declined' || sobre.firmantes.some(firmante => firmante.estado === 'declined')) {
-      exigirExito(await this.contratoRepo.registrarRechazo(envelopeId), ['CONTRATO_NO_PENDIENTE']);
+      // US-22: se identifica a quién rechazó para avisar a la otra parte. Un garante, o un sobre
+      // rechazado sin destinatario marcado, queda en `null`.
+      const rechazo = sobre.firmantes.find(firmante => firmante.estado === 'declined');
+      const idQuienRechazo = rechazo
+        ? (await this.contratoRepo.listarFirmantes(contrato.id)).find(f => f.recipient_id === rechazo.recipientId)
+            ?.id_usuario ?? null
+        : null;
+
+      exigirExito(await this.contratoRepo.registrarRechazo(envelopeId, idQuienRechazo), ['CONTRATO_NO_PENDIENTE']);
       return { accion: 'rechazado' };
     }
 

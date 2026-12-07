@@ -62,6 +62,17 @@ interface AppShellProps {
   activeKey: string
   user: AppShellUser
   notifications?: NotificationItem[]
+  /** Se llama al tocar un aviso de la campanita (ver `NotificationBell#onSelect`). */
+  onNotificationSelect?: (id: string) => void
+  /** Total de no leídas para el badge de la campanita; si no llega, se cuentan las de `notifications`. */
+  unreadCount?: number
+  /**
+   * Página de notificaciones: "Ver todas" en el desplegable y, debajo de 768px,
+   * la campana como link directo (Claude Design, "US-22-23-Notificaciones" · 03).
+   */
+  notificationsHref?: string
+  /** "Marcar todo como leído" del desplegable de la campanita. */
+  onMarkAllRead?: () => void
   /** Ítems de `UserMenu` por arriba de "Cerrar sesión" (Mi perfil, Notificaciones, cambio de contexto, Administración...). */
   userMenuItems?: UserMenuItem[]
   onLogout?: () => void
@@ -139,6 +150,10 @@ export function AppShell({
   activeKey,
   user,
   notifications = [],
+  onNotificationSelect,
+  unreadCount,
+  notificationsHref,
+  onMarkAllRead,
   userMenuItems,
   onLogout,
   children,
@@ -256,7 +271,14 @@ export function AppShell({
                 {headerAction.label}
               </LinkComponent>
             )}
-            <NotificationBell notifications={notifications} />
+            <NotificationBell
+              notifications={notifications}
+              onSelect={onNotificationSelect}
+              unreadCount={unreadCount}
+              href={notificationsHref}
+              onMarkAllRead={onMarkAllRead}
+              data-testid="app-shell-notificaciones"
+            />
             <UserMenu
               name={user.name}
               role={user.role}

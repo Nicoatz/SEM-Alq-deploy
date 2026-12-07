@@ -12,7 +12,7 @@
  *
  * Quién lo usa: la rama real de los services y los adaptadores.
  */
-import type { CreateFotoPayload, EstadoAlquiler } from '@rentar/shared-types'
+import type { CreateFotoPayload, EstadoAlquiler, Mensaje } from '@rentar/shared-types'
 
 /**
 /**
@@ -122,11 +122,12 @@ export interface DisponiblesQuery {
  * Respuesta de `GET /api/v1/inmuebles/disponibles/:id` (existe; antes
  * `GET /inmuebles/:id`). Copia del detalle que arma
  * `inmuebleService.getById` (`apps/api/src/services/inmueble.service.ts`).
- * NOTA: todavía no la usa ninguna pantalla (el listado ya trae lo que
- * muestra la tarjeta); queda para el detalle de la publicación.
+ * Incluye los datos públicos mínimos del locador para iniciar una conversación
+ * desde el detalle de la publicación; no contiene email ni teléfono.
  */
 export interface InmuebleDetalleResponse {
   id: number
+  locador: { id: number; nombre: string; apellido: string | null } | null
   tipo: CatalogoRef
   direccion: string
   numero: number
@@ -1071,4 +1072,156 @@ export interface PagosLocatarioResponse {
   total: number
   page: number
   limit: number
+}
+
+// ─── Mensajería (US-18 y US-24, Sprint 5) ───────────────────────────────
+
+/**
+ * `MensajeResponse` de `apps/api` (`dtos/mensaje.dto.ts`): el `Mensaje` de
+ * `@rentar/shared-types` más lo que arma el back para la vista. Si el mensaje se
+ * eliminó, `contenido` llega como "Este mensaje fue eliminado" (el adaptador no
+ * lo muestra: arma "Mensaje eliminado · hh:mm" con `fecha_eliminacion`).
+ */
+export interface MensajeResponse extends Mensaje {
+  /** `true` si lo mandó quien hace el pedido. */
+  es_propio: boolean
+  emisor: { id: number; nombre: string; apellido?: string | null }
+}
+
+// ─── Notificaciones (US-22 y US-23, Sprint 6) ───────────────────────────
+
+/**
+ * Los 18 tipos de aviso que crea la base (migración `20261201000000_us22_notificaciones.sql`).
+ * Copia de `TipoNotificacionDTO` (`apps/api/src/dtos/notificacion.dto.ts`).
+ */
+export type TipoNotificacionResponse =
+  | 'solicitud_recibida'
+  | 'solicitud_aceptada'
+  | 'solicitud_rechazada'
+  | 'solicitud_cancelada'
+  | 'reclamo_registrado'
+  | 'reclamo_en_proceso'
+  | 'reclamo_resuelto'
+  | 'reclamo_cancelado'
+  | 'contrato_enviado_firma'
+  | 'contrato_firmado_parte'
+  | 'contrato_vigente'
+  | 'contrato_rechazado'
+  | 'contrato_reabierto'
+  | 'contrato_descartado'
+  | 'pago_registrado'
+  | 'mensaje_nuevo'
+  | 'propiedad_pausada'
+  | 'propiedad_eliminada'
+
+/**
+ * Un aviso de `GET /api/v1/notificaciones` (existe). Copia de `NotificacionDTO`.
+ * `titulo` y `mensaje` ya vienen escritos en español: el front los muestra tal cual.
+ */
+export interface NotificacionResponse {
+  id: number
+  /** Rol con el que le llega el aviso, para cuentas que son locador y locatario. */
+  rol_destino: 'locador' | 'locatario'
+  tipo: TipoNotificacionResponse
+  titulo: string
+  mensaje: string
+  /** Referencias para armar el enlace. En `null` si no aplican o si el registro se borró. */
+  id_inmueble: number | null
+  id_solicitud: number | null
+  id_reclamo: number | null
+  id_contrato: number | null
+  id_cobro: number | null
+  id_conversacion: number | null
+  /** Cuántos hechos agrupa (mensajes sin leer de una conversación); en el resto, 1. */
+  cantidad: number
+  leida: boolean
+  fecha_lectura: string | null
+  fecha_creacion: string
+  /** Fecha del último hecho agrupado. La lista se ordena por este campo. */
+  fecha_actualizacion: string
+}
+
+/** `data` de `GET /api/v1/notificaciones`. Copia de `NotificacionesResultadoDTO`. */
+export interface NotificacionesResultadoResponse {
+  items: NotificacionResponse[]
+  /** Total de avisos que cumplen el filtro (no solo los de esta página). */
+  total: number
+  /** Total de avisos sin leer del usuario, sin importar el filtro. */
+  no_leidas: number
+  page: number
+  limit: number
+}
+
+/** `data` de `PATCH /api/v1/notificaciones/leidas`. Copia de `MarcarTodasLeidasDTO`. */
+export interface MarcarTodasLeidasResponse {
+  actualizadas: number
+}
+
+// ─── Reporte de cobros (US-28, Sprint 6) · EXISTE ─────────────────────────
+
+/** `rango` de `GET /api/v1/reportes/cobros`. Copia de `TipoRangoReporteCobrosDTO`. */
+export type TipoRangoReporteCobrosResponse = 'ultimos_12' | 'ultimos_6' | 'anio_actual' | 'personalizado'
+
+/** Un mes del reporte. Copia de `MesReporteCobrosDTO`. */
+export interface MesReporteCobrosResponse {
+  /** `AAAA-MM`. */
+  periodo: string
+  cobrado: number
+  pendiente: number
+  vencido: number
+  esperado: number
+  estado: 'Pagado' | 'Pendiente' | 'Vencido' | 'Sin datos'
+  cantidad_periodos: number
+}
+
+/** Una propiedad del reporte. Copia de `PropiedadReporteCobrosDTO`. */
+export interface PropiedadReporteCobrosResponse {
+  id_inmueble: number
+  propiedad: {
+    direccion: string
+    numero: number
+    piso: string | null
+    barrio: string
+    ciudad: string
+  }
+  cobrado: number
+  esperado: number
+  /** 0 a 100. */
+  porcentaje_cobrado: number
+  periodos_pagados: number
+  periodos_totales: number
+  periodos_vencidos: number
+  periodos_pendientes: number
+  /** Períodos con interés por mora mayor a 0. */
+  periodos_recargados: number
+  /** Siempre 0: no hay cobros anulados (decisión del PO, 05/11). */
+  periodos_anulados: number
+}
+
+/**
+ * `data` de `GET /api/v1/reportes/cobros` (existe desde el 01/12, `develop`
+ * 6c09987). Copia de `ReporteCobrosDTO` (`apps/api/src/dtos/reporte-cobros.dto.ts`).
+ */
+export interface ReporteCobrosResponse {
+  rango: {
+    tipo: TipoRangoReporteCobrosResponse
+    /** `AAAA-MM`. */
+    desde: string
+    /** `AAAA-MM`. */
+    hasta: string
+  }
+  id_inmueble: number | null
+  resumen: {
+    cobrado_en_periodo: number
+    no_cobrado: number
+    promedio_mensual: number
+    /** 0 a 100. */
+    cobrabilidad: number
+    /** Porcentaje contra el rango anterior del mismo largo; `null` si antes no se cobró nada. */
+    variacion_cobrado: number | null
+  }
+  mensual: MesReporteCobrosResponse[]
+  por_propiedad: PropiedadReporteCobrosResponse[]
+  cantidad_propiedades: number
+  sin_datos: boolean
 }

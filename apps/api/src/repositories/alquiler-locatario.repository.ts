@@ -40,6 +40,7 @@ interface MedioPagoRelacionado {
 
 interface ContratoRelacionado {
   id: number;
+  codigo: string | null;
   estado: number | null;
   monto_alquiler: number;
   expensas: number;
@@ -58,6 +59,7 @@ interface ContratoRelacionado {
   inmueble: Relation<InmuebleRelacionado>;
   indice: Relation<{ descripcion: string }>;
   medio_pago_x_contrato: MedioPagoRelacionado[] | null;
+  ajustes: Array<{ fecha_efectiva: string }> | null;
 }
 
 interface ParticipanteRelacionado extends UsuarioRelacionado {
@@ -96,7 +98,7 @@ export interface IAlquilerLocatarioRepository {
 }
 
 const CONTRATO_SELECT = `
-  id, estado, monto_alquiler, expensas, deposito, indice_aumento,
+  id, codigo, estado, monto_alquiler, expensas, deposito, indice_aumento,
   frecuencia_ajuste, fecha_inicio_contrato, fecha_fin_contrato,
   dias_para_vencimiento, pdf_storage_path, pdf_sha256,
   pdf_firmado_storage_path, docusign_envelope_id,
@@ -106,7 +108,8 @@ const CONTRATO_SELECT = `
     fotos:foto_inmueble(url, es_principal, orden)
   ),
   indice:tipo_indice(descripcion),
-  medio_pago_x_contrato(medio_pago(nombre))
+  medio_pago_x_contrato(medio_pago(nombre)),
+  ajustes:ajuste_contrato(fecha_efectiva)
 `;
 
 function firstRelation<T>(relation: Relation<T>): T | null {
@@ -128,7 +131,7 @@ export class AlquilerLocatarioRepository implements IAlquilerLocatarioRepository
     if (errorRelaciones) throw errorRelaciones;
 
     const idsContrato = [...new Set((relaciones ?? []).map(row => row.id_contrato))];
-    return this.findContratos(idsContrato, estado);
+    return this.findContratos(idsContrato, estado, false);
   }
 
   async findByIdAndLocatarioId(
@@ -164,7 +167,8 @@ export class AlquilerLocatarioRepository implements IAlquilerLocatarioRepository
 
   private async findContratos(
     idsContrato: number[],
-    estado?: EstadoContratoLocatarioDTO
+    estado?: EstadoContratoLocatarioDTO,
+    enriquecer = true
   ): Promise<AlquilerLocatarioRecord[]> {
     if (idsContrato.length === 0) return [];
 
@@ -181,6 +185,18 @@ export class AlquilerLocatarioRepository implements IAlquilerLocatarioRepository
 
     const contratos = (data ?? []) as unknown as ContratoRelacionado[];
     if (contratos.length === 0) return [];
+
+    if (!enriquecer) {
+      return contratos.map(contrato => {
+        const ajustes = contrato.ajustes ?? [];
+        const ultimo = [...ajustes].sort((left, right) => right.fecha_efectiva.localeCompare(left.fecha_efectiva))[0];
+        return {
+          contrato,
+          participantes: [],
+          fecha_ultimo_ajuste: ultimo?.fecha_efectiva ?? null
+        };
+      });
+    }
 
     return this.enriquecerContratos(contratos);
   }

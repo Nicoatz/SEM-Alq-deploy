@@ -1,0 +1,299 @@
+/* ReporteCobros.module.css — /panel/reportes, reporte de cobros (US-28). */
+
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: 1.125rem;
+}
+
+.acciones {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5625rem;
+}
+
+/* ─── Filtros ─── */
+
+.filtros {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 0.75rem 1rem;
+  padding: 0.875rem 1rem;
+  border: 1px solid var(--rentar-color-border-hairline);
+  border-radius: var(--rentar-radius-lg);
+  background: var(--rentar-color-bg-surface-alt);
+}
+
+.campo,
+.campoPropiedad {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3125rem;
+  min-width: 0;
+}
+
+.campoPropiedad {
+  flex: 1;
+  min-width: 14rem;
+}
+
+.control {
+  width: 100%;
+  min-width: 0;
+}
+
+.rotulo {
+  font-size: 0.78125rem;
+  font-weight: 700;
+  color: var(--rentar-color-text-secondary);
+}
+
+/* ─── Estados ─── */
+
+.errorBlock {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.5rem;
+  padding: 1.25rem;
+  border: 1px solid var(--rentar-status-error-border);
+  border-radius: var(--rentar-radius-lg);
+  background: var(--rentar-status-error-bg);
+}
+
+.errorTitle {
+  font-size: 1rem;
+  font-weight: 700;
+  color: var(--rentar-color-text-primary);
+}
+
+.errorText {
+  font-size: 0.875rem;
+  color: var(--rentar-color-text-secondary);
+}
+
+/* ─── Reporte ─── */
+
+.hoja {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  transition: opacity var(--rentar-motion-duration-fast) var(--rentar-motion-ease-out);
+}
+
+/* Mientras llegan los datos de los filtros nuevos, los viejos quedan atenuados. */
+.actualizando {
+  opacity: 0.55;
+}
+
+/* Encabezado que solo sale en "Exportar a PDF". */
+.soloImpresion {
+  display: none;
+}
+
+.tarjetas {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+  gap: 0.875rem;
+}
+
+.bloque {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  min-width: 0;
+  padding: 1.25rem;
+  border: 1px solid var(--rentar-color-border-hairline);
+  border-radius: var(--rentar-radius-lg);
+  background: var(--rentar-color-bg-surface);
+}
+
+.bloqueEncabezado {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.bloqueTitulos {
+  display: flex;
+  flex-direction: column;
+  gap: 0.1875rem;
+}
+
+.bloqueTitulo {
+  margin: 0;
+  font-size: 1.125rem;
+  font-weight: 700;
+  color: var(--rentar-color-text-primary);
+}
+
+.bloquePie {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding-top: 0.875rem;
+  border-top: 1px solid var(--rentar-color-border-hairline);
+}
+
+.nota {
+  font-size: 0.84375rem;
+  color: var(--rentar-color-text-secondary);
+}
+
+.total {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5625rem;
+  font-size: 0.8125rem;
+}
+
+.apagado {
+  font-size: 0.84375rem;
+  color: var(--rentar-color-text-secondary);
+}
+
+/* ─── Tabla y desglose ─── */
+
+.detalle {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 27.5rem), 1fr));
+  gap: 1rem;
+  align-items: start;
+}
+
+.tabla {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  min-width: 0;
+  overflow-x: auto;
+}
+
+.mes {
+  font-weight: 600;
+  color: var(--rentar-color-text-primary);
+}
+
+.montoVencido {
+  font-weight: 600;
+  color: var(--rentar-status-error-ink);
+}
+
+.propiedades {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 0.875rem;
+}
+
+.propiedad {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3125rem;
+}
+
+.propiedadFila {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.625rem;
+}
+
+.propiedadNombre {
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--rentar-color-text-primary);
+}
+
+.propiedadMonto {
+  font-size: 0.875rem;
+  font-weight: 700;
+  white-space: nowrap;
+  color: var(--rentar-color-money-ink);
+}
+
+.propiedadVencida {
+  font-size: 0.84375rem;
+  color: var(--rentar-status-error-ink);
+}
+
+.barra {
+  height: 0.5rem;
+  border-radius: var(--rentar-radius-pill);
+  background: rgba(var(--rentar-color-ink-rgb), 0.08);
+  overflow: hidden;
+}
+
+.barraRelleno {
+  display: block;
+  height: 100%;
+  background: var(--rentar-color-blue);
+  -webkit-print-color-adjust: exact;
+  print-color-adjust: exact;
+}
+
+@media (max-width: 767px) {
+  /* En columna y sin `wrap`: con `wrap`, el ancho sale del contenido (las pestañas del rango) y se pasa de la pantalla. */
+  .filtros {
+    flex-direction: column;
+    flex-wrap: nowrap;
+    align-items: stretch;
+  }
+
+  .campoPropiedad {
+    min-width: 0;
+  }
+}
+
+@media (max-width: 639px) {
+  /* "Exportar a CSV" y "Exportar a PDF" no entran juntos: quedan "CSV" y "PDF" (el aria-label dice el texto entero). */
+  .textoLargo {
+    display: none;
+  }
+
+  .tarjetas {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .bloque {
+    padding: 1rem;
+  }
+}
+
+/* ─── "Exportar a PDF" ─── */
+
+@media print {
+  .soloImpresion {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+    color: var(--rentar-color-text-primary);
+  }
+
+  .impresionTitulo {
+    font-size: 1.375rem;
+    font-weight: 800;
+  }
+
+  .hoja {
+    opacity: 1;
+  }
+
+  .tarjetas {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+
+  .detalle {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .bloque {
+    break-inside: avoid;
+  }
+}

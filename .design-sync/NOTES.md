@@ -1,5 +1,32 @@
 # Notas de `/design-sync` — @rentar/ui
 
+## Desde el 02/11/2026 el design system es un artifact: la publicación va aparte (leer antes de sincronizar)
+
+- El design system ahora es el artifact **"RentAR Design System"**
+  (https://claude.ai/artifact/MKqgNDtwCYbULDujieaMPB).
+- El proyecto de Claude Design `3dd3f68f-0040-4a31-86ee-6cf1352cc696` (el `projectId` de
+  `config.json`) **quedó de solo lectura el 02/11**: no se sube nada ahí. No correr `/design-sync`
+  completo ni ningún `finalize_plan`, `write_files` o upload contra ese proyecto.
+- **La publicación se hace aparte, fuera de `/design-sync`, y la hace el PO.** Desde el repo solo se
+  generan los archivos: `cfg.buildCmd` y el driver (`node .ds-sync/resync.mjs …`, ver "Re-sync del
+  Sprint 2" más abajo) en local, y se copian los que pida el PO con las rutas del artifact (`project/…`).
+- 25/11: primera vez con este procedimiento, para el cambio de `StatusTag` (`cerrado` → `cancelado`,
+  más abajo). También se cambió `cerrado` por `cancelado` en `dtsPropsFor.StatusTag` de `config.json`.
+  El PO publicó desde el chat el bundle, los tipos, la vista previa y el README de `StatusTag` y la
+  plantilla de Reclamos con el `StatusTag` real.
+
+**Procedimiento para actualizar el design system (desde el 25/11):**
+
+1. Claude Code arma el bundle con este mismo procedimiento (`cfg.buildCmd` y el driver desde la raíz,
+   con `DS_CHROMIUM_PATH` apuntando al navegador instalado), sin publicar nada: no usa el `projectId`
+   de `config.json` ni ningún `finalize_plan`, `write_files` o upload.
+2. Deja la salida en una carpeta fuera del repo (por ejemplo, `_sprint-N/<tema>/ds-sync/`), con las
+   rutas del artifact (`project/…`). Lo que el driver no genera no se inventa: se avisa.
+3. Desde el chat se compara esa salida con el artifact y se publica solo lo que cambió. Ojo: la
+   estructura del driver no es la del artifact (componentes en carpetas por categoría, el bundle en la
+   raíz como `_ds_bundle.js`, la vista previa como `<Nombre>.html` y la documentación como
+   `<Nombre>.prompt.md`); la vista previa y el README se toman del artifact.
+
 ## Fuente de verdad: este repo (desde 2026-09-23)
 
 El frontend de RentAR se mudó al repo del equipo (`SEM-Alq`, rama `feature/vistas` → `develop`).
@@ -289,6 +316,50 @@ merge de `feature/vistas` en `develop`:
 Sin APIs exclusivas de React 19 (regla del 09/10): los dos cambios son props y estilos. Ningún otro
 componente cambió. Si `dtsPropsFor` de `config.json` llegara a listar alguno de los dos, actualizar
 la unión (hoy no los lista).
+
+## Pendiente de subir (Sprint 6): `NotificationBell` y `AppShell` para las notificaciones (2026-12-01)
+
+Aprobado por el PO el 01/12 (consulta "Consulta al PO: notificaciones en @rentar/ui", US-22 y US-23,
+con los ajustes del backend). Todas las props nuevas son opcionales: sin ellas, los dos componentes
+se comportan como antes.
+
+- **`NotificationBell`:**
+  - `onSelect` ya existía; ahora `AppShell` lo pasa (`onNotificationSelect`).
+  - `unreadCount?`: total sin leer para el badge (el de la API); sin él, se cuentan las de la lista.
+  - `NotificationItem.description?`: segunda línea (el `mensaje` del aviso), una línea con elipsis,
+    junto al cuándo. El título también va en una línea con elipsis.
+  - `NotificationItem.dateLabel?`: el cuándo ya escrito por la app. Sin él, `formatRelative(date)`
+    con el reloj del sistema (en la app, el mock vive el 23/09/2026 y diría "hace 2 meses").
+  - `href?`: "Ver todas las notificaciones" en el pie y, debajo de 768px (`Grid.useBreakpoint`,
+    como `UserMenu`), la campana pasa a ser un link a esa página, sin desplegable (· 03 móvil).
+  - `onMarkAllRead?`: "Marcar todo como leído" en el pie, solo con alguna no leída.
+  - `emptyText?`: por defecto "Estás al día. Te avisamos acá cuando pase algo con tus propiedades,
+    contratos o pagos." (antes, "No tenés notificaciones.").
+  - No leída: fondo celeste, título en negrita y punto (antes, todo el ítem en negrita).
+  - `data-testid` de los ítems y del pie: `notification-bell-item` (`data-read`),
+    `notification-bell-ver-todas`, `notification-bell-marcar-todas`. Se exporta `NotificationBellProps`.
+- **`AppShell`:** `onNotificationSelect?`, `unreadCount?`, `notificationsHref?` y `onMarkAllRead?`,
+  pasados a la campanita, que ahora lleva `data-testid="app-shell-notificaciones"`.
+- Decisiones tomadas con los defaults de la consulta (el PO no las cambió): `dateLabel` sí; la campana
+  navega directo solo debajo de 768px (de 768 a 1023 sigue el desplegable); "Marcar todo" del
+  desplegable confirma con más de 20 sin leer, igual que la página (la confirmación es de la app).
+- Actualizados las previews (`previews/NotificationBell.tsx`: `ConNoLeidas`, `SinPendientes` y
+  `Vacia` nueva; `previews/AppShell.tsx`) y el catálogo `/design-system`.
+- Para publicar: bundle, tipos, vista previa y README de `NotificationBell` y `AppShell`.
+
+## Pendiente de subir (Sprint 5): `StatusTag` de `reclamo` con `cancelado` en vez de `cerrado` (2026-11-24)
+
+Aprobado por el PO (decisión con Thiago del 24/11, US-17). En el dominio `reclamo` de
+`tokens/status-meta.ts`, `cerrado` ("Cerrado", neutral, `CheckCircleFilled`) pasa a ser
+`cancelado: { label: 'Cancelado', colorKey: 'neutral', icon: StopFilled }`. Los estados del reclamo
+quedan abierto → en proceso → resuelto, o cancelado: "cerrado" no existe más.
+
+- `ClaimStatus` (`@rentar/shared-types`) cambió igual, así que un `StatusTag domain="reclamo"
+  status="cerrado"` ya no compila (y en runtime cae en el fallback de estado desconocido).
+- Actualizados la preview (`.design-sync/previews/StatusTag.tsx`), el catálogo `/design-system` y la
+  tabla de dominios de `docs/DESIGN.md`.
+- En el próximo `/design-sync`, revisar que las plantillas `Reclamos.dc.html` de Claude Design ya
+  usen `cancelado`.
 
 ## Propuesta (Sprint 5): `SimulatedFeatureNotice` con prop `title` (2026-11-11)
 
@@ -845,3 +916,15 @@ y el ejemplo "por las 2 partes"), `IndexBadge` (CAC y "Sin ajuste"), el bundle y
   `useEffectEvent` y de `React.use(`. No se probó en las plantillas: corren en la app, después de subir.
 - **No correr `finalize_plan` con la terminal parada en `ds-bundle/`:** con `localDir` relativo busca
   `ds-bundle/ds-bundle`. Usar la ruta absoluta.
+
+## `HistogramaCobros` (US-28, 02/12/2026): candidato a `@rentar/ui`, sin subir
+
+El diseño "Reportes de cobros" lo marca como "Histograma: a construir en @rentar/ui". Por ahora vive en
+`apps/web/src/components/reportes/HistogramaCobros.tsx` (con su `.module.css` y `LeyendaHistograma`):
+pasarlo al paquete es un cambio del design system y se consulta antes con el PO. Si se aprueba, sumar
+su tarjeta al catálogo y al bundle de `/design-sync`.
+
+- Barras apiladas cobrado / pendiente / vencido con `--rentar-color-blue`, `--rentar-color-sky` y
+  `--rentar-status-error-bg` + borde; eje desde $0 con escala "redonda"; mes en curso resaltado.
+- En móvil (< 640 px) pasa a filas con barras horizontales, solo de los meses con períodos.
+- Al imprimir mantiene los colores (`print-color-adjust: exact`) y la versión de escritorio.

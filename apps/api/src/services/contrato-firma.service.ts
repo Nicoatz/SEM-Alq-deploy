@@ -1,9 +1,10 @@
 /**
  * Firma de contratos con DocuSign (US-07): pedir la URL de firma y el enlace temporal del garante.
  *
- * Qué hace: no registra firmas. Verifica quién es la persona y si le toca firmar, y le pide a
- * DocuSign la URL donde firma (firma embebida). Que la firma se completó lo avisa el webhook de
- * DocuSign (Paso 5 del plan): esa es la fuente de verdad, nunca el navegador.
+ * Qué hace: verifica quién es la persona y si le toca firmar, y le pide a DocuSign la URL donde
+ * firma (firma embebida). Que la firma se completó lo dice DocuSign, nunca el navegador: avisa
+ * por el webhook (Paso 5 del plan) y, por si el aviso no llegó, antes de abrir la firma se le
+ * pregunta (`contrato-sincronizacion.service.ts`).
  * Quién lo usa: `firma.controller.ts`.
  * Contra qué: el repositorio de contratos (ver `contrato.repository.ts`) y el cliente de DocuSign.
  *
@@ -27,6 +28,7 @@ import {
   contratoRepository,
 } from '../repositories/contrato.repository';
 import { validarFirmar, validarRechazar } from './contrato-firma.validacion';
+import { ISincronizadorFirmas, sincronizadorFirmas } from './contrato-sincronizacion.service';
 import { RolFirmante, clientUserIdDe } from './contrato-firmantes';
 import {
   generarTokenGarante,
@@ -45,7 +47,8 @@ export class ContratoFirmaService {
     private readonly docusign: IDocusignClient = docusignClient,
     /** URL pública del front, de donde se arman los enlaces y las URL de retorno. */
     private readonly urlWeb: () => string = () => leerConfigDocusign().webUrl,
-    private readonly ahora: () => Date = () => new Date()
+    private readonly ahora: () => Date = () => new Date(),
+    private readonly sincronizador: ISincronizadorFirmas = sincronizadorFirmas
   ) {}
 
   private throwError(message: string, statusCode: number, codigo?: string): never {
@@ -86,7 +89,18 @@ export class ContratoFirmaService {
 
     validarFirmar(cuerpo);
 
-    const contrato = await this.contratoRepo.findParaFirma(idContrato, user.id);
+    let contrato = await this.contratoRepo.findParaFirma(idContrato, user.id);
+
+    // Si ya firmó pero el aviso no llegó, DocuSign no deja abrir la firma otra vez: se consulta
+    // antes para responder `YA_FIRMO` y no un error genérico.
+    if (
+      contrato?.estado === ESTADO_CONTRATO.PENDIENTE_FIRMA &&
+      contrato.parte.estado_firma === 'pendiente' &&
+      contrato.envelope_id
+    ) {
+      await this.sincronizador.sincronizar(contrato.envelope_id, { forzar: true });
+      contrato = await this.contratoRepo.findParaFirma(idContrato, user.id);
+    }
 
     if (!contrato) {
       this.throwError('No encontramos este contrato.', 404);
@@ -155,7 +169,24 @@ export class ContratoFirmaService {
 
     const motivo = validarRechazar(cuerpo);
 
-    const contrato = await this.contratoRepo.findParaFirma(idContrato, user.id);
+    let contrato = await this.contratoRepo.findParaFirma(idContrato, user.id);
+
+    // US-07: puede haber firmas hechas en DocuSign que todavía no avisó. Se consultan antes de
+    // aplicar las reglas; sin respuesta no se rechaza, porque se podría perder una firma real.
+    if (
+      contrato?.estado === ESTADO_CONTRATO.PENDIENTE_FIRMA &&
+      contrato.parte.estado_firma !== 'firmado' &&
+      contrato.envelope_id
+    ) {
+      if (!(await this.sincronizador.sincronizar(contrato.envelope_id, { forzar: true }))) {
+        this.throwError(
+          'No pudimos verificar las firmas. Probá de nuevo en unos minutos.',
+          502,
+          'FIRMAS_NO_VERIFICADAS'
+        );
+      }
+      contrato = await this.contratoRepo.findParaFirma(idContrato, user.id);
+    }
 
     if (!contrato) {
       this.throwError('No encontramos este contrato.', 404);
@@ -180,7 +211,7 @@ export class ContratoFirmaService {
       this.throwError('El contrato todavía no tiene el sobre de firma listo.', 409, 'SOBRE_NO_DISPONIBLE');
     }
 
-    const resultado = await this.contratoRepo.registrarRechazo(contrato.envelope_id);
+    const resultado = await this.contratoRepo.registrarRechazo(contrato.envelope_id, user.id);
 
     if (!resultado.success) {
       this.throwError(resultado.message, resultado.statusCode, resultado.codigo);
@@ -271,27 +302,42 @@ export class ContratoFirmaService {
    * El garante dueño del token, solo si el enlace sirve. Cualquier motivo por el que no sirva
    * (inexistente, vencido, ya usado, contrato que dejó de estar pendiente) es el mismo 404.
    */
-  private async garanteDelEnlace(token: unknown): Promise<{ garante: GaranteParaFirma; token: string }> {
+  private async garanteDelEnlace(
+    token: unknown,
+    { forzarConsulta = false }: { forzarConsulta?: boolean } = {}
+  ): Promise<{ garante: GaranteParaFirma; token: string }> {
     if (!tokenTieneFormato(token)) {
       this.throwError(MENSAJE_ENLACE_INVALIDO, 404);
     }
 
-    const garante = await this.contratoRepo.findGarantePorTokenHash(hashearToken(token));
+    const hash = hashearToken(token);
+    let garante = await this.contratoRepo.findGarantePorTokenHash(hash);
 
-    const vencido = !garante?.token_vence_en || new Date(garante.token_vence_en) <= this.ahora();
+    if (!this.enlaceSirve(garante)) {
+      this.throwError(MENSAJE_ENLACE_INVALIDO, 404);
+    }
 
-    if (
-      !garante ||
-      vencido ||
-      garante.contrato.estado !== ESTADO_CONTRATO.PENDIENTE_FIRMA ||
-      garante.estado_firma !== 'pendiente' ||
-      !garante.recipient_id ||
-      !garante.contrato.envelope_id
-    ) {
+    // Por si ya firmó y el aviso de DocuSign no llegó: al registrar la firma, el enlace se anula.
+    await this.sincronizador.sincronizar(garante.contrato.envelope_id!, { forzar: forzarConsulta });
+    garante = await this.contratoRepo.findGarantePorTokenHash(hash);
+
+    if (!this.enlaceSirve(garante)) {
       this.throwError(MENSAJE_ENLACE_INVALIDO, 404);
     }
 
     return { garante, token };
+  }
+
+  /** El enlace sirve mientras no venza, el contrato siga pendiente y el garante no haya firmado. */
+  private enlaceSirve(garante: GaranteParaFirma | null): garante is GaranteParaFirma {
+    return (
+      !!garante?.token_vence_en &&
+      new Date(garante.token_vence_en) > this.ahora() &&
+      garante.contrato.estado === ESTADO_CONTRATO.PENDIENTE_FIRMA &&
+      garante.estado_firma === 'pendiente' &&
+      !!garante.recipient_id &&
+      !!garante.contrato.envelope_id
+    );
   }
 
   /**
@@ -318,7 +364,7 @@ export class ContratoFirmaService {
    * webhook), así que mientras no firme puede volver a abrirlo.
    */
   async iniciarFirmaGarante(token: unknown, cuerpo: unknown): Promise<IniciarFirmaResponse> {
-    const { garante, token: tokenValido } = await this.garanteDelEnlace(token);
+    const { garante, token: tokenValido } = await this.garanteDelEnlace(token, { forzarConsulta: true });
 
     validarFirmar(cuerpo);
 

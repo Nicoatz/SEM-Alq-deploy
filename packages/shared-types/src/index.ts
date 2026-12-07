@@ -295,6 +295,7 @@ export type {
   PropiedadDetalle,
   ProximoAjuste,
   PropiedadLocador,
+  ResumenMisAlquileresLocador,
   EstadoPublicacionAlta,
   FotoNueva,
   PropiedadNueva,
@@ -404,3 +405,39 @@ export type {
   RegistrarCobroDatos,
   VarianteProximo,
 } from './cobro';
+
+export type {
+  RangoReporte,
+  FiltrosReporteCobros,
+  ResumenReporte,
+  EstadoMesReporte,
+  MesReporte,
+  PropiedadReporte,
+  ReporteCobros,
+  PropiedadOpcionReporte,
+} from './reporte';
+
+export type {
+  TipoTemaConversacion,
+  Conversacion,
+  Mensaje,
+  ParticipanteConversacion,
+  InmuebleConversacion,
+  ConversacionResumen,
+  ConversacionDetalle,
+  CrearConversacionPayload,
+  EnviarMensajePayload,
+} from './mensaje';
+
+export type {
+  TipoReclamoNombre,
+  TipoReclamo,
+  FotoReclamo,
+  FotoReclamoPayload,
+  RegistrarReclamoPayload,
+  ReclamoRegistrado,
+  ReclamoResponse,
+  ParticipanteReclamo,
+  InmuebleReclamo,
+  FiltrosReclamosPayload,
+} from './reclamo';

@@ -9,9 +9,10 @@
  * Sin propiedades, el panel se convierte en onboarding (· 02).
  *
  * De dónde saca los datos: cada bloque se pide por separado, así si falla
- * uno falla solo ese (· 03). Conteos de propiedades:
- * `propiedades.service#listarMisPropiedades`; el resto, `panel.service`.
- * Cómo se calcula cada cifra: ver `lib/mocks/panel.mock.ts`.
+ * uno falla solo ese (· 03). Los conteos de propiedades salen del endpoint
+ * liviano `propiedades.service#obtenerResumenMisPropiedades`; el resto, `panel.service`.
+ * Cómo se calcula cada cifra: ver `lib/mocks/periodos.mock.ts` (cobros) y
+ * `lib/mocks/reclamos.mock.ts` (reclamos).
  *
  * NOTA: el banner "Tu suscripción vence el 30/09" del diseño no va: la
  * suscripción no es de este sprint y el elenco no la define.
@@ -28,14 +29,14 @@ import Link from 'next/link'
 import { Button, Skeleton } from 'antd'
 import { PlusOutlined } from '@ant-design/icons'
 import { useRouter } from 'next/navigation'
-import type { PropiedadLocador, ResumenCobros, ResumenReclamos, SolicitudPanel } from '@rentar/shared-types'
+import type { ResumenCobros, ResumenMisAlquileresLocador, ResumenReclamos, SolicitudPanel } from '@rentar/shared-types'
 import { StatCard } from '@rentar/ui'
 import { formatARS } from '@rentar/ui/src/utils/formatARS'
 import { MIS_PROPIEDADES_HREF } from '@/lib/contratos/rutas'
 import { useServiceCall, type EstadoServicio } from '@/lib/hooks/useServiceCall'
-import { ahora, diasDesde, esDelMesActual, fechaLarga, hoy, nombreMes, textoDias } from '@/lib/utils/fechas'
+import { ahora, diasDesde, fechaLarga, hoy, nombreMes, textoDias } from '@/lib/utils/fechas'
 import { getEventosContratos, getResumenCobros, getResumenReclamos, getSolicitudesPendientes } from '@/services/panel.service'
-import { listarMisPropiedades } from '@/services/propiedades.service'
+import { obtenerResumenMisPropiedades } from '@/services/propiedades.service'
 import { Bloque, BloqueCargando, BloqueError, ContratosProximos, ProximosCobros, ReclamosRecientes } from './BloquesPanel'
 import { OnboardingLocador } from './OnboardingLocador'
 import styles from './Panel.module.css'
@@ -100,17 +101,6 @@ function pendientesDeHoy(
   )
 }
 
-/** Conteos de propiedades para las StatCards. */
-function conteos(propiedades: PropiedadLocador[]) {
-  const alquiladas = propiedades.filter((item) => item.status === 'alquilada' || item.status === 'alquilada_publicada').length
-  return {
-    cargadas: propiedades.length,
-    alquiladas,
-    publicadas: propiedades.filter((item) => item.status === 'publicada').length,
-    nuevasEsteMes: propiedades.filter((item) => item.publishedAt && esDelMesActual(item.publishedAt)).length,
-  }
-}
-
 /** Tarjeta vacía con la forma de una StatCard, mientras carga su bloque. */
 function StatCardCargando() {
   return (
@@ -125,19 +115,19 @@ function StatCardCargando() {
 /** Inicio del locador. `nombre` es el nombre de pila, para el saludo. */
 export function PanelLocador({ nombre }: { nombre: string }) {
   const router = useRouter()
-  const propiedades = useServiceCall(listarMisPropiedades)
+  const propiedades = useServiceCall(obtenerResumenMisPropiedades)
   const cobros = useServiceCall(getResumenCobros)
   const reclamos = useServiceCall(getResumenReclamos)
   const contratos = useServiceCall(getEventosContratos)
   const solicitudes = useServiceCall(getSolicitudesPendientes)
 
   // Sin propiedades no hay métricas: onboarding (· 02).
-  if (propiedades.status === 'listo' && propiedades.data.length === 0) {
+  if (propiedades.status === 'listo' && propiedades.data.total === 0) {
     return <OnboardingLocador nombre={nombre} />
   }
 
   const pendientes = pendientesDeHoy(cobros, reclamos, solicitudes)
-  const cuenta = propiedades.status === 'listo' ? conteos(propiedades.data) : null
+  const cuenta: ResumenMisAlquileresLocador | null = propiedades.status === 'listo' ? propiedades.data : null
   const mes = cobros.status === 'listo' ? nombreMes(`${cobros.data.month}-01`) : nombreMes(hoy().format('YYYY-MM-DD'))
 
   // ─── StatCards ──────────────────────────────────────────────────────
@@ -213,8 +203,8 @@ export function PanelLocador({ nombre }: { nombre: string }) {
             <>
               <StatCard
                 title="Propiedades cargadas"
-                value={String(cuenta.cargadas)}
-                delta={cuenta.nuevasEsteMes > 0 ? { label: `+${cuenta.nuevasEsteMes} este mes`, trend: 'up' } : undefined}
+                value={String(cuenta.total)}
+                delta={cuenta.nuevas_este_mes !== null && cuenta.nuevas_este_mes > 0 ? { label: `+${cuenta.nuevas_este_mes} este mes`, trend: 'up' } : undefined}
                 data-testid="panel-stat-cargadas"
               />
               <StatCard

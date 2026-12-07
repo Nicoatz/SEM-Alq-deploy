@@ -1,0 +1,215 @@
+/* Notificaciones: `/panel/notificaciones` (Claude Design, "US-22-23-Notificaciones" · 02 y 03). */
+
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: 1.125rem;
+  min-width: 0;
+  max-width: 100%;
+}
+
+/* Dos filas de pastillas: estado arriba, tipo abajo (en móvil, cada una con scroll horizontal). */
+.toolbar {
+  display: flex;
+  flex-direction: column;
+  gap: 0.625rem;
+  min-width: 0;
+}
+
+/* ─── Grupos por día ──────────────────────────────────────────────── */
+
+.lista {
+  display: flex;
+  flex-direction: column;
+  gap: 1.125rem;
+}
+
+.seccion {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.seccionTitulo {
+  margin: 0;
+  font-size: var(--rentar-font-size-label);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--rentar-color-text-secondary);
+}
+
+.grupo {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  overflow: hidden;
+  border: 1px solid rgba(var(--rentar-color-ink-rgb), 0.12);
+  border-radius: var(--rentar-radius-lg);
+  background: var(--rentar-color-bg-surface);
+}
+
+/* ─── Fila ────────────────────────────────────────────────────────── */
+
+.item {
+  border-bottom: 1px solid rgba(var(--rentar-color-ink-rgb), 0.07);
+}
+
+.item:last-child {
+  border-bottom: 0;
+}
+
+.fila {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.8125rem;
+  width: 100%;
+  padding: 0.875rem 1rem;
+  border: 0;
+  background: transparent;
+  color: var(--rentar-color-text-primary);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color var(--rentar-motion-duration-fast) var(--rentar-motion-ease-out);
+}
+
+.fila:hover {
+  background: rgba(var(--rentar-color-sky-rgb), 0.45);
+}
+
+.fila:focus-visible {
+  outline: 2px solid var(--rentar-color-blue);
+  outline-offset: -2px;
+}
+
+/* Señal 3 de no leída: el fondo. */
+.filaNoLeida {
+  background: rgba(var(--rentar-color-blue-rgb), 0.05);
+}
+
+.icono {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 2.25rem;
+  height: 2.25rem;
+  border-radius: var(--rentar-radius-pill);
+  font-size: 1rem;
+}
+
+.icono_pago {
+  background: var(--rentar-status-money-bg);
+  color: var(--rentar-status-money-ink);
+}
+
+.icono_reclamo {
+  background: var(--rentar-status-warning-bg);
+  color: var(--rentar-status-warning-ink);
+}
+
+.icono_contrato {
+  background: var(--rentar-status-info-bg);
+  color: var(--rentar-status-info-ink);
+}
+
+.icono_solicitud {
+  background: var(--rentar-status-success-bg);
+  color: var(--rentar-status-success-ink);
+}
+
+.icono_mensaje,
+.icono_propiedad {
+  background: var(--rentar-status-neutral-bg);
+  color: var(--rentar-status-neutral-ink);
+}
+
+.texto {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 0.125rem;
+  min-width: 0;
+}
+
+.titulo {
+  overflow: hidden;
+  font-size: 0.9375rem;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Señal 2 de no leída: el título en negrita. */
+.filaNoLeida .titulo {
+  font-weight: 700;
+}
+
+.mensaje {
+  font-size: 0.875rem;
+  color: var(--rentar-color-text-secondary);
+  overflow-wrap: anywhere;
+}
+
+.rol {
+  font-size: 0.75rem;
+  color: var(--rentar-color-text-tertiary);
+}
+
+.meta {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 0.375rem;
+}
+
+.cuando {
+  font-size: 0.78125rem;
+  color: var(--rentar-color-text-tertiary);
+  white-space: nowrap;
+}
+
+/* Señal 1 de no leída: el punto. */
+.punto {
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: var(--rentar-radius-pill);
+  background: var(--rentar-color-blue);
+}
+
+/* ─── Ver más, carga y vacío ──────────────────────────────────────── */
+
+.verMas.verMas {
+  align-self: center;
+  border-radius: var(--rentar-radius-pill);
+}
+
+.skeletonFila {
+  display: flex;
+  gap: 0.8125rem;
+  padding: 0.875rem 1rem;
+  border-bottom: 1px solid rgba(var(--rentar-color-ink-rgb), 0.07);
+}
+
+.skeletonFila:last-child {
+  border-bottom: 0;
+}
+
+/* Sin marco propio: `EmptyState` ya trae su tarjeta punteada. */
+.vacio {
+  display: flex;
+  flex-direction: column;
+}
+
+@media (max-width: 640px) {
+  .fila {
+    padding: 0.75rem 0.875rem;
+  }
+
+  .icono {
+    width: 2rem;
+    height: 2rem;
+  }
+}

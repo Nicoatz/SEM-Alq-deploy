@@ -1,17 +1,19 @@
 /**
- * /panel/notificaciones — Notificaciones (US-22 y US-23 Notificaciones).
+ * /panel/notificaciones — Notificaciones (US-23 Consultar notificación; los avisos
+ * los genera la base, US-22 Recibir notificación).
  *
- * Placeholder: la pantalla es de otro sprint. Existe para que el botón que
- * lleva acá no quede roto.
- * Entra desde: "Notificaciones" del UserMenu.
+ * Qué es: los avisos del usuario en sesión, de sus dos roles. La pantalla vive en
+ * `components/notificaciones/Notificaciones.tsx`; acá solo se monta.
+ * Sin `RequireRole`: es para cualquier usuario con sesión.
+ * Entra desde: "Mis notificaciones" del UserMenu.
  */
 import type { Metadata } from 'next'
-import { PlaceholderScreen } from '@/components/PlaceholderScreen'
+import { Notificaciones } from '@/components/notificaciones/Notificaciones'
 
 /** Título de la pestaña del navegador (el layout raíz le suma "— RentAR"). */
 export const metadata: Metadata = { title: 'Notificaciones' }
 
-/** Placeholder de Notificaciones (otro sprint). */
+/** Monta la lista de notificaciones. */
 export default function NotificacionesPage() {
-  return <PlaceholderScreen title="Notificaciones" userStory="US-22 y US-23 Notificaciones" />
+  return <Notificaciones />
 }

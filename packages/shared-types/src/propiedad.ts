@@ -271,6 +271,21 @@ export interface PropiedadLocador {
 }
 
 /**
+ * Conteos de propiedades del locador para las StatCards del panel de inicio
+ * (sin US en Sprint 0, mapa A3). Es el DTO de `GET /mis-alquileres/resumen`
+ * tal cual (por eso en snake_case): solo cuenta las propiedades activas.
+ *
+ * TODO(backend): `nuevas_este_mes` llega siempre `null` en real (el back dice
+ * que falta la fecha de alta), así que el "+N este mes" solo se ve en mock.
+ */
+export interface ResumenMisAlquileresLocador {
+  total: number
+  alquiladas: number
+  publicadas: number
+  nuevas_este_mes: number | null
+}
+
+/**
  * Estado de la publicación que se elige en el alta (US-01: "publicado,
  * pausado o alquilado"). `alquilada_publicada` no se elige a mano: la
  * calcula el sistema (ver `PropertyStatus`).

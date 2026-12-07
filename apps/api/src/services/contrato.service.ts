@@ -27,6 +27,7 @@ import { DocusignError } from '../config/docusign';
 import { calcularFechaProximoAjuste } from './alquiler-locatario.service';
 import { hoyEnArgentina, validarGuardarBorrador } from './contrato-borrador.validacion';
 import { validarContratoCompleto, validarEnviar } from './contrato-envio.validacion';
+import { ISincronizadorFirmas, sincronizadorFirmas } from './contrato-sincronizacion.service';
 import { armarFirmantes, nombreFirmante } from './contrato-firmantes';
 import { agregarHojaDeFirmas } from './contrato-hoja-firmas';
 import { IDocusignClient, docusignClient } from './docusign.client';
@@ -209,7 +210,8 @@ function calendarioDeAjustes(fila: FilaDetalleContrato): AjusteCalendarioRespons
 export class ContratoService {
   constructor(
     private readonly contratoRepo: IContratoRepository = contratoRepository,
-    private readonly docusign: IDocusignClient = docusignClient
+    private readonly docusign: IDocusignClient = docusignClient,
+    private readonly sincronizador: ISincronizadorFirmas = sincronizadorFirmas
   ) {}
 
   /**
@@ -285,7 +287,13 @@ export class ContratoService {
     this.validarAcceso(user, idContrato);
 
     // Existencia, dueño y estado, antes de armar nada (el PDF firma una URL de Storage).
-    const previo = await this.contratoRepo.findParaPdf(idContrato, user.id);
+    let previo = await this.contratoRepo.findParaPdf(idContrato, user.id);
+
+    // US-07: por si el aviso de DocuSign no llegó. Se relee porque el estado pudo cambiar.
+    if (previo?.estado === ESTADO_CONTRATO.PENDIENTE_FIRMA && previo.envelope_id) {
+      await this.sincronizador.sincronizar(previo.envelope_id);
+      previo = await this.contratoRepo.findParaPdf(idContrato, user.id);
+    }
 
     if (!previo) {
       this.throwError('No encontramos este contrato.', 404);
@@ -401,6 +409,18 @@ export class ContratoService {
 
     // El sobre de DocuSign hay que leerlo antes: la función SQL lo desvincula del contrato.
     const previo = await this.contratoRepo.findParaPdf(idContrato, user.id);
+
+    // US-06: puede haber firmas hechas en DocuSign que todavía no avisó. Se consultan antes de
+    // aplicar las reglas; sin respuesta no se reabre, porque se podría perder una firma real.
+    if (previo?.estado === ESTADO_CONTRATO.PENDIENTE_FIRMA && previo.envelope_id) {
+      if (!(await this.sincronizador.sincronizar(previo.envelope_id, { forzar: true }))) {
+        this.throwError(
+          'No pudimos verificar las firmas. Probá de nuevo en unos minutos.',
+          502,
+          'FIRMAS_NO_VERIFICADAS'
+        );
+      }
+    }
 
     const resultado = await this.contratoRepo.reabrirContrato(idContrato, user.id);
 

@@ -46,6 +46,18 @@ conectados; enviar a firmar y la firma siguen propuestos. Las brechas están en
 | `GET /mis-alquileres` | locador | **Conectado**; parcial | Puede devolver el id de la oferta. Tarda más de 30 segundos (S4-21) |
 | `GET` y `PATCH /usuarios/me` | sesión | Conectado | El GET y el PATCH traen `bloqueo_identidad` y los 409 llevan `codigo` (06/11). El legajo salió de US-20 y US-21 |
 
+## US-29 — Reporte de uso administrativo (backend)
+
+Implementación backend; el frontend todavía no consume estas rutas.
+
+| Método y ruta | Auth | Respuesta | Notas |
+|---|---|---|---|
+| `GET /admin/reportes/uso` | Bearer + rol `administrador` | Totales, actividad de seis meses, beneficios y embudo, todo agregado | Nunca devuelve PII ni importes. La cobertura histórica indica fuentes con instrumentación reciente. |
+| `GET /admin/reportes/uso/csv` | Bearer + rol `administrador` | CSV UTF-8 con BOM, `;` y mismas secciones que el DTO | Comparte el serializador genérico con US-28. |
+| `POST /eventos/uso/busqueda` | Público, payload limitado | `202` aceptado/deduplicado | Recibe UUID aleatorios; persiste HMAC, sin consulta, IP ni user-agent. Deduplica por visitante durante 30 minutos. |
+
+La generación PDF no forma parte del backend de US-29. El bootstrap `npm run seed:admin:local --workspace=@rentar/api` crea/vincula `admin@rentar.com` solo contra Supabase local, con `ALLOW_LOCAL_ADMIN_SEED=true`; permite `LOCAL_ADMIN_PASSWORD` y usa `Admin123` como contraseña local inicial si no se define. No ejecutar contra proyectos alojados.
+
 **Nombres (front → back):**
 
 | Propuesta del front | API |
@@ -692,20 +704,84 @@ El bucket privado `comprobantes-cobros` ya existe en Supabase y no requiere camb
 Debe aplicarse `supabase/migrations/20261104000000_us09_consultar_cobro.sql` antes de usar estos GET.
 **Al 05/11 no está aplicada:** `periodo_cobro_evento` no existe en la base.
 
+## Reclamos (Sprint 5, US-14 a US-18)
+
+Existen en el back desde el 24/11 (`develop` 6f9711c, `apps/api/src/routes/v1/reclamos.routes.ts`) y se
+probaron en real ese día. Service: `apps/web/src/services/reclamos.service.ts`; adaptador:
+`services/adapters/reclamo.adapter.ts`. Brechas: HANDOFF §7, "US-14 a US-18".
+
+| Método y ruta | Auth | Estado | US | Service | Body / query | Respuesta (`data`) |
+|---|---|---|---|---|---|---|
+| `GET /reclamos/tipos` | Bearer | conectado | US-14 | `reclamos.service#getTiposReclamo` | — | `TipoReclamo[]` (`{ id, nombre, descripcion }`, 5 tipos) → `tiposDeReclamoDeDto` |
+| `GET /reclamos?rol=locador\|locatario` | Bearer + rol | conectado; parcial | US-15 | `reclamos.service#listarReclamos` | `rol` (sale del rol activo). **No se manda `estado`**: no filtra (R-2) | `ReclamoResponse[]` → `reclamoDeDto`. `[]` sin reclamos. 403 sin el rol |
+| `GET /reclamos/:id` | Bearer | conectado (Tanda B) | US-15 a US-18 | `reclamos.service#getReclamo` | — | `ReclamoResponse` (con `id_conversacion`, fotos, inmueble con `foto_principal`, locador y locatario). 400 / 403 / 404 → "No encontramos este reclamo" |
+| Storage `fotos-reclamos` | sesión de Supabase | conectado | US-14 | `reclamos.service#registrarReclamo` (`shared/fotosStorage.ts`) | `<auth.uid>/<uuid>.<jpg\|png>`, hasta 350 KB | URL pública |
+| `POST /reclamos` | Bearer + rol `locatario` | conectado; parcial | US-14 | `reclamos.service#registrarReclamo` | `{ id_inmueble, id_tipo_reclamo, mensaje, fotos: [{ url, peso_kb, formato, orden }] }`, sin `titulo` | `ReclamoResponse` (estado `pendiente`, con `id_conversacion`). 400 validación; 403 `SIN_CONTRATO_VIGENTE`; **500 con más de 1000 caracteres** (R-1) |
+| `GET /alquileres-locatario` | Bearer | conectado | US-14 | `reclamos.service#getPropiedadesParaReclamo` | — | Se filtran los `vigente` para el selector de propiedad |
+| `PATCH /reclamos/:id/resolver`, `/cancelar` | Bearer + rol `locatario` (el autor) | conectado (Tanda B) | US-16, US-17 | `reclamos.service#resolverReclamo`, `#cancelarReclamo` | — | `ReclamoResponse`. 409 `ESTADO_INVALIDO`: el service relee el reclamo y avisa cómo quedó |
+| `GET /mensajes/conversaciones/:id/mensajes` | Bearer (participante) | conectado (Tanda B, chat del reclamo) | US-18, US-24 | `mensajes.service#getMensajes` | — | `MensajeResponse[]` (hasta 100) → `mensajeDeDto` |
+| `POST /mensajes/conversaciones/:id/mensajes` (responder y enviar) | Bearer (participante) | conectado (Tanda B) | US-18, US-24 | `reclamos.service#responderReclamo`, `mensajes.service#enviarMensaje` | `{ contenido }` | `MensajeResponse`. Con el reclamo abierto y el locador, pasa a `en_proceso` solo. 400 `ESTADO_INVALIDO` (no 409) si el reclamo ya está cerrado |
+| `DELETE /mensajes/:id` | Bearer (quien lo mandó) | conectado (Tanda B) | US-24 | `mensajes.service#eliminarMensaje` | — | `{ id }`. 403 si es ajeno |
+| `GET /mensajes/conversaciones` | Bearer | conectado (Tanda C); parcial | US-24 | `mensajes.service#listarConversaciones` | — | `ConversacionResumen[]` → `conversacionDeDto`. Trae las de reclamo (R-3): las filtra el adaptador. Sin inmueble (R-6) |
+| `GET /mensajes/conversaciones/:id` | Bearer (participante) | conectado (Tanda C) | US-24 | `mensajes.service#getConversacion` | — | `ConversacionDetalle` (con la dirección, sin foto). Una de reclamo se muestra como no encontrada |
+| `POST /mensajes/conversaciones` | Bearer | conectado (Tanda C) | US-24 | `mensajes.service#iniciarConversacion` | `{ id_destinatario, asunto: 'Consulta por <dirección>', tipo_tema: 'inmueble', id_inmueble, primer_mensaje }` | `ConversacionResponse`. 403 `REQUIERE_CONTRATO_VIGENTE` → "No podés iniciar una conversación con …". Sin UNIQUE (R-8): el front busca antes una existente |
+| `GET /mis-alquileres` (destinatarios del locador) | Bearer + rol `locador` | conectado (Tanda C) | US-24 | `mensajes.service#getDestinatarios('locador')` | — | Las alquiladas con `contrato.locatario`. Tarda 15 s (S4-21): se pide al abrir el modal y se guarda mientras la página esté abierta |
+| `GET /alquileres-locatario` (destinatarios del locatario) | Bearer | conectado (Tanda C) | US-24 | `mensajes.service#getDestinatarios('locatario')` | — | Los locadores de los contratos no finalizados |
+
+Propuestos (no existen):
+
+| Método y ruta | Para qué | Brecha |
+|---|---|---|
+| `GET /reclamos?estado=` que filtre de verdad (o por `id_estado_reclamo`) | Que el back filtre en vez del front | R-2 |
+| Fechas del cambio de estado en `ReclamoResponse` (`fecha_en_proceso`, `fecha_resuelto`, `fecha_cancelado`) | "En proceso desde…" en el detalle | R-9 |
+| `foto_perfil` en `locador` / `locatario` | US-15 | R-10 |
+
+## Notificaciones (US-22 y US-23) · conectadas en el front (01/12)
+
+En `develop` desde el 01/12 (7b34d77). Front: `services/notificaciones.service.ts` (probado en mock y en real el 01/12: ver `HANDOFF-BACKEND.md` §7). Rutas en `apps/api/src/routes/v1/notificaciones.routes.ts`.
+Requieren las migraciones `supabase/migrations/20261201000000_us22_notificaciones.sql` y
+`20261202000000_us22_textos_notificaciones.sql`. Qué genera cada
+aviso: [`HANDOFF-BACKEND.md`](HANDOFF-BACKEND.md) §7, "US-22 y US-23".
+
+| Método y ruta | Auth | Estado | US | Body / query | Respuesta (`data`) |
+|---|---|---|---|---|---|
+| `GET /notificaciones` | Bearer | conectado (`listarNotificaciones`; la campanita pide `limit=5`; `categoria` conectada el 02/12, probada en mock) | US-23 | `estado=todas\|no_leidas`, `categoria=cobros\|reclamos\|contratos\|mensajes\|solicitudes` (opcional; propiedad pausada o eliminada va en solicitudes), `page`, `limit` (20 por defecto, hasta 100) | `{ items, total, no_leidas, page, limit }` (`total` respeta estado y categoría; `no_leidas` es siempre el total del usuario). 400 parámetro inválido |
+| `GET /notificaciones/no-leidas/cantidad` | Bearer | sin uso (la lista ya trae `no_leidas`) | US-23 | — | `{ no_leidas }` |
+| `PATCH /notificaciones/:id/leida` | Bearer (dueño) | conectado (`marcarNotificacionLeida`) | US-23 | — | La notificación. Repetirlo no cambia nada. 404 si es ajena o no existe |
+| `PATCH /notificaciones/leidas` | Bearer | conectado (`marcarTodasLasNotificacionesLeidas`) | US-23 | — | `{ actualizadas }` |
+
+Cada item: `id`, `rol_destino`, `tipo`, `titulo`, `mensaje`, `id_inmueble`, `id_solicitud`,
+`id_reclamo`, `id_contrato`, `id_cobro`, `id_conversacion` (en `null` si no aplican), `cantidad`,
+`leida`, `fecha_lectura`, `fecha_creacion`, `fecha_actualizacion` (la lista se ordena por esta).
+
+## Reportes de cobros (US-28) · conectados en el front (02/12)
+
+En `develop` desde el 01/12 (6c09987). Front: `services/reportes.service.ts`, probado en mock; sin
+probar en real. Rutas en `apps/api/src/routes/v1/reportes-cobros.routes.ts`. Requieren la migración
+`supabase/migrations/20261201000003_us28_reportes_cobros.sql`. Observaciones para backend:
+[`HANDOFF-BACKEND.md`](HANDOFF-BACKEND.md) §7, "US-28".
+
+| Método y ruta | Auth | Estado | US | Query | Respuesta (`data`) |
+|---|---|---|---|---|---|
+| `GET /reportes/cobros` | Bearer + rol `locador` | conectado (`obtenerReporteCobros`) | US-28 | `rango=ultimos_12\|ultimos_6\|anio_actual\|personalizado` (por defecto `ultimos_12`); `desde` y `hasta` (`AAAA-MM`, solo con `personalizado`); `id_inmueble` | `{ rango: { tipo, desde, hasta }, id_inmueble, resumen: { cobrado_en_periodo, no_cobrado, promedio_mensual, cobrabilidad, variacion_cobrado }, mensual[], por_propiedad[], cantidad_propiedades, sin_datos }`. 400 filtros inválidos o propiedad ajena |
+| `GET /reportes/cobros/csv` | Bearer + rol `locador` | conectado (`exportarReporteCobrosCsv`) | US-28 | Los mismos | `text/csv` (sin sobre), separado por `;`, con BOM |
+| `GET /reportes/cobros/pdf` | — | **no existe** (el front imprime la hoja) | US-28 | Los mismos | — |
+
 ## Panel del locador (`/panel`)
 
 Módulos de sprints futuros. En modo real, las funciones devuelven vacío (con `TODO(backend)`) y la
-pantalla muestra sus estados vacíos; los conteos de propiedades salen de `GET /mis-alquileres`.
+pantalla muestra sus estados vacíos; los conteos de propiedades salen de `GET /mis-alquileres/resumen`.
 
 | Método y ruta | Auth | Estado | US del módulo | Service | Respuesta (`data`) |
 |---|---|---|---|---|---|
+| `GET /mis-alquileres/resumen` | Bearer + rol `locador` | conectado (01/12, `develop` 1571a41) | sin US en Sprint 0 (mapa A3) | `propiedades.service#obtenerResumenMisPropiedades` | `{ total, alquiladas, publicadas, nuevas_este_mes }` (`nuevas_este_mes` siempre `null` por ahora) |
 | `GET /panel/cobros` | Bearer | pendiente (propuesto) | US-08, US-09 | `panel.service#getResumenCobros` | `ResumenCobros` |
-| `GET /panel/reclamos` | Bearer | pendiente (propuesto) | US-14 a US-18 | `panel.service#getResumenReclamos` | `ResumenReclamos` |
+| `GET /reclamos?rol=locador` | Bearer + rol `locador` | conectado (cierre del Sprint 5); reemplaza al `GET /panel/reclamos` propuesto | US-15 | `panel.service#getResumenReclamos` | `ReclamoResponse[]` → `ResumenReclamos` (abiertos, sin responder = abiertos, los más recientes) |
 | `GET /panel/contratos?dias=60` | Bearer | pendiente (propuesto) | US-05 a US-07 | `panel.service#getEventosContratos` | `EventoContratoPanel[]` |
 | `GET /solicitudes/recibidas?estado=pendiente` | Bearer + rol `locador` | pendiente (propuesto; ver "Solicitudes") | US-36 | `panel.service#getSolicitudesPendientes` | `SolicitudResponse[]` → `SolicitudPanel` |
 
 Cómo se calcula cada cifra (cobrado del mes, vencidos, días de atraso, reclamos sin responder,
-eventos de 60 días): encabezado de `apps/web/src/lib/mocks/panel.mock.ts`. El back puede devolver
+eventos de 60 días): encabezados de `apps/web/src/lib/mocks/periodos.mock.ts` y `reclamos.mock.ts`. El back puede devolver
 las cifras ya calculadas con esas mismas reglas.
 
 Todos los tipos de respuesta propuestos están en `packages/shared-types/src/` (`propiedad.ts`,

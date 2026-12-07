@@ -442,7 +442,7 @@ router.get(
  *       404:
  *         description: La propiedad no existe.
  *       409:
- *         description: Ya existe una solicitud activa para la misma propiedad.
+ *         description: La propiedad ya no recibe solicitudes o ya existe una solicitud activa para ella.
  */
 router.post(
   '/',

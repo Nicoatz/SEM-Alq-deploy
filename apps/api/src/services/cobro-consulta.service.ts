@@ -20,6 +20,7 @@ import {
   type ICobroConsultaRepository,
   type PeriodoCobroConsultaRecord,
 } from '../repositories/cobro-consulta.repository';
+import { fechaActualCalendario } from '../utils/fecha-calendario';
 
 const API_BASE_PATH = '/api/v1';
 
@@ -38,14 +39,10 @@ function money(value: number): number {
   return Math.round((value + Number.EPSILON) * 100) / 100;
 }
 
-function todayUtc(now: Date): Date {
-  return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
-}
-
 function periodStatus(record: PeriodoCobroConsultaRecord, now: Date): EstadoPeriodoCobroDTO {
   if (record.estado === 'pagado') return 'pagado';
   const due = parseDate(record.fecha_vencimiento);
-  return due && todayUtc(now) > due ? 'vencido' : 'pendiente';
+  return due && fechaActualCalendario(now) > due ? 'vencido' : 'pendiente';
 }
 
 interface PeriodMoney {
@@ -75,7 +72,7 @@ function calculatePeriodMoney(record: PeriodoCobroConsultaRecord, now: Date): Pe
     throw consistencyError(`El estado del período ${record.id} no coincide con sus cobros.`);
   }
 
-  const amountDate = cobro ? parseDate(cobro.fecha_cobro) : todayUtc(now);
+  const amountDate = cobro ? parseDate(cobro.fecha_cobro) : fechaActualCalendario(now);
   if (!amountDate) throw consistencyError(`El período ${record.id} tiene una fecha de cobro inválida.`);
   const { intereses, diasInteres } = calcularInteresesMora(
     Number(record.monto_base_alquiler),

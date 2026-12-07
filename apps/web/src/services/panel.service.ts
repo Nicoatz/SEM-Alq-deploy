@@ -4,15 +4,15 @@
  *
  * Qué es: los bloques del panel que NO son propiedades: cobros del mes,
  * reclamos, contratos por vencer o ajustar y solicitudes nuevas (los conteos
- * de propiedades salen de `propiedades.service.ts#listarMisPropiedades`).
+ * de propiedades salen de `propiedades.service.ts#obtenerResumenMisPropiedades`).
  * Cada bloque es una función aparte: si falla una, la pantalla muestra el
  * error solo en ese bloque (Claude Design, "Panel de inicio" · 03).
  * Cubre: sin US en Sprint 0 (mapa A3, inicio del locador). Los datos son de
  * módulos de sprints futuros (US-09 cobros, US-15 reclamos, US-36
  * solicitudes), así que en el back todavía no existe nada de esto.
  *
- * Cómo se calcula cada cifra en modo mock: ver el encabezado de
- * `lib/mocks/panel.mock.ts`.
+ * Cómo se calcula cada cifra en modo mock: ver los encabezados de
+ * `lib/mocks/periodos.mock.ts` (cobros) y `lib/mocks/reclamos.mock.ts` (reclamos).
  * Quién lo usa: `app/(app)/panel/page.tsx` y el layout del panel (las filas
  * de "Viendo como" del UserMenu).
  */
@@ -25,12 +25,15 @@ import type {
   SolicitudPanel,
   UserRole,
 } from '@rentar/shared-types'
-import { propiedades as propiedadesElenco, reclamos as reclamosElenco, type PropiedadMock } from '@/lib/mocks'
+import { propiedades as propiedadesElenco, type PropiedadMock } from '@/lib/mocks'
+import { labelTipoReclamo } from '@/lib/reclamos/catalogo'
 import { resumenDelMes } from '@/lib/cobros/resumenPanel'
 import { diasHasta, hoy } from '@/lib/utils/fechas'
 import { formatAddress } from './adapters/propiedad-mock.adapter'
+import { readReclamosMock } from './adapters/reclamo-mock.adapter'
+import { listarReclamos } from './reclamos.service'
 import { filasDeLocador } from './cobros.service'
-import { listarMisPropiedades } from './propiedades.service'
+import { obtenerResumenMisPropiedades } from './propiedades.service'
 import { listarSolicitudesRecibidas, readSolicitudesMock } from './solicitudes.service'
 import { USE_MOCKS } from './shared/config'
 import { delay } from './shared/delay'
@@ -63,41 +66,68 @@ export async function getResumenCobros(): Promise<ResumenCobros> {
 }
 
 /**
+ * Arma el resumen del panel a partir de los reclamos del locador (US-15):
+ * - "abiertos" son los que siguen sin cerrar (abierto o en proceso);
+ * - "sin responder" son los abiertos: por US-18, la primera respuesta del
+ *   locador los pasa a en proceso;
+ * - los más recientes primero.
+ * NOTA: el filtro de estado se hace acá y no con `?estado=`, que hoy no filtra
+ * (P0 del issue #39).
+ */
+function resumenDeReclamos(todos: readonly ReclamoPanel[]): ResumenReclamos {
+  const sinCerrar = todos.filter((reclamo) => reclamo.status === 'abierto' || reclamo.status === 'en_proceso')
+  return {
+    open: sinCerrar.length,
+    unanswered: sinCerrar.filter((reclamo) => reclamo.status === 'abierto').length,
+    recent: [...todos].sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt)).slice(0, RECLAMOS_RECIENTES),
+  }
+}
+
+/**
  * Reclamos del locador en sesión: cuántos están abiertos, cuántos sin
- * responder y los más recientes.
- * @backend GET /api/v1/panel/reclamos   (no existe — propuesto) → ResumenReclamos
- * TODO(backend): crear la ruta cuando exista el módulo de reclamos (US-14 a US-18).
- * NOTA: en modo real devuelve vacío en vez de llamar a una ruta que no
- * existe: así el panel muestra su estado vacío y no un error.
+ * responder y los más recientes. En mock salen de `reclamos.mock.ts` (más los
+ * registrados en el navegador).
+ * @backend GET /api/v1/reclamos?rol=locador   (existe; vía `reclamos.service#listarReclamos`)
+ *          En vez del `GET /panel/reclamos` propuesto: no hace falta otra ruta.
+ * NOTA: en real no hay fecha de la primera respuesta (R-9): `answeredAt` queda
+ * en `null` y la fila dice "respondido" sin fecha.
+ * @throws {ServiceError} `network` / `server` (el bloque muestra su error con Reintentar).
  */
 export async function getResumenReclamos(): Promise<ResumenReclamos> {
   if (USE_MOCKS) {
     await delay(600)
     const propias = propiedadesDe(requireSessionUserId())
-    const todos = reclamosElenco
+    const todos = readReclamosMock()
       .map((reclamo): ReclamoPanel | null => {
         const propiedad = propias.find((item) => item.id === reclamo.propertyId)
-        if (!propiedad?.rental) return null
+        if (!propiedad) return null
         return {
           id: reclamo.id,
-          title: reclamo.title,
+          // Sin título (decisión del PO, 24/11): la fila muestra el tipo.
+          title: labelTipoReclamo(reclamo.type),
           status: reclamo.status,
           propertyAddress: formatAddress(propiedad),
-          tenantName: propiedad.rental.tenantName,
+          tenantName: reclamo.tenantName,
           createdAt: reclamo.createdAt,
-          answeredAt: reclamo.answeredAt,
+          // La primera respuesta del locador es la que lo pasó a en proceso (US-18).
+          answeredAt: reclamo.inProgressAt,
         }
       })
       .filter((reclamo): reclamo is ReclamoPanel => reclamo !== null)
-    const abiertos = todos.filter((reclamo) => reclamo.status === 'abierto' || reclamo.status === 'en_proceso')
-    return {
-      open: abiertos.length,
-      unanswered: abiertos.filter((reclamo) => !reclamo.answeredAt).length,
-      recent: [...todos].sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, RECLAMOS_RECIENTES),
-    }
+    return resumenDeReclamos(todos)
   }
-  // TODO(backend): cuando exista la ruta: return apiRequest<ResumenReclamos>('/panel/reclamos')
-  return { open: 0, unanswered: 0, recent: [] }
+  const reclamos = await listarReclamos('locador')
+  return resumenDeReclamos(
+    reclamos.map((reclamo) => ({
+      id: reclamo.id,
+      title: labelTipoReclamo(reclamo.tipo),
+      status: reclamo.estado,
+      propertyAddress: reclamo.propiedad.direccion,
+      tenantName: reclamo.locatario.nombre,
+      createdAt: reclamo.creadoEl,
+      answeredAt: reclamo.enProcesoDesde,
+    })),
+  )
 }
 
 /**
@@ -206,8 +236,8 @@ function contarTexto(cantidad: number, singular: string, plural: string): string
  * ve cuando ese rol no es el activo).
  * @backend GET /api/v1/usuarios/me/contextos   (no existe — propuesto) → ResumenContextoRol[]
  * TODO(backend): crear la ruta. Mientras tanto, en modo real se arma acá:
- * la cantidad de propiedades sale del `/mis-alquileres` real
- * (`listarMisPropiedades`); cobros vencidos y contratos del locatario no
+ * la cantidad de propiedades sale de `/mis-alquileres/resumen`
+ * (`obtenerResumenMisPropiedades`); cobros vencidos y contratos del locatario no
  * existen todavía, así que no se cuentan.
  */
 export async function getResumenRoles(roles: UserRole[]): Promise<ResumenContextoRol[]> {
@@ -233,8 +263,8 @@ export async function getResumenRoles(roles: UserRole[]): Promise<ResumenContext
   }
   const resumen: ResumenContextoRol[] = []
   if (roles.includes('locador')) {
-    const propias = await listarMisPropiedades()
-    resumen.push({ role: 'locador', description: contarTexto(propias.length, 'propiedad', 'propiedades'), pendingCount: 0 })
+    const propias = await obtenerResumenMisPropiedades()
+    resumen.push({ role: 'locador', description: contarTexto(propias.total, 'propiedad', 'propiedades'), pendingCount: 0 })
   }
   if (roles.includes('locatario')) {
     resumen.push({ role: 'locatario', description: 'Sin contratos todavía', pendingCount: 0 })

@@ -33,6 +33,7 @@ export class InmuebleService {
 
     if (!inmueble) return null;
 
+    const locador = await lookupRepository.getUsuarioPublicoById(inmueble.id_locador);
     const tipoObj = await lookupRepository.getTipoById(inmueble.tipo);
 
     const servicioObj = inmueble.servicios ? await lookupRepository.getServicioById(inmueble.servicios): null;
@@ -47,6 +48,7 @@ export class InmuebleService {
 
     return {
       id: inmueble.id,
+      locador,
 
       tipo: {
             id: tipoObj?.id ?? 0,
@@ -396,101 +398,29 @@ export class InmuebleService {
     idLocador: number,
     filtros?: FiltrosMisAlquileresDTO
   ): Promise<MisAlquileresDTO[]> {
-    const inmuebles = await this.inmRepo.findByLocadorId(idLocador, filtros);
-    const resultado: MisAlquileresDTO[] = [];
+    const propiedades = await this.inmRepo.findMisAlquileresEnriched(idLocador, filtros);
 
-    for (const inm of inmuebles) {
-      const poseeReclamosNoResueltos = await this.inmRepo.poseeReclamosNoResueltos(inm.id);
-      if (filtros?.reclamos !== undefined && poseeReclamosNoResueltos !== filtros.reclamos) continue;
-
-      const tipoObj = await lookupRepository.getTipoById(inm.tipo);
-      const servicioObj = inm.servicios ? await lookupRepository.getServicioById(inm.servicios) : null;
-      const tagsObjs = await this.inmRepo.getTagsByInmuebleId(inm.id);
-      const fotos = await this.inmRepo.getFotosByInmuebleId(inm.id);
-      const fotoPrincipal = fotos.find(f => f.es_principal)?.url || (fotos.length > 0 ? fotos[0].url : null);
-
-      // NOTA: "Mis alquileres" muestra el contrato firmado si el inmueble está alquilado; en
-      // cualquier otro caso (incluso con un borrador o un contrato pendiente de firma) muestra
-      // las condiciones de la oferta, que es lo que está publicado.
-      const enCurso = await this.contRepo.findEnCursoByInmuebleId(inm.id);
-      const contrato = enCurso?.estado === ESTADO_CONTRATO.VIGENTE
-        ? enCurso
-        : await this.contRepo.findOfertaByInmuebleId(inm.id);
-      let mediosPagoNombres: string[] = [];
-      let indiceDescripcion: string | null = null;
-      const fechaProximoAjuste = contrato
-        ? this.calcularFechaProximoAjuste(
+    return propiedades.map(propiedad => {
+      const contrato = propiedad.contrato as unknown as {
+        fecha_inicio_contrato?: string | null;
+        frecuencia_ajuste?: string | null;
+      };
+      return {
+        ...propiedad,
+        contrato: {
+          ...propiedad.contrato,
+          fecha_proximo_ajuste: this.calcularFechaProximoAjuste(
             contrato.fecha_inicio_contrato,
             contrato.frecuencia_ajuste
           )
-        : null;
-      const locatario = contrato
-        ? await this.contRepo.getLocatarioByContratoId(contrato.id)
-        : null;
-
-      if (contrato) {
-        const mediosPagoObjs = await this.contRepo.getMediosPagoByContratoId(contrato.id);
-        mediosPagoNombres = mediosPagoObjs.map(m => m.nombre);
-        if (contrato.indice_aumento) {
-          const idxObj = await lookupRepository.getTipoIndiceById(contrato.indice_aumento);
-          indiceDescripcion = idxObj ? idxObj.descripcion : null;
         }
-      }
+      };
+    });
+  }
 
-      const pisoTexto = inm.piso ? ` Piso ${inm.piso}` : '';
-      const tituloDireccion = `${inm.direccion} ${inm.numero}${pisoTexto}, ${inm.barrio}, ${inm.ciudad}`;
-
-      resultado.push({
-        id_inmueble: inm.id,
-        titulo_direccion: tituloDireccion,
-        provincia: inm.provincia,
-        ciudad: inm.ciudad,
-        barrio: inm.barrio,
-        direccion: inm.direccion,
-        numero: inm.numero,
-        piso: inm.piso,
-        m2_totales: inm.m2_totales,
-        m2_cubiertos: inm.m2_cubiertos,
-        ambientes: inm.ambientes,
-        dormitorios: inm.dormitorios,
-        banos: inm.banos,
-        antiguedad: inm.antiguedad,
-        descripcion: inm.descripcion,
-        tipo_inmueble: tipoObj ? tipoObj.descripcion : 'Inmueble',
-        precio_publicado: inm.precio_publicado,
-        estado_alquiler: inm.estado_alquiler,
-        fecha_disponible: inm.fecha_disponible,
-        servicio: servicioObj ? `${servicioObj.nombre} (${servicioObj.descripcion})` : null,
-        tags: tagsObjs.map(t => t.descripcion),
-        foto_principal: fotoPrincipal,
-        fotos: fotos,
-        posee_reclamos_no_resueltos: poseeReclamosNoResueltos,
-        contrato: {
-          id: contrato ? contrato.id : 0,
-          locatario: locatario
-            ? {
-                id: locatario.id,
-                nombre: locatario.nombre,
-                apellido: locatario.apellido
-              }
-            : null,
-          // NOTA: la oferta y el contrato vigente siempre tienen monto; solo un borrador puede no
-          // tenerlo, y acá nunca se lee un borrador. El respaldo cubre el tipo.
-          monto_alquiler: contrato?.monto_alquiler ?? inm.precio_publicado,
-          expensas: contrato ? contrato.expensas : 0,
-          indice_aumento: indiceDescripcion,
-          fecha_proximo_ajuste: fechaProximoAjuste,
-          frecuencia_ajuste: contrato?.frecuencia_ajuste || null,
-          duracion_meses: contrato?.duracion_meses || null,
-          deposito: contrato?.deposito || null,
-          interes_por_dia: contrato?.interes_por_dia || null,
-          dias_gracia: contrato?.dias_gracia || null,
-          medios_pago: mediosPagoNombres
-        }
-      });
-    }
-
-    return resultado;
+  /** Devuelve conteos para el panel sin cargar ni transformar el listado de propiedades. */
+  async getResumenMisAlquileres(idLocador: number) {
+    return this.inmRepo.getResumenMisAlquileres(idLocador);
   }
 
   async getBarriosByLocadorId(idLocador: number): Promise<string[]> {
