@@ -3,10 +3,6 @@ import type { IclHistorico, IndicesHistoricos, IpcHistorico } from './ajuste-ind
 const ARGly_API = 'https://api.argly.com.ar/v1';
 const ARGly_TIMEOUT_MS = 10_000;
 
-interface RespuestaHistorica<T> {
-  data: T[];
-}
-
 function esObjeto(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null;
 }
@@ -36,7 +32,7 @@ async function consultarHistorico<T>(
     throw new Error(`Argly devolvió un histórico ${path.toUpperCase()} inválido.`);
   }
 
-  const datos = (body as RespuestaHistorica<unknown>).data;
+  const datos: unknown[] = body.data;
   const historico = datos
     .map(normalizarFila)
     .filter((dato): dato is T => dato !== null);
