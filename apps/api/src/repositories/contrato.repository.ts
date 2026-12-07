@@ -326,7 +326,7 @@ export interface ListadoContratosInmueble {
    * puede iniciar uno. `null` si no hay, o si la propiedad ya tiene un contrato en curso (porque
    * `iniciar_contrato` lo rechazaría).
    *
-   * NOTA: solo se acepta una solicitud por propiedad (ver `existeOtraAceptadaEnCurso`). Si datos
+   * NOTA: solo se acepta una solicitud por propiedad (ver `aceptar_solicitud`). Si datos
    * anteriores a esa regla tuvieran varias, se devuelve la más antigua.
    */
   solicitud_para_contrato: number | null;

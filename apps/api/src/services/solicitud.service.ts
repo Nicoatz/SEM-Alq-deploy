@@ -228,7 +228,7 @@ export class SolicitudService {
       this.throwValidationError('No existe un estado inicial de solicitud configurado.', 500);
     }
 
-    const nuevaSolicitud = await this.solicitudRepo.create({
+    const alta = await this.solicitudRepo.create({
       id_inmueble: payload.id_inmueble,
       id_locador: inmueble.id_locador,
       id_locatario: user.id,
@@ -242,14 +242,14 @@ export class SolicitudService {
       posee_mascotas: payload.mascotas,
       detalles_mascotas: payload.mascotas ? (payload.detalle_mascotas?.trim() ?? null) : null,
       acepta_condiciones: payload.acepta_condiciones
-    });
+    }, garantiasExistentes.map(garantia => garantia.id));
 
-    await this.solicitudRepo.addGarantias(
-      nuevaSolicitud.id,
-      garantiasExistentes.map(garantia => garantia.id)
-    );
+    // Otro envío simultáneo pudo ganar después del control de más arriba.
+    if (!alta.success) {
+      this.throwValidationError(alta.message, alta.statusCode);
+    }
 
-    const solicitudCompleta = await this.solicitudRepo.findByIdWithRelations(nuevaSolicitud.id);
+    const solicitudCompleta = await this.solicitudRepo.findByIdWithRelations(alta.id);
 
     if (!solicitudCompleta) {
       this.throwValidationError('No se pudo recuperar la solicitud creada.', 500);
@@ -372,17 +372,21 @@ export class SolicitudService {
       this.throwValidationError('Solo se pueden modificar solicitudes pendientes.', 409);
     }
 
-    // Regla del equipo: el locador elige a un solo locatario por propiedad. No se acepta otra
-    // solicitud mientras la propiedad tenga una aceptada en curso (ver `existeOtraAceptadaEnCurso`).
-    if (
-      idEstadoSolicitud === 2 &&
-      (await this.solicitudRepo.existeOtraAceptadaEnCurso(solicitud.id_inmueble, idSolicitud))
-    ) {
-      this.throwValidationError(
-        'La propiedad ya tiene una solicitud aceptada. Solo se puede aceptar una por propiedad.',
-        409,
-        'PROPIEDAD_CON_SOLICITUD_ACEPTADA'
-      );
+    if (idEstadoSolicitud === 2) {
+      // Regla del equipo: el locador elige a un solo locatario por propiedad (ver `aceptar`).
+      const resultado = await this.solicitudRepo.aceptar(idSolicitud, user.id);
+
+      if (!resultado.success) {
+        this.throwValidationError(resultado.message, resultado.statusCode, resultado.codigo);
+      }
+
+      const aceptada = await this.solicitudRepo.findByIdWithRelations(idSolicitud);
+
+      if (!aceptada) {
+        this.throwValidationError('No se pudo recuperar la solicitud aceptada.', 500);
+      }
+
+      return aceptada;
     }
 
     const actualizada = await this.solicitudRepo.updateEstado(
