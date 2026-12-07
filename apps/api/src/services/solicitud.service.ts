@@ -27,6 +27,16 @@ export class SolicitudService {
     throw error;
   }
 
+  /**
+   * Solo reciben solicitudes las propiedades publicadas. `publicado/alquilado` (alquilada
+   * pero vuelta a publicar) también cuenta; `alquilado` y `pausado` no.
+   */
+  private validarRecibeSolicitudes(estadoAlquiler: string): void {
+    if (!['publicado', 'publicado/alquilado'].includes(estadoAlquiler)) {
+      this.throwValidationError('Esta propiedad ya no recibe solicitudes.', 409);
+    }
+  }
+
   async prepare(
     user: AuthenticatedUser,
     idInmueble: number
@@ -45,9 +55,7 @@ export class SolicitudService {
       this.throwValidationError('No puedes solicitar una propiedad propia.', 403);
     }
 
-    if (!['publicado', 'publicado/alquilado'].includes(inmueble.estado_alquiler)) {
-      this.throwValidationError('Esta propiedad ya no recibe solicitudes.', 409);
-    }
+    this.validarRecibeSolicitudes(inmueble.estado_alquiler);
 
     const [usuario, situaciones, garantias] = await Promise.all([
       lookupRepository.getUsuarioById(user.id),
@@ -125,6 +133,10 @@ export class SolicitudService {
     if (inmueble.id_locador === user.id) {
       this.throwValidationError('No puedes enviar una solicitud a una propiedad propia.', 403);
     }
+
+    // Se repite el control de `prepare`: la propiedad puede alquilarse o pausarse
+    // mientras el locatario completa el formulario.
+    this.validarRecibeSolicitudes(inmueble.estado_alquiler);
 
     const solicitudActiva = await this.solicitudRepo.findActiveByInmuebleAndLocatario(
       payload.id_inmueble,
