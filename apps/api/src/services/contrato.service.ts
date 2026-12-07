@@ -27,6 +27,7 @@ import { DocusignError } from '../config/docusign';
 import { calcularFechaProximoAjuste } from './alquiler-locatario.service';
 import { hoyEnArgentina, validarGuardarBorrador } from './contrato-borrador.validacion';
 import { validarContratoCompleto, validarEnviar } from './contrato-envio.validacion';
+import { ISincronizadorFirmas, sincronizadorFirmas } from './contrato-sincronizacion.service';
 import { armarFirmantes, nombreFirmante } from './contrato-firmantes';
 import { agregarHojaDeFirmas } from './contrato-hoja-firmas';
 import { IDocusignClient, docusignClient } from './docusign.client';
@@ -209,7 +210,8 @@ function calendarioDeAjustes(fila: FilaDetalleContrato): AjusteCalendarioRespons
 export class ContratoService {
   constructor(
     private readonly contratoRepo: IContratoRepository = contratoRepository,
-    private readonly docusign: IDocusignClient = docusignClient
+    private readonly docusign: IDocusignClient = docusignClient,
+    private readonly sincronizador: ISincronizadorFirmas = sincronizadorFirmas
   ) {}
 
   /**
@@ -285,7 +287,13 @@ export class ContratoService {
     this.validarAcceso(user, idContrato);
 
     // Existencia, dueño y estado, antes de armar nada (el PDF firma una URL de Storage).
-    const previo = await this.contratoRepo.findParaPdf(idContrato, user.id);
+    let previo = await this.contratoRepo.findParaPdf(idContrato, user.id);
+
+    // US-07: por si el aviso de DocuSign no llegó. Se relee porque el estado pudo cambiar.
+    if (previo?.estado === ESTADO_CONTRATO.PENDIENTE_FIRMA && previo.envelope_id) {
+      await this.sincronizador.sincronizar(previo.envelope_id);
+      previo = await this.contratoRepo.findParaPdf(idContrato, user.id);
+    }
 
     if (!previo) {
       this.throwError('No encontramos este contrato.', 404);

@@ -10,6 +10,7 @@ import {
   alquilerLocatarioRepository,
   firstRelation
 } from '../repositories/alquiler-locatario.repository';
+import { ISincronizadorFirmas, sincronizadorFirmas } from './contrato-sincronizacion.service';
 
 const ESTADO_POR_ID: Record<number, EstadoContratoLocatarioDTO> = {
   2: 'vigente',
@@ -171,7 +172,8 @@ function signatureState(state: string): EstadoFirmaLocatarioDTO {
 export class AlquilerLocatarioService {
   constructor(
     private readonly repository: IAlquilerLocatarioRepository = alquilerLocatarioRepository,
-    private readonly now: () => Date = () => new Date()
+    private readonly now: () => Date = () => new Date(),
+    private readonly sincronizador: ISincronizadorFirmas = sincronizadorFirmas
   ) {}
 
   async listar(
@@ -192,8 +194,17 @@ export class AlquilerLocatarioService {
     idContrato: number,
     locatarioId: number
   ): Promise<DetalleAlquilerLocatarioDTO | null> {
-    const record = await this.repository.findByIdAndLocatarioId(idContrato, locatarioId);
+    let record = await this.repository.findByIdAndLocatarioId(idContrato, locatarioId);
     if (!record) return null;
+
+    // US-07: por si el aviso de DocuSign no llegó. Se relee porque el estado pudo cambiar (y si
+    // alguien rechazó en DocuSign, el contrato volvió a borrador y el locatario ya no lo ve).
+    const envelopeId = record.contrato.docusign_envelope_id;
+    if (envelopeId && itemFromRecord(record).estado === 'pendiente_firma') {
+      await this.sincronizador.sincronizar(envelopeId);
+      record = await this.repository.findByIdAndLocatarioId(idContrato, locatarioId);
+      if (!record) return null;
+    }
 
     const item = itemFromRecord(record);
     const tenant = record.participantes.find(participant => participant.tipo_firmante === 2);
