@@ -49,7 +49,8 @@ function crearRegistro(
       medio_pago_x_contrato: [{ medio_pago: { nombre: 'Transferencia' } }]
     },
     participantes: options.participantes ?? [],
-    fecha_ultimo_ajuste: options.fechaUltimoAjuste ?? null
+    fecha_ultimo_ajuste: options.fechaUltimoAjuste ?? null,
+    monto_ultimo_ajuste: options.fechaUltimoAjuste ? 450000 : null
   } as AlquilerLocatarioRecord;
 }
 
@@ -143,6 +144,16 @@ describe('AlquilerLocatarioService', () => {
 
     expect(alquiler.codigo).toBe('CT-2026-0001');
     expect(alquiler.id_contrato).toBe(1);
+  });
+
+  it('muestra el monto del último ajuste como monto actual del alquiler', async () => {
+    const record = crearRegistro(1, 2, '2026-01-01', { fechaUltimoAjuste: '2026-07-01' });
+    const service = new AlquilerLocatarioService(crearRepository([record]));
+
+    const [alquiler] = await service.listar(22);
+
+    expect(alquiler.monto_actual).toBe(450000);
+    expect(alquiler.fecha_ultimo_ajuste).toBe('2026-07-01');
   });
 
   it('permite firmar solo si ambas conformidades corresponden al mismo documento', async () => {

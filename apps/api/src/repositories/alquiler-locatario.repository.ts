@@ -59,7 +59,7 @@ interface ContratoRelacionado {
   inmueble: Relation<InmuebleRelacionado>;
   indice: Relation<{ descripcion: string }>;
   medio_pago_x_contrato: MedioPagoRelacionado[] | null;
-  ajustes: Array<{ fecha_efectiva: string }> | null;
+  ajustes: Array<{ fecha_efectiva: string; monto_nuevo: number }> | null;
 }
 
 interface ParticipanteRelacionado extends UsuarioRelacionado {
@@ -77,12 +77,14 @@ interface ParticipanteRelacionado extends UsuarioRelacionado {
 interface AjusteRelacionado {
   id_contrato: number;
   fecha_efectiva: string;
+  monto_nuevo: number;
 }
 
 export interface AlquilerLocatarioRecord {
   contrato: ContratoRelacionado;
   participantes: ParticipanteRelacionado[];
   fecha_ultimo_ajuste: string | null;
+  monto_ultimo_ajuste: number | null;
 }
 
 export interface IAlquilerLocatarioRepository {
@@ -109,7 +111,7 @@ const CONTRATO_SELECT = `
   ),
   indice:tipo_indice(descripcion),
   medio_pago_x_contrato(medio_pago(nombre)),
-  ajustes:ajuste_contrato(fecha_efectiva)
+  ajustes:ajuste_contrato(fecha_efectiva, monto_nuevo)
 `;
 
 function firstRelation<T>(relation: Relation<T>): T | null {
@@ -193,7 +195,8 @@ export class AlquilerLocatarioRepository implements IAlquilerLocatarioRepository
         return {
           contrato,
           participantes: [],
-          fecha_ultimo_ajuste: ultimo?.fecha_efectiva ?? null
+          fecha_ultimo_ajuste: ultimo?.fecha_efectiva ?? null,
+          monto_ultimo_ajuste: ultimo ? Number(ultimo.monto_nuevo) : null
         };
       });
     }
@@ -217,7 +220,7 @@ export class AlquilerLocatarioRepository implements IAlquilerLocatarioRepository
         .in('id_contrato', idsEncontrados),
       getSupabaseAdmin()
         .from('ajuste_contrato')
-        .select('id_contrato, fecha_efectiva')
+        .select('id_contrato, fecha_efectiva, monto_nuevo')
         .in('id_contrato', idsEncontrados)
         .order('fecha_efectiva', { ascending: false })
         .order('id', { ascending: false }),
@@ -247,6 +250,12 @@ export class AlquilerLocatarioRepository implements IAlquilerLocatarioRepository
       usuario: Relation<UsuarioRelacionado>;
     }>;
     const ajustes = (ajustesData ?? []) as unknown as AjusteRelacionado[];
+    const ultimoAjustePorContrato = new Map<number, AjusteRelacionado>();
+    for (const ajuste of ajustes) {
+      if (!ultimoAjustePorContrato.has(ajuste.id_contrato)) {
+        ultimoAjustePorContrato.set(ajuste.id_contrato, ajuste);
+      }
+    }
     const participantesMapeados: ParticipanteRelacionado[] = participantes.flatMap(participante => {
       const usuario = firstRelation(participante.usuario);
       if (!usuario) return [];
@@ -299,7 +308,10 @@ export class AlquilerLocatarioRepository implements IAlquilerLocatarioRepository
       participantes: [...participantesMapeados, ...garantesMapeados].filter(
         participante => participante.id_contrato === contrato.id
       ),
-      fecha_ultimo_ajuste: ajustes.find(ajuste => ajuste.id_contrato === contrato.id)?.fecha_efectiva ?? null
+      fecha_ultimo_ajuste: ultimoAjustePorContrato.get(contrato.id)?.fecha_efectiva ?? null,
+      monto_ultimo_ajuste: ultimoAjustePorContrato.has(contrato.id)
+        ? Number(ultimoAjustePorContrato.get(contrato.id)?.monto_nuevo)
+        : null
     }));
   }
 }

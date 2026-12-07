@@ -152,7 +152,7 @@ function itemFromRecord(record: AlquilerLocatarioRecord): AlquilerLocatarioItemD
       email: landlord.email,
       telefono: landlord.telefono
     },
-    monto_actual: Number(contract.monto_alquiler),
+    monto_actual: record.monto_ultimo_ajuste ?? Number(contract.monto_alquiler),
     expensas: Number(contract.expensas),
     fecha_inicio_contrato: contract.fecha_inicio_contrato,
     fecha_fin_contrato: contract.fecha_fin_contrato,

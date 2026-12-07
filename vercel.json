@@ -31,5 +31,12 @@
         "service": "web"
       }
     }
-  ]
+  ],
+  "schedules": {
+    "aplicar-ajustes-indices": {
+      "schedule": "0 9 * * *",
+      "path": "/api/v1/tareas/aplicar-ajustes-indices",
+      "requestMethod": "GET"
+    }
+  }
 }

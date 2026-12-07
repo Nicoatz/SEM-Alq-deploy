@@ -1,16 +1,24 @@
 {
-  "version": 1,
   "skills": {
     "supabase-server": {
-      "source": "supabase/server",
-      "sourceType": "github",
+      "computedHash": "8c3f2f41e8ba3c27535dff1c14dae9c2efff385d459a7f4a2e14a31cd99fe1e3",
+      "playwright-cli": {
+        "computedHash": "235fc46cba70822cb151893d1819314f6eedcd263434272f9d8341e92fdbd29e",
+        "skillPath": "skills/playwright-cli/SKILL.md",
+        "source": "microsoft/playwright-cli",
+        "sourceType": "github"
+      },
       "skillPath": "skills/supabase-server/SKILL.md",
-      "computedHash": "5bb0cbbb600373b5dfc5b3369130db5fef5d2bcdf3a7cf95c0d65a0c5cf3e4df",
-    "playwright-cli": {
-      "source": "microsoft/playwright-cli",
-      "sourceType": "github",
-      "skillPath": "skills/playwright-cli/SKILL.md",
-      "computedHash": "235fc46cba70822cb151893d1819314f6eedcd263434272f9d8341e92fdbd29e"
+      "source": "supabase/server",
+      "sourceType": "github"
+    },
+    "vercel-schedules": {
+      "commit": "6364ee41088f127fc88e96b130869d8e0247c659",
+      "computedHash": "facae23bf4a18a45073c7fb4b08899990403eeb519416879b1370059d119e89e",
+      "skillPath": "skills/vercel-schedules/SKILL.md",
+      "source": "vercel/vercel-plugin",
+      "sourceType": "github"
     }
-  }
+  },
+  "version": 2
 }
