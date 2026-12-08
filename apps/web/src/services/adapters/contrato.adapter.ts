@@ -167,8 +167,20 @@ export function indiceDeApi(indice: number | string | { descripcion: string } | 
   return indiceDeDescripcion(typeof indice === 'string' ? indice : (indice?.descripcion ?? null))
 }
 
-/** `garantias_ofrecidas` del back: nombres de `tipo_garantia`, no códigos. */
-const GARANTIA_DE_NOMBRE: Record<string, GarantiaOfrecida> = { 'garantía propietaria': 'propietaria', 'seguro de caución': 'caucion', otra: 'otra' }
+/**
+ * `garantias_ofrecidas` del back: nombres de `tipo_garantia`, no códigos (en
+ * solicitudes el back ya manda el código). Las claves van sin tildes ni
+ * mayúsculas: `garantiaDeNombre` normaliza el nombre antes de buscarlo, así un
+ * cambio de tilde o de mayúscula en el catálogo no hace desaparecer una garantía.
+ * TODO(backend): mandar el código también acá y borrar este mapa (SOL-12).
+ */
+const GARANTIA_DE_NOMBRE: Record<string, GarantiaOfrecida> = { 'garantia propietaria': 'propietaria', 'seguro de caucion': 'caucion', otra: 'otra' }
+
+/** Nombre de `tipo_garantia` → código, sin importar tildes, mayúsculas ni espacios de más; `null` si no lo conoce. */
+function garantiaDeNombre(nombre: string): GarantiaOfrecida | null {
+  const clave = nombre.normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase().replace(/\s+/g, ' ')
+  return GARANTIA_DE_NOMBRE[clave] ?? null
+}
 
 /** PDF del back → vista. */
 function pdfDeApi(dto: ContratoPdfDto | null): PdfContrato | null {
@@ -200,7 +212,7 @@ export function borradorDeApi(dto: ContratoBorradorApiResponse): ContratoBorrado
     },
     locador: parteDeApi(dto.locador),
     locatario: parteDeApi(dto.locatario),
-    garantiasOfrecidas: dto.garantias_ofrecidas.flatMap((nombre) => GARANTIA_DE_NOMBRE[nombre.trim().toLowerCase()] ?? []),
+    garantiasOfrecidas: dto.garantias_ofrecidas.flatMap((nombre) => garantiaDeNombre(nombre) ?? []),
     garantes: dto.garantes.map((garante, posicion) => ({ key: `garante-${posicion + 1}`, fullName: nombreCompleto(garante), dni: garante.dni, email: garante.email })),
     condiciones: {
       startDate: condiciones.fecha_inicio_contrato,
