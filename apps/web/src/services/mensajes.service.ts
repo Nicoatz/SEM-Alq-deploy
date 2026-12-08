@@ -221,8 +221,7 @@ function conversacionesVistaMock(userId: string): ConversacionVista[] {
  * Las de reclamos no van (decisión del PO, 24/11: el chat del reclamo vive en su detalle).
  * @backend GET /api/v1/mensajes/conversaciones   (existe; probado en real el 24/11) → ConversacionResumen[]
  * NOTA: el back devuelve también las de reclamos (brecha R-3): las filtra el adaptador.
- * NOTA: el listado no trae el inmueble (R-6): la línea de la propiedad queda vacía. No se pide
- * el detalle de cada una para completarla (decisión del PO, 25/11).
+ * NOTA: el listado trae el inmueble con su dirección y su foto principal (R-6 resuelta; MSJ-05).
  * @param usuarioId id del usuario en sesión (para "Vos:" en el último mensaje, en real).
  * @throws {ServiceError} `unauthorized`; `network` / `server`.
  */
@@ -264,15 +263,24 @@ export async function getConversacion(id: string, usuarioId: string): Promise<Co
 
 /**
  * Rama mock de US-24: ¿el usuario puede iniciar una conversación con esa persona
- * por esa propiedad? Si es el dueño, solo con un contrato vigente entre los dos
- * ("Un locador no puede iniciar una conversación con un locatario, a menos que
- * exista un contrato de alquiler vigente entre ambos"); si no, el destinatario
- * tiene que ser el dueño ("Un locatario puede iniciar una conversación con un locador").
+ * (por esa propiedad, si hay)? Las mismas reglas que `mensaje.service.ts#iniciarConversacion`
+ * del back hoy (MSJ-06):
+ * - Con propiedad: si es el dueño, inicia como locador; si no, el destinatario
+ *   tiene que ser el dueño ("Un locatario puede iniciar una conversación con un locador").
+ * - Sin propiedad (antes el mock la rechazaba siempre y el back la aceptaba): inicia
+ *   como locador si la cuenta es locadora y el destinatario no; si no, como locatario.
+ * - Como locador, solo con un contrato vigente entre los dos ("Un locador no puede
+ *   iniciar una conversación con un locatario, a menos que exista un contrato de
+ *   alquiler vigente entre ambos").
+ * TODO(backend): sin propiedad, el back no comprueba que el destinatario sea locador
+ * (MSJ-01); el mock repite lo que el back acepta hoy.
  */
 function validarInicioMock(userId: string, destinatarioId: string, propiedadId: string | null): { landlordId: string; tenantId: string | null; tenantName: string } {
   const propiedades = readPropiedadesMock()
   const propiedad = propiedadId ? propiedades.find((item) => item.id === propiedadId) : undefined
-  const soyDuenio = propiedad?.ownerId === userId
+  const usuarios = readUsuariosMock()
+  const esLocadora = (id: string) => usuarios.find((item) => item.id === id)?.roles.includes('locador') ?? false
+  const soyDuenio = propiedad ? propiedad.ownerId === userId : esLocadora(userId) && !esLocadora(destinatarioId)
   if (soyDuenio) {
     const conContrato = propiedades.some(
       (item) =>
@@ -289,8 +297,8 @@ function validarInicioMock(userId: string, destinatarioId: string, propiedadId: 
       tenantName: nombreSinCuenta || (usuario ? `${usuario.nombre} ${usuario.apellido}` : 'Locatario'),
     }
   }
-  if (!propiedad || propiedad.ownerId !== destinatarioId) throw new ServiceError('not_found', CONVERSACION_NO_ENCONTRADA_MESSAGE)
-  const yo = readUsuariosMock().find((item) => item.id === userId)
+  if (propiedadId && (!propiedad || propiedad.ownerId !== destinatarioId)) throw new ServiceError('not_found', CONVERSACION_NO_ENCONTRADA_MESSAGE)
+  const yo = usuarios.find((item) => item.id === userId)
   return { landlordId: destinatarioId, tenantId: userId, tenantName: yo ? `${yo.nombre} ${yo.apellido}` : 'Locatario' }
 }
 
@@ -299,14 +307,17 @@ function validarInicioMock(userId: string, destinatarioId: string, propiedadId: 
  * persona por esa propiedad (en `existentes`, la bandeja ya cargada), manda el
  * mensaje ahí y devuelve esa (decisión del PO: una por persona y propiedad).
  * @backend POST /api/v1/mensajes/conversaciones   (existe; probado en real el 24/11)
- * @body    `{ id_destinatario, asunto, tipo_tema: 'inmueble', id_inmueble, primer_mensaje }`.
+ * @body    `{ id_destinatario, asunto, tipo_tema, id_inmueble?, primer_mensaje }`.
  *          `asunto` es obligatorio en el back y no se muestra: "Consulta por <dirección>".
+ *          `tipo_tema`: `'inmueble'` con propiedad y `'general'` sin ella (MSJ-06: antes iba
+ *          siempre `'inmueble'` y una conversación sin propiedad quedaba guardada así).
  * @returns el id de la conversación (nueva o existente)
  * @throws {ServiceError} `forbidden` con "No podés iniciar una conversación con <nombre>
  *   porque no tienen un contrato vigente…" (403 `REQUIERE_CONTRATO_VIGENTE`);
  *   `validation` si el mensaje está vacío; `network` / `server`.
- * NOTA: el back no tiene UNIQUE por persona y propiedad (R-8) y cada `POST` crea una
- * nueva: por eso se busca antes en la bandeja.
+ * NOTA: se busca antes en la bandeja para mandar ahí el mensaje sin otro `POST`. El back
+ * igual reusa la conversación activa con esa persona y esa propiedad (UNIQUE
+ * `uq_conversacion_no_reclamo_activa`, R-8 resuelta).
  */
 export async function iniciarConversacion(nueva: ConversacionNueva, texto: string, existentes: readonly ConversacionVista[]): Promise<string> {
   if (!textoEnviable(texto)) throw new ServiceError('validation', MENSAJE_VACIO_MESSAGE)
@@ -336,7 +347,7 @@ export async function iniciarConversacion(nueva: ConversacionNueva, texto: strin
       body: {
         id_destinatario: Number(nueva.destinatario.personaId),
         asunto: asuntoDeConversacion(nueva.propiedad?.direccion ?? null),
-        tipo_tema: 'inmueble',
+        tipo_tema: nueva.propiedad ? 'inmueble' : 'general',
         id_inmueble: nueva.propiedad ? Number(nueva.propiedad.id) : undefined,
         primer_mensaje: texto.trim(),
       },

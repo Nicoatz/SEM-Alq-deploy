@@ -116,10 +116,11 @@ export function esConversacionDeReclamo(dto: Pick<ConversacionResumen, 'tipo_tem
 
 /**
  * `ConversacionResumen` (listado) o `ConversacionDetalle` → `ConversacionVista`.
- * - El listado no trae el inmueble (brecha R-6): la propiedad va con el id y la
- *   dirección en `null` (la línea queda vacía). No se pide el detalle de cada
- *   una para completarla (decisión del PO, 25/11).
- * - El detalle trae la dirección, sin foto.
+ * - La propiedad: el listado y el detalle traen `inmueble` (`InmuebleConversacion`,
+ *   la brecha R-6 ya está resuelta), con la dirección y `foto_principal`, la URL
+ *   pública de la foto principal o, si no hay, la de menor orden (MSJ-05). Si una
+ *   conversación no trae `inmueble`, la dirección y la foto quedan en `null`.
+ * - La foto de la otra persona queda en `null`: el back no la manda.
  * - `esPropio` del último mensaje se calcula con el id del usuario en sesión.
  */
 export function conversacionDeDto(dto: ConversacionResumen | ConversacionDetalle, usuarioId: string): ConversacionVista {
@@ -133,7 +134,11 @@ export function conversacionDeDto(dto: ConversacionResumen | ConversacionDetalle
     propiedad:
       dto.id_inmueble === null || dto.id_inmueble === undefined
         ? null
-        : { id: String(dto.id_inmueble), direccion: inmueble ? formatExactAddress(inmueble.direccion, inmueble.numero, inmueble.piso) : null, fotoSrc: null },
+        : {
+            id: String(dto.id_inmueble),
+            direccion: inmueble ? formatExactAddress(inmueble.direccion, inmueble.numero, inmueble.piso) : null,
+            fotoSrc: inmueble?.foto_principal ?? null,
+          },
     ultimoMensaje: ultimo
       ? { contenido: ultimo.eliminado ? '' : ultimo.contenido, enviadoEl: ultimo.fecha_envio, esPropio: String(ultimo.id_emisor) === usuarioId, eliminado: ultimo.eliminado }
       : null,
