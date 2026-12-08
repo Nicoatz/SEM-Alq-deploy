@@ -16,6 +16,10 @@
  * El locador no tiene "Mis solicitudes": una cuenta con los dos roles las ve
  * al cambiar al contexto locatario (decisión del PO).
  *
+ * El administrador (US-29, desde el 08/12) tiene su propio menú, de un solo
+ * ítem: "Uso de la plataforma". El diseño ("Panel de administración") suma
+ * "Usuarios" (US-44 y US-45), que no tiene back todavía: no va.
+ *
  * Quién lo usa: `(app)/panel/layout.tsx`, para armar los ítems del `AppShell`.
  */
 import {
@@ -52,6 +56,14 @@ const navItemsLocatario: AppShellNavItem[] = [
   // US-24 (Tanda C).
   { key: 'mensajes', label: 'Mensajes', href: '/panel/mensajes', icon: <MessageOutlined /> },
 ]
+
+/** Menú del administrador (US-29). Su inicio es este reporte: no tiene "Mi panel". */
+export const navItemsAdmin: AppShellNavItem[] = [
+  { key: 'admin-reportes', label: 'Uso de la plataforma', href: '/panel/admin/reportes', icon: <BarChartOutlined /> },
+]
+
+/** Ruta del inicio del administrador: `/panel` lo manda acá (`PanelInicio`). */
+export const INICIO_ADMIN = '/panel/admin/reportes'
 
 /**
  * US-27: con dos o más contratos, el ítem "Mi alquiler" pasa a "Mis

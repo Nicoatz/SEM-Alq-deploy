@@ -3,8 +3,8 @@
  *
  * Qué es: las cuentas que usan las pantallas del Sprint 1 en modo mock.
  * Fuente de verdad: `docs/MapaDePantallas.pdf`, sección "El elenco y las
- * propiedades". La cuenta admin del mapa (Equipo RentAR) no está: el panel
- * de administración no es de este sprint.
+ * propiedades". Desde el 08/12 está también la cuenta admin del mapa (Equipo
+ * RentAR), para el panel de administración (US-29, USR-03).
  *
  * Quién lo usa: la rama mock de `services/auth.service.ts` y
  * `services/usuarios.service.ts`. Ninguna pantalla lo importa directo.
@@ -30,7 +30,7 @@ export const MOCK_PASSWORD = 'Rentar2026'
  */
 export type UsuarioMock = UsuarioSesion & { password: string }
 
-/** Las seis cuentas del elenco (ver `README.md`). */
+/** Las seis cuentas del elenco, más la del administrador (ver `README.md`). */
 export const usuarios: UsuarioMock[] = [
   {
     id: 'usr-nicolas',
@@ -119,5 +119,20 @@ export const usuarios: UsuarioMock[] = [
     telefono: '+54 351 555-0106',
     dni: '36123456',
     fechaNacimiento: '1995-05-14',
+  },
+  // US-29 (USR-03, 08/12): el administrador del mapa ("Equipo RentAR"). Solo tiene ese rol,
+  // como la cuenta admin de la base real: no es locatario (USR-07) y entra directo a
+  // "Uso de la plataforma". Solo existe en modo mock.
+  {
+    id: 'usr-admin',
+    nombre: 'Equipo',
+    apellido: 'RentAR',
+    email: 'admin@rentar.test',
+    password: MOCK_PASSWORD,
+    roles: ['admin'],
+    status: 'activo',
+    telefono: '+54 351 555-0100',
+    dni: '20123456',
+    fechaNacimiento: '1980-01-01',
   },
 ]

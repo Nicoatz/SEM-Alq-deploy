@@ -16,9 +16,10 @@ documentada, también el catálogo `/design-system` (no es una pantalla del prod
 | `usr-matias` | Matías Quiroga | locatario | **No está en el mapa** (Sprint 2, OK del PO). Postulante de Rondeau 480 y Fructuoso Rivera 785. No es inquilino de nada. |
 | `usr-diego` | Diego Ferreyra | locatario | **No está en el mapa** (Sprint 2, OK del PO). Postulante; su solicitud de Fructuoso Rivera 785 está aceptada. No es inquilino de nada. **Sin teléfono** (Sprint 3): el caso "Sin cargar" de US-20. Por eso el detalle de un contrato con Diego como locatario muestra "Teléfono: Sin dato": el teléfono sale del perfil, y el que carga en una solicitud es otro dato. |
 | `usr-camila` | Camila Ríos | locatario | Inquilina de Mariano Moreno 285 (de Sofía). **Cuenta desde la tanda 4 del Sprint 3** (OK del PO; en el mapa ya estaba, sin cuenta): `camila.rios@rentar.test`. Tiene un vigente (CT-2026-0133) y un finalizado (CT-2023-0041): el caso de "Mis alquileres" (US-27). |
+| `usr-admin` | Equipo RentAR | administrador | **Desde el 08/12** (US-29, USR-03): `admin@rentar.test`. Solo tiene el rol administrador, como la cuenta admin de la base real: no es locatario (USR-07) y `/panel` lo lleva a "Uso de la plataforma" (`/panel/admin/reportes`). |
 
-Contraseña de las seis en modo mock: `Rentar2026` (`MOCK_PASSWORD`). La cuenta admin del mapa no
-está: el panel de administración no es de este sprint.
+Contraseña de todas en modo mock: `Rentar2026` (`MOCK_PASSWORD`). Desde el 08/12 está también la
+cuenta admin del mapa (`usr-admin`), para el panel de administración (US-29).
 
 ## El perfil (US-20 y US-21)
 
@@ -379,3 +380,12 @@ otros valores, ganan ellos.
 | Postulantes nuevos (Sprint 2) | Matías Quiroga y Diego Ferreyra, con su email, DNI, teléfono y fecha de nacimiento | `usuarios.mock.ts` |
 | Contacto y legajo de SOL-2026-0031 a 0038 (Sprint 2, tanda 4) | Ocupación, ingresos, personas, mascotas y garantías de cada postulante (ver "Las solicitudes") | `solicitudes.mock.ts` |
 | Garantías que exige Rondeau 480 (Sprint 2, tanda 4) | Propietaria o caución | `requiredGuarantees` en `propiedades.mock.ts` |
+
+## El reporte de uso (`reporteUso.mock.ts`)
+
+Lo que ve el administrador en `/panel/admin/reportes` (US-29). Es un agregado fijo, de abril a
+septiembre de 2026 (septiembre en curso: 23 de 30 días), y **no se calcula del elenco**: las cuentas y
+las propiedades del elenco no tienen fecha de alta ni de publicación, y el embudo cuenta visitantes
+sin cuenta. Los números son del tamaño del piloto y coherentes entre sí: las altas del período suman
+9 (las del embudo) y los contratos firmados, 4. Las búsquedas (`busqueda_exitosa`) figuran como fuente
+sin datos completos, para ver el aviso de cobertura (en real hoy pasa con las seis fuentes).
