@@ -22,7 +22,11 @@ interface MisRolesBloqueProps {
 }
 
 /** Qué dice cada rol debajo del nombre. */
-const DETALLE_ROL: Record<'locador' | 'locatario', { nombre: string; inicial: string; detalle: string }> = {
+/** Los roles que muestra el bloque. */
+type RolVisible = 'admin' | 'locador' | 'locatario'
+
+const DETALLE_ROL: Record<RolVisible, { nombre: string; inicial: string; detalle: string }> = {
+  admin: { nombre: 'Administrador', inicial: 'A', detalle: 'Consultás el uso de la plataforma.' },
   locatario: { nombre: 'Locatario', inicial: 'L', detalle: 'Podés buscar propiedades y enviar solicitudes.' },
   locador: { nombre: 'Locador', inicial: 'P', detalle: 'Publicaste al menos una propiedad.' },
 }
@@ -30,8 +34,11 @@ const DETALLE_ROL: Record<'locador' | 'locatario', { nombre: string; inicial: st
 /** Roles de la cuenta y el acceso para ser locador. */
 export function MisRolesBloque({ roles }: MisRolesBloqueProps) {
   const esLocador = roles.includes('locador')
-  // Todo usuario es locatario (US-20): se muestra aunque el back no lo mande.
-  const visibles: ('locador' | 'locatario')[] = esLocador ? ['locatario', 'locador'] : ['locatario']
+  const esAdmin = roles.includes('admin')
+  // Todo usuario es locatario (US-20): se muestra aunque el back no lo mande. El
+  // administrador no (US-29, USR-07): ve su rol y los otros solo si los tiene.
+  const deUsuario: RolVisible[] = esLocador ? ['locatario', 'locador'] : esAdmin && !roles.includes('locatario') ? [] : ['locatario']
+  const visibles: RolVisible[] = esAdmin ? ['admin', ...deUsuario] : deUsuario
 
   return (
     <BloquePerfil testId="perfil-roles" title="Mis roles">
@@ -47,7 +54,7 @@ export function MisRolesBloque({ roles }: MisRolesBloqueProps) {
             </span>
           </div>
         ))}
-        {!esLocador && (
+        {!esLocador && !esAdmin && (
           <p className={styles.hint} data-testid="perfil-ser-locador">
             Para ser locador, publicá tu primera propiedad.{' '}
             <Link href="/panel/propiedades/nueva" data-testid="perfil-ser-locador-link">
