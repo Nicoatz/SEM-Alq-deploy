@@ -73,6 +73,11 @@ export const YA_FIRMO_MESSAGE = 'Ya firmaste este contrato: una parte no puede f
 /** US-07: quien ya firmó no puede rechazar (409 `YA_FIRMO` de `/rechazar`). */
 export const YA_FIRMO_NO_RECHAZA_MESSAGE = 'Ya firmaste este contrato: no podés rechazarlo.'
 export const SOBRE_NO_DISPONIBLE_MESSAGE = 'La firma todavía no está lista. Probá de nuevo en unos minutos.'
+/**
+ * US-06 y US-07: 502 `FIRMAS_NO_VERIFICADAS` de `/rechazar` y `/reabrir`. Antes de
+ * actuar, el back consulta las firmas en DocuSign; si no responde, no cambia nada (CON-09).
+ */
+export const FIRMAS_NO_VERIFICADAS_MESSAGE = 'No pudimos verificar las firmas en DocuSign, así que no cambiamos nada. Probá de nuevo en unos minutos.'
 export const CONTRATO_NO_BORRADOR_MESSAGE = 'Este contrato ya no es un borrador: ya se envió a firmar.'
 export const CONTRATO_FIRMADO_POR_LOCATARIO_MESSAGE = 'No se puede modificar un contrato que el locatario ya firmó.'
 export const SOLO_LOCADOR_MESSAGE = 'Solo el locador del contrato puede hacer esto.'
@@ -586,6 +591,8 @@ const MENSAJE_DE_CODIGO: Record<CodigoErrorContrato, string> = {
   CONTRATO_NO_PENDIENTE: CONTRATO_NO_PENDIENTE_MESSAGE,
   YA_FIRMO: YA_FIRMO_MESSAGE,
   SOBRE_NO_DISPONIBLE: SOBRE_NO_DISPONIBLE_MESSAGE,
+  // No es un 409 (es un 502): se resuelve antes, en `errorDeContrato`. Va acá porque el Record es completo.
+  FIRMAS_NO_VERIFICADAS: FIRMAS_NO_VERIFICADAS_MESSAGE,
 }
 
 /**
@@ -617,6 +624,9 @@ const TEXTOS_TECNICOS = [
  *   que cancela el envío), y se dice por qué.
  * - `mensajesPorCodigo`: la ruta cambia el texto de un 409 (US-07: `YA_FIRMO`
  *   no dice lo mismo al rechazar que al firmar).
+ * - 502 con `codigo` `FIRMAS_NO_VERIFICADAS` (rechazar o reabrir): no se pudo
+ *   consultar DocuSign y no se cambió nada → {@link FIRMAS_NO_VERIFICADAS_MESSAGE},
+ *   en cualquier ruta (CON-09).
  * - 502 con `docusign`: DocuSign no respondió (US-07); se puede reintentar.
  * - 400 → `validation` con el texto del back (repite las reglas del front).
  *   Con `idInvalidoEsNoEncontrado`, en una ruta sin cuerpo el único 400 es un
@@ -644,6 +654,7 @@ export function errorDeContrato(
     const mensaje = opciones.mensajesPorCodigo?.[codigo] ?? MENSAJE_DE_CODIGO[codigo] ?? MENSAJE_DE_CODIGO[opciones.porDefecto409]
     return new ServiceError('conflict', mensaje, codigo)
   }
+  if (error.code === 'server' && error.apiCode === 'FIRMAS_NO_VERIFICADAS') return new ServiceError('server', FIRMAS_NO_VERIFICADAS_MESSAGE, error.apiCode, error.status)
   if (error.code === 'server' && opciones.docusign && error.status === 502) return new ServiceError('server', opciones.docusign)
   if (error.code === 'forbidden' && opciones.prohibido) return new ServiceError('forbidden', opciones.prohibido)
   if (error.code === 'validation' && opciones.idInvalidoEsNoEncontrado) return new ServiceError('not_found', opciones.noEncontrado ?? CONTRATO_NO_ENCONTRADO_MESSAGE)

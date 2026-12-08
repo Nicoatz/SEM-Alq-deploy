@@ -720,6 +720,8 @@ export interface ContratoEnviadoResponse {
  * Los de US-05 al enviar (`contrato-envio.validacion.ts`): 400 `FALTA_CONFIRMAR_REVISION`,
  * `FALTA_PDF`, `FALTAN_CONDICIONES`, `FALTAN_PARTES`, `FECHA_INICIO_VENCIDA` y 409
  * `CONTRATO_NO_BORRADOR`.
+ * Y uno que no es 409: 502 `FIRMAS_NO_VERIFICADAS` (desde 5dd1274, rechazar y reabrir
+ * sincronizan con DocuSign antes de actuar y cortan si DocuSign no responde). CON-09.
  */
 export type CodigoErrorContrato =
   | 'SOLICITUD_NO_ACEPTADA'
@@ -738,6 +740,7 @@ export type CodigoErrorContrato =
   | 'CONTRATO_NO_PENDIENTE'
   | 'YA_FIRMO'
   | 'SOBRE_NO_DISPONIBLE'
+  | 'FIRMAS_NO_VERIFICADAS'
 
 // ─── Firma de contratos (US-07) · EXISTE ────────────────────────────────
 // Firma embebida en DocuSign (develop, 10/11). Copia de `apps/api/src/dtos/contrato.dto.ts`
