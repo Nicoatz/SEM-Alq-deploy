@@ -35,7 +35,6 @@ import {
   normalizarMensajeSolicitud,
   SOLICITUD_MENSAJE_RECHAZO_LARGO_MESSAGE,
   SOLICITUD_MENSAJE_RECHAZO_MAX,
-  textoYaAceptaste,
   transicionSolicitud,
   type AccionSolicitud,
   type ActorSolicitud,
@@ -47,6 +46,8 @@ import {
   errorDeListarSolicitudes,
   errorDePrepararSolicitud,
   preparacionResponseToPreparacion,
+  PROPIEDAD_CON_SOLICITUD_ACEPTADA_MESSAGE,
+  PROPIEDAD_DADA_DE_BAJA_MESSAGE,
   PROPIEDAD_NO_SOLICITABLE_MESSAGE,
   PUBLICACION_NO_DISPONIBLE_MESSAGE,
   SOLICITUD_DUPLICADA_MESSAGE,
@@ -558,8 +559,9 @@ function solicitudRecibidaMock(solicitudId: string): SolicitudMock {
  * @backend PATCH /api/v1/solicitudes/:id/aceptar   (existe) → SolicitudResponse
  * @returns Solicitud (`aceptada`)
  * @throws {ServiceError} `not_found` si no es una solicitud suya; `conflict`
- *   si ya no está pendiente (la cancelaron mientras miraba) o si la
- *   propiedad ya tiene otra aceptada.
+ *   si ya no está pendiente (la cancelaron mientras miraba), si la propiedad
+ *   fue dada de baja o si ya tiene otra aceptada, cada uno con su texto
+ *   (`errorDeAccionSolicitud`, SOL-02).
  * TODO(backend): mandar un mail al locatario avisando que se aceptó (US-37).
  * TODO(backend): el back no controla que la propiedad ya tenga otra aceptada
  * ni cambia el estado del inmueble (HANDOFF §7): la regla la sostiene el front.
@@ -572,9 +574,14 @@ export async function aceptarSolicitud(solicitudId: string): Promise<Solicitud> 
   if (USE_MOCKS) {
     await delay()
     const solicitud = solicitudRecibidaMock(solicitudId)
-    const otras = readSolicitudesMock().filter((item) => item.propertyId === solicitud.propertyId && item.id !== solicitud.id)
-    const aceptada = aceptadaDeLaPropiedad(otras)
-    if (aceptada && solicitud.status === 'pendiente') throw new ServiceError('conflict', textoYaAceptaste(aceptada.applicantName))
+    // Mismo orden y mismos textos que el back: primero que siga pendiente (lo
+    // resuelve `cambiarEstadoMock`), después la baja y la otra aceptada (SOL-02).
+    if (solicitud.status === 'pendiente') {
+      const propiedad = readPropiedadesMockConBorradas().find((item) => item.id === solicitud.propertyId)
+      if (propiedad?.deletedAt) throw new ServiceError('conflict', PROPIEDAD_DADA_DE_BAJA_MESSAGE)
+      const otras = readSolicitudesMock().filter((item) => item.propertyId === solicitud.propertyId && item.id !== solicitud.id)
+      if (aceptadaDeLaPropiedad(otras)) throw new ServiceError('conflict', PROPIEDAD_CON_SOLICITUD_ACEPTADA_MESSAGE)
+    }
     return cambiarEstadoMock(solicitud, 'aceptar', 'locador')
   }
   return cambiarEstadoReal(solicitudId, 'aceptar', 'locador-lista')
