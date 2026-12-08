@@ -48,15 +48,19 @@ conectados; enviar a firmar y la firma siguen propuestos. Las brechas están en
 
 ## US-29 — Reporte de uso administrativo (backend)
 
-Implementación backend; el frontend todavía no consume estas rutas.
+**Front conectado el 08/12 (USR-03 y USR-04)**, sin probar contra el back real: `GET /admin/reportes/uso`
+responde **500 siempre** (`reporte-uso.service.ts:163-167` pide 7 meses al RPC y exige 8). Se probó con una
+respuesta simulada con la forma del DTO. Pantalla: `/panel/admin/reportes` ("Uso de la plataforma"), solo
+para el rol `admin` (`administrador` en el back); `/panel` lleva ahí al administrador.
 
-| Método y ruta | Auth | Respuesta | Notas |
-|---|---|---|---|
-| `GET /admin/reportes/uso` | Bearer + rol `administrador` | Totales, actividad de seis meses, beneficios y embudo, todo agregado | Nunca devuelve PII ni importes. La cobertura histórica indica fuentes con instrumentación reciente. |
-| `GET /admin/reportes/uso/csv` | Bearer + rol `administrador` | CSV UTF-8 con BOM, `;` y mismas secciones que el DTO | Comparte el serializador genérico con US-28. |
-| `POST /eventos/uso/busqueda` | Público, payload limitado | `202` aceptado/deduplicado | Recibe UUID aleatorios; persiste HMAC, sin consulta, IP ni user-agent. Deduplica por visitante durante 30 minutos. |
+| Método y ruta | Auth | Front | Respuesta | Notas |
+|---|---|---|---|---|
+| `GET /admin/reportes/uso` | Bearer + rol `administrador` | `admin.service#obtenerReporteUso` (adaptador `reporte-uso.adapter.ts`) | Totales, actividad de seis meses, beneficios y embudo, todo agregado | Nunca devuelve PII ni importes. La cobertura histórica indica fuentes con instrumentación reciente: el front lo avisa con los nombres de las fuentes. 403 → "Esta sección es solo para administradores"; 5xx → texto propio. **Hoy 500 siempre.** |
+| `GET /admin/reportes/uso/csv` | Bearer + rol `administrador` | `admin.service#exportarReporteUsoCsv` | CSV UTF-8 con BOM, `;` y mismas secciones que el DTO | Comparte el serializador genérico con US-28. En mock, el front arma el mismo formato (`lib/reportes/csvDocumento.ts`). |
+| `POST /eventos/uso/busqueda` | Público, payload limitado | `eventos.service#registrarBusqueda`, desde `/buscar` | `202` aceptado/deduplicado | Recibe UUID aleatorios; persiste HMAC, sin consulta, IP ni user-agent. Deduplica por visitante durante 30 minutos. El front manda una por cada combinación de filtros que respondió (no por página ni por orden), sin token, con un `visitor_id` guardado en `localStorage` (`rentar:visitante`). En mock no se manda. |
 
-La generación PDF no forma parte del backend de US-29. El bootstrap `npm run seed:admin:local --workspace=@rentar/api` crea/vincula `admin@rentar.com` solo contra Supabase local, con `ALLOW_LOCAL_ADMIN_SEED=true`; permite `LOCAL_ADMIN_PASSWORD` y usa `Admin123` como contraseña local inicial si no se define. No ejecutar contra proyectos alojados.
+La generación PDF no forma parte del backend de US-29: el front usa la impresión del navegador ("Exportar a
+PDF"), como el reporte de cobros. El bootstrap `npm run seed:admin:local --workspace=@rentar/api` crea/vincula `admin@rentar.com` solo contra Supabase local, con `ALLOW_LOCAL_ADMIN_SEED=true`; permite `LOCAL_ADMIN_PASSWORD` y usa `Admin123` como contraseña local inicial si no se define. No ejecutar contra proyectos alojados.
 
 **Nombres (front → back):**
 
