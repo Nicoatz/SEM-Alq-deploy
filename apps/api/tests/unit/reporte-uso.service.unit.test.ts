@@ -9,7 +9,6 @@ const rawReport = {
     pagos_procesados_mes: 4
   },
   meses: [
-    { mes: '2026-05', altas: 0, publicaciones: 0, contratos_firmados: 0 },
     { mes: '2026-06', altas: 1, publicaciones: 1, contratos_firmados: 0 },
     { mes: '2026-07', altas: 1, publicaciones: 0, contratos_firmados: 1 },
     { mes: '2026-08', altas: 2, publicaciones: 1, contratos_firmados: 1 },
@@ -62,13 +61,13 @@ describe('ReporteUsoService', () => {
       publicaciones_pct: -50,
       contratos_firmados_pct: 50
     });
-    expect(repository.obtenerReporteAgregado).toHaveBeenCalledWith('2026-05', '2026-12');
+    expect(repository.obtenerReporteAgregado).toHaveBeenCalledWith('2026-06', '2026-12');
   });
 
   it('representa variación no calculable con null cuando el mes anterior fue cero', async () => {
     const source = structuredClone(rawReport);
-    source.meses[6] = { ...source.meses[6], altas: 0, publicaciones: 0, contratos_firmados: 0 };
-    source.meses[7] = { ...source.meses[7], altas: 1, publicaciones: 0, contratos_firmados: 0 };
+    source.meses[5] = { ...source.meses[5], altas: 0, publicaciones: 0, contratos_firmados: 0 };
+    source.meses[6] = { ...source.meses[6], altas: 1, publicaciones: 0, contratos_firmados: 0 };
     const service = new ReporteUsoService(makeRepository(source), () => new Date('2026-12-02T15:00:00.000Z'));
 
     const result = await service.obtenerReporte();

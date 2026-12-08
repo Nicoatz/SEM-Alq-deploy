@@ -163,7 +163,7 @@ export class ReporteUsoService {
     const inicioComparacion = shiftMonth(desde, -1);
     const raw = parseRaw(await this.repository.obtenerReporteAgregado(inicioComparacion, hasta));
 
-    if (raw.meses.length !== 8) {
+    if (raw.meses.length !== 7) {
       throw errorConEstado('El agregado del reporte debe incluir el mes de comparación y seis meses visibles.', 500);
     }
     const months = raw.meses.slice(1);
