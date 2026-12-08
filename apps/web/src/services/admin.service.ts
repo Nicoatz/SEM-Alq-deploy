@@ -28,8 +28,8 @@ import { delay } from './shared/delay'
  * @returns ReporteUso (en mock, el agregado fijo del elenco)
  * @throws {ServiceError} `forbidden` sin el rol; `unauthorized` sin sesión; `server`
  *   si el back no pudo calcularlo.
- * TODO(backend): hoy responde 500 siempre (`reporte-uso.service.ts:166`: pide 7
- * meses al RPC y exige 8). Probado con una respuesta simulada.
+ * NOTA: el 500 que daba siempre (exigía 8 meses y el RPC devuelve 7) está
+ * arreglado en `develop` desde ec2c06f (08/12). Falta probarlo con la cuenta admin real.
  */
 export async function obtenerReporteUso(): Promise<ReporteUso> {
   if (USE_MOCKS) {

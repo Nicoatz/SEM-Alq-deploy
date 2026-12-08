@@ -75,8 +75,8 @@ export function reporteUsoDeDto(dto: ReporteUsoResponse): ReporteUso {
  * - 403 → `forbidden` con {@link REPORTE_USO_SIN_PERMISO_MESSAGE}. La pantalla ya
  *   no se abre sin el rol (`RequireRole`): solo llega si el rol cambió en el back.
  * - 5xx → `server` con un texto propio: el del back no le sirve a quien usa la app.
- *   NOTA: hoy `GET /admin/reportes/uso` responde 500 siempre (pide 7 meses al RPC
- *   y exige 8, `reporte-uso.service.ts:163-167`). Anotado para backend.
+ *   NOTA: hasta el 08/12 respondía 500 siempre (exigía 8 meses y el RPC devuelve
+ *   7); lo arregló backend en ec2c06f.
  * - El resto (401 con "Tu sesión venció", sin red) pasa igual.
  */
 export function errorDeReporteUso(error: unknown, { csv = false }: { csv?: boolean } = {}): unknown {

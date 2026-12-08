@@ -49,14 +49,14 @@ conectados; enviar a firmar y la firma siguen propuestos. Las brechas están en
 
 ## US-29 — Reporte de uso administrativo (backend)
 
-**Front conectado el 08/12 (USR-03 y USR-04)**, sin probar contra el back real: `GET /admin/reportes/uso`
-responde **500 siempre** (`reporte-uso.service.ts:163-167` pide 7 meses al RPC y exige 8). Se probó con una
-respuesta simulada con la forma del DTO. Pantalla: `/panel/admin/reportes` ("Uso de la plataforma"), solo
+**Front conectado el 08/12 (USR-03 y USR-04)**, sin probar contra el back real. El 500 que daba siempre
+`GET /admin/reportes/uso` (exigía 8 meses y el RPC devuelve 7) está arreglado en `develop` desde ec2c06f
+(08/12). El front se probó con datos simulados con la forma del DTO; falta probarlo con la cuenta admin real. Pantalla: `/panel/admin/reportes` ("Uso de la plataforma"), solo
 para el rol `admin` (`administrador` en el back); `/panel` lleva ahí al administrador.
 
 | Método y ruta | Auth | Front | Respuesta | Notas |
 |---|---|---|---|---|
-| `GET /admin/reportes/uso` | Bearer + rol `administrador` | `admin.service#obtenerReporteUso` (adaptador `reporte-uso.adapter.ts`) | Totales, actividad de seis meses, beneficios y embudo, todo agregado | Nunca devuelve PII ni importes. La cobertura histórica indica fuentes con instrumentación reciente: el front lo avisa con los nombres de las fuentes. 403 → "Esta sección es solo para administradores"; 5xx → texto propio. **Hoy 500 siempre.** |
+| `GET /admin/reportes/uso` | Bearer + rol `administrador` | `admin.service#obtenerReporteUso` (adaptador `reporte-uso.adapter.ts`) | Totales, actividad de seis meses, beneficios y embudo, todo agregado | Nunca devuelve PII ni importes. La cobertura histórica indica fuentes con instrumentación reciente: el front lo avisa con los nombres de las fuentes. 403 → "Esta sección es solo para administradores"; 5xx → texto propio. 500 arreglado en ec2c06f (08/12); falta probar en real. |
 | `GET /admin/reportes/uso/csv` | Bearer + rol `administrador` | `admin.service#exportarReporteUsoCsv` | CSV UTF-8 con BOM, `;` y mismas secciones que el DTO | Comparte el serializador genérico con US-28. En mock, el front arma el mismo formato (`lib/reportes/csvDocumento.ts`). |
 | `POST /eventos/uso/busqueda` | Público, payload limitado | `eventos.service#registrarBusqueda`, desde `/buscar` | `202` aceptado/deduplicado | Recibe UUID aleatorios; persiste HMAC, sin consulta, IP ni user-agent. Deduplica por visitante durante 30 minutos. El front manda una por cada combinación de filtros que respondió (no por página ni por orden), sin token, con un `visitor_id` guardado en `localStorage` (`rentar:visitante`). En mock no se manda. |
 
