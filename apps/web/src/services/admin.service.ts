@@ -28,7 +28,7 @@ import { delay } from './shared/delay'
  * @returns ReporteUso (en mock, el agregado fijo del elenco)
  * @throws {ServiceError} `forbidden` sin el rol; `unauthorized` sin sesión; `server`
  *   si el back no pudo calcularlo.
- * TODO(backend): hoy responde 500 siempre (`reporte-uso.service.ts:163-167`: pide 7
+ * TODO(backend): hoy responde 500 siempre (`reporte-uso.service.ts:166`: pide 7
  * meses al RPC y exige 8). Probado con una respuesta simulada.
  */
 export async function obtenerReporteUso(): Promise<ReporteUso> {
