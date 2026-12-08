@@ -96,9 +96,9 @@ export async function subirFotosABucket(bucket: string, dataUrls: readonly strin
  * NOTA: para borrar, Storage exige permisos de DELETE **y SELECT** sobre
  * `storage.objects`. Sin la política de SELECT, `remove()` no borra nada y
  * tampoco devuelve error (responde una lista vacía): por eso se compara cuántos
- * borró. `fotos-propiedades` tiene la política "ver fotos propias" desde el 30/09.
- * TODO(db): `fotos-reclamos` no la tiene (relevado el 24/11): ver
- * `docs/HANDOFF-BACKEND.md` §7, US-14.
+ * borró. `fotos-propiedades` tiene la política "ver fotos propias" desde el 30/09
+ * y `fotos-reclamos`, "ver fotos reclamos propias" desde el 26/11
+ * (`20261126000002_us24_reglas_mensajeria_atomicas.sql`; verificada el 08/12).
  */
 export async function borrarFotosDeBucket(bucket: string, paths: readonly string[]): Promise<void> {
   if (paths.length === 0) return
