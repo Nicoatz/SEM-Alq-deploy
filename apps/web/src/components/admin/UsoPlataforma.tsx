@@ -28,7 +28,7 @@ import { Alert, Button, Skeleton } from 'antd'
 import { DownloadOutlined, FilePdfOutlined } from '@ant-design/icons'
 import { DetailList, formatDate, PageHeader, StatCard } from '@rentar/ui'
 import { nombreCsvReporteUso } from '@/lib/admin/csv'
-import { cantidad, deltaDeVariacion, textoDeFuentes, textoDelPeriodo } from '@/lib/admin/textos'
+import { cantidad, deltaDeVariacion, nombreDelMes, textoDeFuentes, textoDelPeriodo } from '@/lib/admin/textos'
 import type { ReporteUso } from '@/lib/admin/tipos'
 import { useServiceCall } from '@/lib/hooks/useServiceCall'
 import { guardarArchivo } from '@/lib/utils/archivos'
@@ -147,7 +147,8 @@ export function UsoPlataforma() {
               <StatCard title="Usuarios registrados" value={cantidad(reporte.totales.usuarios)} data-testid="admin-uso-total-usuarios" />
               <StatCard title="Propiedades publicadas" value={cantidad(reporte.totales.propiedadesPublicadas)} data-testid="admin-uso-total-propiedades" />
               <StatCard title="Contratos vigentes" value={cantidad(reporte.totales.contratosVigentes)} data-testid="admin-uso-total-contratos" />
-              <StatCard title="Pagos procesados en el mes" value={cantidad(reporte.totales.pagosDelMes)} data-testid="admin-uso-total-pagos" />
+              {/* NOTA: el mes sale del período del reporte (`hasta`), no de la fecha de hoy: los pagos son los de ese mes. */}
+              <StatCard title={`Pagos procesados en ${nombreDelMes(reporte.periodo.hasta)}`} value={cantidad(reporte.totales.pagosDelMes)} data-testid="admin-uso-total-pagos" />
             </div>
           </section>
 

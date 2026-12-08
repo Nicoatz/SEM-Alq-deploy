@@ -127,6 +127,10 @@ El front conserva como respaldo el mensaje del 403 y el éxito sin "Ir a mis pro
   `ALLOW_LOCAL_ADMIN_SEED=true npm run seed:admin:local --workspace=@rentar/api`. El script solo
   acepta Supabase en `localhost`/`127.0.0.1`; usa `admin@rentar.com` y `Admin123` como contraseña
   inicial (se puede reemplazar con `LOCAL_ADMIN_PASSWORD`). No ejecutarlo contra un proyecto remoto.
+  TODO(backend): al 08/12, el script `seed:admin:local` (y `provision:admin:production`) apunta a
+  `src/scripts/seed-admin.local.ts`, que **no existe en ninguna rama**: este paso todavía no anda.
+  En la base remota hay una cuenta con el rol `administrador` y solo ese rol, pero no está
+  documentado cuál es ni cómo se creó (USR-01).
 6. La ruta pública de medición de búsquedas requiere `USAGE_ANALYTICS_HMAC_SECRET` en `apps/api/.env`,
   con al menos 32 caracteres aleatorios. Es un secreto exclusivo del backend; no copiarlo a la web.
 
@@ -205,7 +209,7 @@ faltan datos o una parte (ver sección 7); **pendiente** = no existe o el front 
 | `GET /contratos/:id/detalle` | `/panel/contratos/[id]` (US-42) | **Conectado** (Sprint 4, Tanda 1; probado en real): Bearer + rol locador; 404 uniforme; 409 `CONTRATO_BORRADOR` redirige al alta. Desde el 07/12 (COB-01) el calendario usa `calendario_ajustes` del back: fechas y montos aplicados por Argly, "a definir" solo donde `monto` es `null` |
 | `POST /contratos/:id/enviar`, `/firmar`, `/rechazar`, `POST /contratos/:id/garantes/:idGarante/enlace-firma`, `GET`/`POST /firma-garante/:token`, `POST /webhooks/docusign` | `/panel/contratos/[id]`, `/panel/alquiler` (US-07) | **Implementado en el back** con DocuSign (07/11; probado en Vercel el 10/11). **Front conectado:** enviar, firmar y rechazar (11/11, Tanda A, PR #32) y el enlace del garante y `/firma-garante/[token]` (12/11, Tanda B, solo probado en mock: la cuenta de DocuSign está bloqueada, §7). `/reenviar` se eliminó |
 | `GET /alquileres-locatario[?estado=]` y `GET /alquileres-locatario/:idContrato` | `/panel/alquiler` y `/panel/alquileres` (US-27, Sprint 3) | **Conectado** (27/10, `feature/vistas`; API del 26/10, 066c032: Bearer, pertenencia por `contrato_x_usuario`, filtro por estado y detalle con 404 indistinguible): listado, cuenta del menú y ficha. Con la firma en DocuSign desde el 11/11 (US-07, `puede_firmar`); sin cláusulas ni historial; la prueba con login quedó pendiente de un usuario con contratos (§7 "US-27" y §9). Las columnas de la migración `20261026000000_us27_alquileres_locatario.sql` ya se ven en la base (27/10); falta que backend confirme que la aplicó entera |
-| `GET /admin/reportes/uso`, `GET /admin/reportes/uso/csv` | `/panel/admin/reportes` (US-29) | **Conectado en el front el 08/12** (USR-03); **el back responde 500 siempre** (`reporte-uso.service.ts:163-167`). Probado con una respuesta simulada |
+| `GET /admin/reportes/uso`, `GET /admin/reportes/uso/csv` | `/panel/admin/reportes` (US-29) | **Conectado en el front el 08/12** (USR-03); **el back responde 500 siempre** (`reporte-uso.service.ts:166`: el RPC devuelve 7 meses, `desde − 1` a `hasta`, y el service exige `!== 8`; revisado el 08/12 en `develop`, sin arreglo en ninguna rama). El test unitario `reporte-uso.service.unit.test.ts` también falla (2 casos). Probado con datos simulados |
 | `POST /eventos/uso/busqueda` | `/buscar` (US-29, embudo) | **Conectado el 08/12** (USR-04): una por combinación de filtros, sin token. Responde 500 si falta `USAGE_ANALYTICS_HMAC_SECRET` en la API |
 | `GET /tareas/aplicar-ajustes-indices` | — (cron de Vercel, US-11) | **Existe** (2a08a3d): aplica los ajustes con Argly. El front muestra los montos (COB-01) |
 | Supabase Auth `updateUser` (contraseña) | `/panel/perfil` (US-21) | **Probado en real** (06/11): la protección "Require current password" está activa (§7, "US-20 y US-21") |
@@ -427,6 +431,22 @@ tabla "esperado contra cobrado" por mes, el desglose por propiedad y el estado v
 | R-5 | **Resuelto:** el resumen CSV muestra dirección en lugar del ID, etiqueta `Cobrabilidad (%)` y el serializador común usa coma decimal para números no enteros. | US-28 comparte el serializador CSV con US-29. |
 | R-6 | **Resuelto:** `obtener_reportes_cobros_locador` y `listar_mis_alquileres_locador` definen `search_path` vacío y revocan ejecución a `PUBLIC`, `anon` y `authenticated`; solo `service_role` puede invocarlas. | La RPC del resumen de `/mis-alquileres` también quedó con `search_path` vacío. |
 | R-7 | **Resuelto:** estados `resuelto` (3) y `cancelado` (4) quedan excluidos del conteo de reclamos abiertos tanto en `listar_mis_alquileres_locador` como en `inmueble.repository#poseeReclamosNoResueltos`. | — |
+
+### US-29 Generar y emitir reportes de uso de la plataforma (`/panel/admin/reportes`)
+
+**Front:** terminado y en `develop` (PR #44, 08/12). Cubre todos los criterios de la US: totales
+(con "Pagos procesados en <mes>", el mes sale de `periodo.hasta`), seis meses con variación,
+"Actividad mes a mes" con la aclaración del mes en curso, B-01 y B-02, embudo, CSV del back y PDF por
+impresión. Menú propio del admin y guarda de rutas. Probado en mock (escritorio y 390 px), con error
+y con el reporte en cero simulados.
+
+| Qué falta | Quién | Detalle |
+| --- | --- | --- |
+| 500 de `GET /admin/reportes/uso` | backend | `reporte-uso.service.ts:166` exige 8 meses y el RPC devuelve 7. Arreglar también `reporte-uso.service.unit.test.ts` (2 casos fallan). |
+| Cuenta admin | backend | `seed:admin:local` apunta a un archivo que no existe. Confirmar cuál es la cuenta admin de la base remota y cómo se creó. |
+| `USAGE_ANALYTICS_HMAC_SECRET` | backend | Falta en `apps/api/.env.example` y en Vercel: sin él, `POST /eventos/uso/busqueda` da 500 y el embudo queda en 0. |
+| US-44 y US-45 (listar, ver, suspender y reactivar cuentas) | backend | **Sin back.** El diseño ("Panel de administración" 01, 02 y 04) tiene `/admin/usuarios` y su detalle; el front no lo arma hasta que existan los endpoints. |
+| `StatusTag` con `domain="usuario"` | front (design system) | Solo hace falta para la sección "Usuarios" (US-44 y US-45). Se suma a `@rentar/ui` con el OK del PO cuando esa sección tenga back. |
 
 ### US-22 y US-23 Notificaciones (Sprint 6, `/panel/notificaciones`, campanita y UserMenu)
 
