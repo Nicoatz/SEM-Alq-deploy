@@ -65,6 +65,9 @@ import {
   PROPIEDAD_ALQUILADA_NO_EDITABLE_MESSAGE,
   PROPIEDAD_CON_CONTRATO_MESSAGE,
   PROPIEDAD_CON_CONTRATO_PENDIENTE_FIRMA_MESSAGE,
+  errorDeCambiarPublicacion,
+  PUBLICACION_ALQUILADA_MESSAGE,
+  PUBLICACION_ERROR_MESSAGE,
 } from './adapters/propiedad.adapter'
 import { readContratosMock } from './adapters/contrato-mock.adapter'
 import { filasDeLocadorMock } from './adapters/cobro-mock.adapter'
@@ -805,6 +808,65 @@ export async function prepararBajaDePropiedad(propiedadId: string): Promise<Prev
     solicitudesQueSeRechazan: seRechazan.length,
     contratoPendienteDeFirma: contratos.contratos.some((contrato) => contrato.estado === 'pendiente_firma'),
   }
+}
+
+// ─── Pausar y reanudar la publicación (PROP-01) ─────────────────────────
+
+/**
+ * Pausar o reanudar la publicación (sin US en Sprint 0, mapa US-40; PROP-01) —
+ * alterna `publicada` y `pausada`. No toca los datos del inmueble ni la oferta.
+ * @backend PATCH /api/v1/inmuebles/:id/publicacion   (existe desde `a4a973e` · token + rol locador)
+ *          Body `{ activa: boolean }`. La función SQL `cambiar_estado_publicacion` (migración
+ *          aplicada) bloquea la fila y solo cambia `estado_alquiler`. 200 sin `data`.
+ * @param activa `true` reanuda (`publicado`); `false` pausa (`pausado`). Repetir el
+ *   estado que ya tiene no hace nada.
+ * @throws {ServiceError} `not_found` si no es suya o ya no existe; `conflict` si está
+ *   alquilada o en un estado que no se puede publicar (ver
+ *   `propiedad.adapter.ts#errorDeCambiarPublicacion`); `unauthorized`, `network` o `server`.
+ *
+ * NOTA: al pausar, las solicitudes pendientes **siguen pendientes** (y en real se
+ * pueden aceptar igual, SOL-08: decisión del PO) y a cada postulante le llega el
+ * aviso `propiedad_pausada` (trigger de la base; el mock no genera avisos). Al
+ * reanudar no hay aviso; el back reinicia `publicado_en` y lo cuenta como otra
+ * publicación en el reporte de uso (US-29).
+ */
+export async function cambiarEstadoPublicacion(propiedadId: string, activa: boolean): Promise<void> {
+  if (USE_MOCKS) {
+    await delay(600)
+    // Mismas reglas y mismo orden que `cambiar_estado_publicacion`.
+    const propiedad = miPropiedadMock(propiedadId)
+    if (estaAlquiladaMock(propiedad)) throw new ServiceError('conflict', PUBLICACION_ALQUILADA_MESSAGE)
+    if (propiedad.status !== 'publicada' && propiedad.status !== 'pausada') throw new ServiceError('conflict', PUBLICACION_ERROR_MESSAGE)
+    const estado = activa ? 'publicada' : 'pausada'
+    if (propiedad.status === estado) return
+    // Como el back con `publicado_en`: reanudar cuenta como publicar de nuevo.
+    const actualizada: PropiedadMock = { ...propiedad, status: estado, ...(activa ? { publishedAt: hoy().format('YYYY-MM-DD') } : {}) }
+    if (!saveMockRecord('propiedades', actualizada)) throw new ServiceError('server', MOCK_STORAGE_FULL_MESSAGE)
+    return
+  }
+  try {
+    await apiRequest<unknown>(`/inmuebles/${encodeURIComponent(propiedadId)}/publicacion`, { method: 'PATCH', body: { activa } })
+  } catch (error) {
+    throw errorDeCambiarPublicacion(error)
+  }
+}
+
+/**
+ * Cuántas solicitudes pendientes tiene la propiedad: el modal de pausar lo
+ * avisa ("siguen pendientes y a cada postulante le llega un aviso").
+ * @backend GET /api/v1/solicitudes/recibidas?inmueble=:id&estado=pendiente   (existe · rol locador)
+ * @returns la cantidad (0 si no hay)
+ * @throws {ServiceError} el error del pedido, sin traducir: si falla, el modal no
+ *   dice el número y deja confirmar igual.
+ */
+export async function contarPendientesDePropiedad(propiedadId: string): Promise<number> {
+  if (USE_MOCKS) {
+    await delay()
+    miPropiedadMock(propiedadId)
+    return readMockCollection<SolicitudMock>('solicitudes', solicitudesElenco).filter((item) => item.propertyId === propiedadId && item.status === 'pendiente').length
+  }
+  const solicitudes = await apiRequest<SolicitudResponse[]>('/solicitudes/recibidas', { query: { inmueble: propiedadId, estado: 'pendiente' } })
+  return solicitudes.length
 }
 
 /**

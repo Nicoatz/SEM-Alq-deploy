@@ -1044,3 +1044,34 @@ export function errorDeEliminarPropiedad(error: unknown): unknown {
   }
   return error
 }
+
+// ─── Pausar y reanudar (PROP-01) ────────────────────────────────────────
+
+/** 409: está alquilada (`alquilado` o `publicado/alquilado`): no se pausa ni se reanuda. */
+export const PUBLICACION_ALQUILADA_MESSAGE = 'No podés pausar ni reanudar una propiedad alquilada.'
+
+/** 409 por otro estado, y el respaldo de un 400 o un 5xx. */
+export const PUBLICACION_ERROR_MESSAGE = 'No pudimos cambiar el estado de la publicación. Probá de nuevo en un momento.'
+
+/**
+ * Error de `PATCH /api/v1/inmuebles/:id/publicacion` (PROP-01, `a4a973e`) → el
+ * que muestra el modal de pausar o reanudar.
+ * - 403 (sin el rol locador) y 404 (no existe, dada de baja o ajena) →
+ *   `not_found` con {@link MI_PROPIEDAD_NO_ENCONTRADA_MESSAGE}, como en editar y eliminar.
+ * - 409 → `conflict`, por el texto (la función SQL `cambiar_estado_publicacion`
+ *   no manda `codigo`): "…de una propiedad alquilada." →
+ *   {@link PUBLICACION_ALQUILADA_MESSAGE}; "…no se encuentra en un estado
+ *   publicable." → {@link PUBLICACION_ERROR_MESSAGE}.
+ *   TODO(backend): mandar un `codigo` por caso y compararlo en vez del texto.
+ * - 400 (id o `activa` inválidos: un error del front) y 5xx → el genérico.
+ * - 401 ya llega con "Tu sesión venció" (`apiClient`); `network` pasa igual.
+ */
+export function errorDeCambiarPublicacion(error: unknown): unknown {
+  if (!(error instanceof ServiceError)) return error
+  if (error.code === 'forbidden' || error.code === 'not_found') return new ServiceError('not_found', MI_PROPIEDAD_NO_ENCONTRADA_MESSAGE)
+  if (error.code === 'conflict') {
+    return new ServiceError('conflict', error.message.includes('alquilada') ? PUBLICACION_ALQUILADA_MESSAGE : PUBLICACION_ERROR_MESSAGE)
+  }
+  if (error.code === 'validation' || error.code === 'server') return new ServiceError(error.code, PUBLICACION_ERROR_MESSAGE)
+  return error
+}
