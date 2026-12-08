@@ -496,10 +496,11 @@ function sumarRolLocadorMock(userId: string): void {
 }
 
 /**
- * Corta antes de llamar al back si la descripción supera el tope de la base
- * (`VARCHAR(500)`, PROP-04). Se aplica en las dos ramas para que el mock se
- * comporte igual que el real.
- * NOTA: el formulario ya lo impide (`reglasDescripcion`); esto es el respaldo
+ * Rechaza, sin llamar al back, una descripción que supera el tope de la base
+ * (`VARCHAR(500)`, PROP-04). No recorta el texto: tira `validation` con
+ * "Usá hasta 500 caracteres." para que nadie pierda texto sin enterarse. Se
+ * aplica en las dos ramas para que el mock se comporte igual que el real.
+ * NOTA: el formulario ya lo frena (`reglasDescripcion`); esto es el respaldo
  * para que en real no viaje un alta o una edición que la base rechazaría con un 500.
  * TODO(backend): validar el largo en `POST` y `PUT /inmuebles` y responder 400.
  */

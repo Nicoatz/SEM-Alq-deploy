@@ -179,8 +179,9 @@ export function reglasDormitorios(tipo: PropertyType | undefined, ambientes: num
 }
 
 /**
- * Descripción opcional, con el tope de la base (PROP-04). El `maxLength` del campo ya corta lo que se
- * escribe; la regla cubre un texto guardado antes con más de 500 caracteres (por ejemplo, en el mock).
+ * Descripción opcional, con el tope de la base (PROP-04). El campo no recorta (decisión del PO: que
+ * nadie pierda texto sin enterarse): con más de 500 caracteres, escritos o pegados, avisa esta regla
+ * y no se guarda. Cubre también un texto guardado antes con más de 500 (por ejemplo, en el mock).
  */
 export const reglasDescripcion: FormRule[] = [{ max: DESCRIPCION_MAXIMO, message: MENSAJES_ALTA.descripcionLarga }]
 

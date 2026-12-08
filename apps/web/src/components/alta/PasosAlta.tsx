@@ -215,10 +215,11 @@ export function PasoCaracteristicas({ estadoSoloLectura = false, disponibleGuard
         description="La descripción es lo primero que lee el interesado. El estado define si la publicación se ve en la búsqueda."
       >
         <Form.Item name="description" label={<Opcional>Descripción</Opcional>} rules={reglasDescripcion}>
+          {/* NOTA: `count` y no `maxLength`: el `maxlength` nativo corta en silencio un texto pegado.
+              Así el texto queda entero, el contador se pone en rojo y la regla avisa (PROP-04). */}
           <Input.TextArea
             rows={4}
-            maxLength={DESCRIPCION_MAXIMO}
-            showCount
+            count={{ show: true, max: DESCRIPCION_MAXIMO }}
             placeholder="Ej. Luminoso, a dos cuadras de Ciudad Universitaria, con balcón al frente y cocina separada."
             data-testid="alta-descripcion"
           />
