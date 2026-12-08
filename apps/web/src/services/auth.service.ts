@@ -74,8 +74,10 @@ function authErrorToServiceError(error: unknown): ServiceError {
  *
  * NOTA: `signOut()` con alcance `global` NO borra la sesión local si el
  * pedido al servidor falla por red; por eso el segundo intento.
+ * Quién lo usa: `login` y `logout` de este service, y `AuthProvider` cuando
+ * `/usuarios/me` falla al recargar (USR-19).
  */
-async function cerrarSesionSupabase(): Promise<void> {
+export async function cerrarSesionSupabase(): Promise<void> {
   const supabase = getSupabaseBrowserClient()
   try {
     const { error } = await supabase.auth.signOut()
