@@ -31,7 +31,7 @@ import { useCallback, useEffect, useMemo } from 'react'
 import { formatDate } from '@rentar/ui'
 import { useServiceCall } from '@/lib/hooks/useServiceCall'
 import type { EventoChat } from '@/lib/mensajes/tipos'
-import { useRefrescarNotificaciones } from '@/lib/notificaciones/NotificacionesProvider'
+import { useAvisoMensajeNuevo, useRefrescarNotificaciones } from '@/lib/notificaciones/NotificacionesProvider'
 import { esEstadoFinal, esLocadorDelReclamo, esLocatarioDelReclamo } from '@/lib/reclamos/reglas'
 import type { Reclamo } from '@/lib/reclamos/tipos'
 import { eliminarMensaje, enviarMensaje, getMensajes } from '@/services/mensajes.service'
@@ -88,10 +88,19 @@ export function ChatReclamo({ reclamo, usuarioId, onCambio, recarga }: ChatRecla
   const carga = useServiceCall(cargar)
   const { reintentar } = carga
 
-  // Al volver a la pestaña (visibilitychange, decisión del PO: sin polling), se releen los mensajes.
+  // Al volver a la pestaña (visibilitychange), se releen los mensajes.
   useEffect(() => {
     if (recarga > 0) reintentar()
   }, [recarga, reintentar])
+
+  // MSJ-04: si la campanita trae un mensaje nuevo de este chat, se relee. NOTA: no se
+  // agrega polling (la decisión del PO de "sin polling" sigue en pie): se reusa la
+  // consulta que la campanita ya hace cada 60 s (`useAvisoMensajeNuevo`). Antes el
+  // aviso llegaba a la campanita pero el chat abierto no mostraba el mensaje.
+  const avisoNuevo = useAvisoMensajeNuevo(conversacionId)
+  useEffect(() => {
+    if (avisoNuevo) reintentar()
+  }, [avisoNuevo, reintentar])
 
   const esLocador = esLocadorDelReclamo(reclamo, usuarioId)
   const otra = esLocador ? reclamo.locatario : reclamo.locador
