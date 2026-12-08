@@ -3,8 +3,9 @@
  *
  * Qué es: la copia, en el front, de `apps/api/src/services/reportes/csv/csv-report-exporter.ts`.
  * La usa la rama mock para que el archivo que baja en mock sea igual al de real:
- * UTF-8 con BOM, `;` como separador, fin de línea CRLF, una línea con el título,
- * y cada sección con una línea en blanco, su título y su encabezado. Los números
+ * UTF-8 con BOM, `;` como separador, fin de línea CRLF, una primera línea `sep=;`
+ * (desde 029a001, 08/12: le dice a Excel cuál es el separador aunque la
+ * configuración regional espere otro), una línea con el título, y cada sección con una línea en blanco, su título y su encabezado. Los números
  * con decimales van con coma (es-AR), `null` queda vacío y un texto que empieza
  * con `= + @ -` lleva un apóstrofo adelante, para que la planilla no lo tome como fórmula.
  * Cubre: US-29 (reporte de uso) y US-28 (reporte de cobros, COB-09).
@@ -44,7 +45,7 @@ function fila(valores: readonly CeldaCsv[]): string {
  * @param titulo La primera línea ("Reporte de uso de RentAR").
  */
 export function documentoCsv(titulo: string, secciones: readonly SeccionCsv[]): Blob {
-  const lineas = [fila([titulo])]
+  const lineas = ['sep=;', fila([titulo])]
   for (const seccion of secciones) {
     lineas.push('', fila([seccion.titulo]), fila(seccion.encabezados), ...seccion.filas.map(fila))
   }

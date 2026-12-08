@@ -126,6 +126,7 @@ export const MENSAJES_ALTA = {
   superficieRango: `Tiene que estar entre ${M2_MINIMO} y ${M2_MAXIMO} m².`,
   cubiertaMayor: 'La superficie cubierta no puede ser mayor que la total.',
   estado: 'Elegí el estado de la publicación.',
+  estadoAlquilada: 'Una propiedad nueva se carga publicada o pausada. Pasa a alquilada cuando firmás el contrato.',
   disponiblePasada: 'La fecha no puede ser anterior a hoy.',
   fotosMinimo: `Necesitás al menos ${FOTOS_MINIMO} fotos.`,
   precio: 'Completá el precio mensual.',
@@ -206,8 +207,21 @@ export function reglasSuperficieCubierta(total: number | undefined): FormRule[] 
   ]
 }
 
-/** US-01: "Se debe indicar el estado del alquiler: publicado, pausado o alquilado". */
-export const reglasEstado: FormRule[] = [{ required: true, message: MENSAJES_ALTA.estado }]
+/**
+ * US-01: "Se debe indicar el estado del alquiler". En el alta, solo publicada o
+ * pausada (ver `ESTADO_ALTA_OPTIONS`): el back rechaza una nueva alquilada
+ * (af0e4d6, bug 02). La segunda regla frena un borrador viejo que la traiga.
+ */
+export const reglasEstado: FormRule[] = [
+  { required: true, message: MENSAJES_ALTA.estado },
+  {
+    validator: (_rule, value?: EstadoPublicacionAlta) =>
+      value === 'alquilada' ? Promise.reject(new Error(MENSAJES_ALTA.estadoAlquilada)) : Promise.resolve(),
+  },
+]
+
+/** El estado en la edición (US-03): de solo lectura, cualquiera de los tres. */
+export const reglasEstadoEdicion: FormRule[] = [{ required: true, message: MENSAJES_ALTA.estado }]
 
 /**
  * US-01: "Si la propiedad se encuentra alquilada, se puede ingresar desde qué

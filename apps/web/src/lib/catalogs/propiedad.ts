@@ -99,9 +99,21 @@ export const MEDIO_PAGO_CORTO: Record<MedioPagoPreferido, string> = {
 
 // ─── Estado del alta ────────────────────────────────────────────────────
 
-/** Estados que se eligen en el alta (US-01: "publicado, pausado o alquilado"), con su efecto. */
-export const ESTADO_ALTA_OPTIONS: { value: EstadoPublicacionAlta; label: string }[] = [
+/**
+ * Todos los estados de la publicación, con su texto. La edición (US-03) los
+ * muestra de solo lectura, también el de una alquilada.
+ */
+export const ESTADO_PUBLICACION_OPTIONS: { value: EstadoPublicacionAlta; label: string }[] = [
   { value: 'publicada', label: 'Publicada' },
   { value: 'pausada', label: 'Pausada' },
   { value: 'alquilada', label: 'Alquilada' },
 ]
+
+/**
+ * Estados que se eligen en el alta: publicada o pausada.
+ * NOTA: US-01 dice "publicado, pausado o alquilado", pero desde af0e4d6 (08/12,
+ * bug 02) el back y la base rechazan con 400 una propiedad nueva alquilada: ese
+ * estado sale del contrato firmado, no del alta. Así ya no se crean propiedades
+ * alquiladas sin contrato (PROP-02).
+ */
+export const ESTADO_ALTA_OPTIONS = ESTADO_PUBLICACION_OPTIONS.filter((opcion) => opcion.value !== 'alquilada')
