@@ -46,9 +46,10 @@ export function rolDtoToUserRole(descripcion: string): UserRole | null {
  *   los deduce de ningún otro lado.
  * - `status`: TODO(backend): el back no tiene estado de cuenta; se asume
  *   `'activo'` (un usuario que no puede usar la app no pasaría el token).
- * - `telefono`, `dni`, `fechaNacimiento`: `/me` no los devuelve (solo los usa
- *   el perfil, que es de otro sprint). TODO(backend): sumarlos cuando haga
- *   falta.
+ * - `telefono`, `dni`, `fechaNacimiento`: `/me` sí los devuelve, pero la sesión no
+ *   los guarda: los usa solo "Mi perfil", que los lee con su propio adaptador
+ *   (`perfil.adapter.ts#perfilResponseToPerfil`). USR-22: antes este comentario
+ *   decía que `/me` no los mandaba.
  */
 export function usuarioMeToSesion(me: UsuarioMeResponse): UsuarioSesion {
   return {

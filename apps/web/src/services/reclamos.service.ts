@@ -47,7 +47,7 @@ import type { AlquilerLocatarioItemResponse } from './shared/backend-dtos'
 import { USE_MOCKS } from './shared/config'
 import { delay } from './shared/delay'
 import { ServiceError } from './shared/errors'
-import { subirFotosABucket } from './shared/fotosStorage'
+import { borrarFotosDeBucket, subirFotosABucket } from './shared/fotosStorage'
 import { saveMockRecord } from './shared/mockStore'
 import { requireSessionUserId } from './shared/session'
 import { readUsuariosMock } from './usuarios.service'
@@ -202,9 +202,14 @@ export async function getPropiedadesParaReclamo(): Promise<PropiedadParaReclamo[
  *
  * NOTA: primero suben las fotos y después va el alta con sus URL. Si falla la
  * subida no se crea nada (`subirFotosABucket` no deja ninguna a medias).
- * TODO(db): si falla el alta, las fotos ya subidas quedan sueltas en el bucket.
- * No se intenta borrarlas desde el front: `fotos-reclamos` no tiene política de
- * SELECT y `remove()` no borraría nada (decisión del PO, 25/11; issue P1).
+ * NOTA (REC-05): si el alta falla, las fotos ya subidas se borran del bucket, como
+ * en el alta de propiedades. `fotos-reclamos` tiene desde el 26/11 las políticas
+ * de SELECT y DELETE sobre la carpeta propia (verificadas en la base el 08/12).
+ * Solo se borran si el back rechazó el alta (4xx) o si el pedido no llegó (sin
+ * red): con un 5xx el reclamo pudo quedar creado, porque el alta del back no es
+ * atómica (REC-01), y borrarlas lo dejaría con fotos rotas.
+ * NOTA (REC-07): `orden` arranca en 1, como el valor por defecto del back.
+ * TODO(backend): el `titulo` no se valida contra `VARCHAR(255)` (REC-07).
  */
 export async function registrarReclamo(nuevo: ReclamoNuevo): Promise<Reclamo> {
   if (USE_MOCKS) {
@@ -252,11 +257,13 @@ export async function registrarReclamo(nuevo: ReclamoNuevo): Promise<Reclamo> {
         id_inmueble: Number(nuevo.propiedadId),
         id_tipo_reclamo: nuevo.tipoId,
         mensaje: nuevo.mensaje.trim(),
-        fotos: fotos.map(({ url, peso_kb, formato }, orden) => ({ url, peso_kb, formato, orden })),
+        fotos: fotos.map(({ url, peso_kb, formato }, posicion) => ({ url, peso_kb, formato, orden: posicion + 1 })),
       },
     })
     return reclamoDeDto(dto)
   } catch (error) {
+    const sinReclamo = error instanceof ServiceError && error.code !== 'server'
+    if (sinReclamo) await borrarFotosDeBucket(BUCKET_FOTOS_RECLAMOS, fotos.map((foto) => foto.path))
     throw errorDeRegistrarReclamo(error)
   }
 }

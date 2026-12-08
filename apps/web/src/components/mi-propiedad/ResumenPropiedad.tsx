@@ -10,16 +10,17 @@
  * NOTA: es lo único del diseño que va en esta tanda (decisión del PO): las
  * pestañas Contrato vigente, Cobros, Reclamos e Historial no se muestran,
  * porque dependen de módulos de otros sprints y con el back real quedarían
- * vacías. Tampoco van "Pausar" (no tiene US ni endpoint), "Ver contrato
- * vigente", "Emitir cobro manual" ni "Escribirle a <locatario>", y "Lo que
- * sigue" no incluye el próximo cobro.
+ * vacías. Tampoco van "Ver contrato vigente", "Emitir cobro manual" ni
+ * "Escribirle a <locatario>", y "Lo que sigue" no incluye el próximo cobro.
+ * "Pausar" va desde el 08/12 (PROP-01, endpoint `a4a973e`): la tarjeta
+ * "Publicación", con la propiedad publicada o pausada.
  *
  * Quién lo usa: `MiPropiedad`.
  */
 import Image from 'next/image'
 import Link from 'next/link'
 import { Button } from 'antd'
-import { DeleteOutlined, RightOutlined } from '@ant-design/icons'
+import { DeleteOutlined, PauseCircleOutlined, PlayCircleOutlined, RightOutlined } from '@ant-design/icons'
 import type { PropiedadLocadorDetalle } from '@rentar/shared-types'
 import { DetailList } from '@rentar/ui'
 import { useFotoConRespaldo } from '@/lib/imagenes/fotoConRespaldo'
@@ -38,6 +39,9 @@ interface ResumenPropiedadProps {
   /** Link a la edición, o `null` si no se puede editar (alquilada, US-03): sin "Editar fotos". */
   hrefEditar: string | null
   onEliminar: () => void
+  /** Pausar (publicada) o reanudar (pausada); `null` con otro estado: sin la tarjeta "Publicación". */
+  accionPublicacion: 'pausar' | 'reanudar' | null
+  onPublicacion: (accion: 'pausar' | 'reanudar') => void
 }
 
 /** Una miniatura con respaldo si la foto no carga. */
@@ -50,7 +54,7 @@ function Miniatura({ src, principal }: { src: string; principal: boolean }) {
 }
 
 /** El Resumen de la propiedad. */
-export function ResumenPropiedad({ detalle, hrefPublica, hrefEditar, onEliminar }: ResumenPropiedadProps) {
+export function ResumenPropiedad({ detalle, hrefPublica, hrefEditar, onEliminar, accionPublicacion, onPublicacion }: ResumenPropiedadProps) {
   const { values, activeContract } = detalle
   const fotos = values.photos
   const ocultas = fotos.length - MINIATURAS
@@ -115,6 +119,26 @@ export function ResumenPropiedad({ detalle, hrefPublica, hrefEditar, onEliminar 
               Ver la publicación pública
               <RightOutlined aria-hidden="true" />
             </Link>
+          </section>
+        )}
+
+        {/* PROP-01: pausar o reanudar. Una alquilada no tiene la tarjeta (el back responde 409). */}
+        {accionPublicacion && (
+          <section className={styles.card} data-testid="mi-propiedad-publicacion">
+            <h3 className={styles.cardTitle}>Publicación</h3>
+            <p className={styles.nota}>
+              {accionPublicacion === 'pausar'
+                ? 'Se ve en la búsqueda y recibe solicitudes. Si la pausás, deja de verse hasta que la reanudes.'
+                : 'Está pausada: no se ve en la búsqueda ni recibe solicitudes nuevas.'}
+            </p>
+            <Button
+              icon={accionPublicacion === 'pausar' ? <PauseCircleOutlined /> : <PlayCircleOutlined />}
+              onClick={() => onPublicacion(accionPublicacion)}
+              className={styles.pill}
+              data-testid={`mi-propiedad-${accionPublicacion}-button`}
+            >
+              {accionPublicacion === 'pausar' ? 'Pausar publicación' : 'Reanudar publicación'}
+            </Button>
           </section>
         )}
 

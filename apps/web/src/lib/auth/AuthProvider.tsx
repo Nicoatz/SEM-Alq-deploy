@@ -28,7 +28,7 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import { usePathname, useRouter } from 'next/navigation'
 import type { UserRole, UsuarioSesion } from '@rentar/shared-types'
-import { login as loginRequest, logout as logoutRequest, type LoginCredentials } from '@/services/auth.service'
+import { cerrarSesionSupabase, login as loginRequest, logout as logoutRequest, type LoginCredentials } from '@/services/auth.service'
 import { USE_MOCKS } from '@/services/shared/config'
 import { getUsuarioActual } from '@/services/usuarios.service'
 import { clearSessionFromDocument, readSessionFromDocument, writeSessionToDocument } from './session-cookie'
@@ -83,12 +83,26 @@ function restoredRole(user: UsuarioSesion): UserRole {
 /**
  * Resuelve el usuario en sesión al montar, en modo real.
  * Sin sesión de Supabase, ni siquiera se llama a la API.
- * @throws {ServiceError} si hay sesión pero `/usuarios/me` falla.
+ *
+ * USR-19 (CLAUDE.md, "Sesión"): si hay sesión de Supabase pero `/usuarios/me`
+ * falla (error, 5xx o sin red) o no encuentra el perfil, se cierra la sesión
+ * de Supabase, igual que en el login. Antes quedaba abierta: el proxy dejaba
+ * pasar a `/panel` y la persona quedaba entre el panel y el login. Los roles
+ * nunca se deducen de otro lado.
+ * @throws {ServiceError} si hay sesión pero `/usuarios/me` falla (ya cerrada).
  */
 async function resolveRealUser(): Promise<UsuarioSesion | null> {
   const { data } = await getSupabaseBrowserClient().auth.getSession()
   if (!data.session) return null
-  return getUsuarioActual()
+  let usuario: UsuarioSesion | null
+  try {
+    usuario = await getUsuarioActual()
+  } catch (error) {
+    await cerrarSesionSupabase()
+    throw error
+  }
+  if (!usuario) await cerrarSesionSupabase()
+  return usuario
 }
 
 /** Provider de sesión. Envuelve toda la app (ver `lib/AppProviders.tsx`). */
@@ -130,10 +144,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       })
       .catch(() => {
         // NOTA: si `/usuarios/me` falla al recargar (back caído o error 5xx),
-        // se sigue como "sin sesión" y la cookie queda: el layout del panel
-        // manda a /login, y ahí el login vuelve a pedir el perfil y muestra
-        // el error del servidor con "Reintentar". Es a propósito: mostrar el
-        // error sin pasar por el login obligaría a tocar el layout del panel.
+        // `resolveRealUser` ya cerró la sesión de Supabase (USR-19) y se sigue
+        // como "sin sesión"; la cookie del rol queda, así el layout del panel
+        // manda a /login. Ahí, al volver a entrar, el login vuelve a pedir el
+        // perfil y, si sigue fallando, muestra el error del servidor.
         // Nunca se inventan roles cuando `/usuarios/me` falla.
       })
       .finally(() => {

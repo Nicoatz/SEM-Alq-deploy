@@ -60,8 +60,9 @@ export function errorDeRangoPersonalizado(desde: string | null, hasta: string | 
 /**
  * Primer y último mes del rango, contando desde `mesActual` (`AAAA-MM`).
  * - Últimos 12 / últimos 6: incluyen el mes en curso.
- * - Año en curso: enero a diciembre, aunque haya meses que todavía no llegaron
- *   (igual que el back).
+ * - Año en curso: de enero al mes en curso, igual que el back
+ *   (`reporte-cobro.service.ts#normalizarRango`). Antes el mock llegaba a
+ *   diciembre y mostraba meses que en real no aparecen (COB-08).
  * @throws {Error} Si el rango personalizado no es válido: validarlo antes con
  *   {@link errorDeRangoPersonalizado}.
  */
@@ -71,7 +72,7 @@ export function limitesDelRango(filtros: Pick<FiltrosReporteCobros, 'rango' | 'd
     case 'ultimos_6':
       return { desde: actual.subtract(5, 'month').format('YYYY-MM'), hasta: mesActual }
     case 'anio_actual':
-      return { desde: `${actual.year()}-01`, hasta: `${actual.year()}-12` }
+      return { desde: `${actual.year()}-01`, hasta: mesActual }
     case 'personalizado': {
       const error = errorDeRangoPersonalizado(filtros.desde, filtros.hasta)
       if (error || !filtros.desde || !filtros.hasta) throw new Error(error ?? 'Rango inválido.')

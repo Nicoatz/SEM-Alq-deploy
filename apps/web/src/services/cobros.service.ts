@@ -204,9 +204,10 @@ export async function getCondicionesCobro(contratoId: string): Promise<Condicion
  * listados del locador y del locatario, así el historial no rompe toda la
  * pantalla (ver `detalleDeResumen`). Si no aparece, NO se dice "No encontramos
  * este cobro": puede existir. Eso queda para el 404 o el id inválido.
- * TODO(#27): sacar el respaldo cuando `GET /cobros/:id` responda.
+ * TODO(front): `GET /cobros/:id` ya responde (probado en real el 08/12: 200;
+ * S4-5 y S4-6 cerradas, COB-18), así que el respaldo se puede sacar (#27).
  *
- * @backend GET /api/v1/cobros/:id (existe; hoy da 500 siempre, S4-16)
+ * @backend GET /api/v1/cobros/:id (existe; responde desde 6ea2756)
  * @throws {ServiceError} `not_found` si no existe o es ajeno.
  */
 export async function getPeriodo(id: string): Promise<DetallePeriodo> {

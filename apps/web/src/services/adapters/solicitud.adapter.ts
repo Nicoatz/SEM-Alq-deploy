@@ -41,6 +41,16 @@ export const SOLICITUD_PROPIA_MESSAGE = 'No podés solicitar tu propia publicaci
 /** 409: la solicitud cambió de estado mientras se miraba (ej. el postulante la canceló). */
 export const SOLICITUD_YA_NO_PENDIENTE_MESSAGE = 'Esta solicitud ya no está pendiente.'
 
+/**
+ * 409 `PROPIEDAD_CON_SOLICITUD_ACEPTADA` al aceptar: la propiedad ya tiene otra
+ * aceptada (una sola por propiedad, regla del PO que desde 7112eda también
+ * controla `aceptar_solicitud`).
+ */
+export const PROPIEDAD_CON_SOLICITUD_ACEPTADA_MESSAGE = 'Esta propiedad ya tiene una solicitud aceptada: solo se puede aceptar una por propiedad.'
+
+/** 409 al aceptar: la propiedad se dio de baja mientras se miraba la lista (US-04). */
+export const PROPIEDAD_DADA_DE_BAJA_MESSAGE = 'Esta propiedad fue dada de baja: ya no se pueden aceptar sus solicitudes.'
+
 /** 409: el locador quiso cancelar una que ya no está aceptada. */
 export const SOLICITUD_YA_NO_ACEPTADA_MESSAGE = 'Esta solicitud ya no está aceptada.'
 
@@ -307,16 +317,27 @@ function sinTextoTecnico(error: ServiceError): ServiceError {
  * - 400 → `validation`, con el texto de la regla del front si coincide.
  * - 403 → `forbidden` con {@link SOLICITUD_PROPIA_MESSAGE} (es su propiedad).
  * - 404 → `not_found` con {@link PUBLICACION_NO_DISPONIBLE_MESSAGE}.
- * - 409 → `conflict` con {@link SOLICITUD_DUPLICADA_MESSAGE}: el back lo
+ * - 409 con "Esta propiedad ya no recibe solicitudes." (se alquiló o se
+ *   pausó mientras se completaba el modal, desde de99bd8) → `validation` con
+ *   {@link PROPIEDAD_NO_SOLICITABLE_MESSAGE}, igual que en `/preparar`: el
+ *   modal la muestra como un error del formulario y no como "ya la habías enviado".
+ * - Otro 409 → `conflict` con {@link SOLICITUD_DUPLICADA_MESSAGE}: el back lo
  *   responde si ya tiene una pendiente o aceptada para esa propiedad.
  * - 401 ya llega con "Tu sesión venció" (`apiClient`); `network` pasa igual.
+ * TODO(backend): los dos 409 llegan sin `codigo` y se distinguen por el texto
+ * (SOL-01). Cuando el back mande `PROPIEDAD_NO_SOLICITABLE` y
+ * `SOLICITUD_DUPLICADA`, comparar `error.apiCode` en vez del mensaje.
  */
 export function errorDeEnviarSolicitud(error: unknown): unknown {
   if (!(error instanceof ServiceError)) return error
   if (error.code === 'validation') return new ServiceError('validation', mensajeDeValidacion(error.message))
   if (error.code === 'forbidden') return new ServiceError('forbidden', SOLICITUD_PROPIA_MESSAGE)
   if (error.code === 'not_found') return new ServiceError('not_found', PUBLICACION_NO_DISPONIBLE_MESSAGE)
-  if (error.code === 'conflict') return new ServiceError('conflict', SOLICITUD_DUPLICADA_MESSAGE)
+  if (error.code === 'conflict') {
+    return error.message === PROPIEDAD_NO_SOLICITABLE_MESSAGE
+      ? new ServiceError('validation', PROPIEDAD_NO_SOLICITABLE_MESSAGE)
+      : new ServiceError('conflict', SOLICITUD_DUPLICADA_MESSAGE)
+  }
   return sinTextoTecnico(error)
 }
 
@@ -345,8 +366,15 @@ export function errorDePrepararSolicitud(error: unknown): unknown {
  *   NOTA: el back responde 404 si la solicitud no es de quien llama (también
  *   cuando el locador quiere cancelar una aceptada, brecha 1 de HANDOFF §7) y
  *   403 si no tiene el rol locador. Se muestran igual, como en propiedades.
- * - 409 → `conflict` con {@link SOLICITUD_YA_NO_PENDIENTE_MESSAGE}: el back
- *   solo cambia solicitudes pendientes.
+ * - 409 → `conflict`, según el caso (SOL-02):
+ *   - `codigo` `PROPIEDAD_CON_SOLICITUD_ACEPTADA` (aceptar) →
+ *     {@link PROPIEDAD_CON_SOLICITUD_ACEPTADA_MESSAGE};
+ *   - "La propiedad fue dada de baja." (aceptar, sin `codigo`) →
+ *     {@link PROPIEDAD_DADA_DE_BAJA_MESSAGE};
+ *   - el resto ("Solo se pueden modificar / cancelar solicitudes pendientes.",
+ *     "La solicitud dejó de estar pendiente.") → {@link SOLICITUD_YA_NO_PENDIENTE_MESSAGE}.
+ *   TODO(backend): la baja llega sin `codigo` y se reconoce por el texto;
+ *   cuando el back mande uno (por ejemplo `PROPIEDAD_DADA_DE_BAJA`), compararlo.
  * - 400 por el motivo del rechazo ("El mensaje de rechazo no puede superar
  *   los 200 caracteres.", US-37) → `validation` con
  *   `SOLICITUD_MENSAJE_RECHAZO_LARGO_MESSAGE`. El modal no deja escribir más
@@ -356,7 +384,11 @@ export function errorDePrepararSolicitud(error: unknown): unknown {
 export function errorDeAccionSolicitud(error: unknown): unknown {
   if (!(error instanceof ServiceError)) return error
   if (error.code === 'forbidden' || error.code === 'not_found') return new ServiceError('not_found', SOLICITUD_NO_ENCONTRADA_MESSAGE)
-  if (error.code === 'conflict') return new ServiceError('conflict', SOLICITUD_YA_NO_PENDIENTE_MESSAGE)
+  if (error.code === 'conflict') {
+    if (error.apiCode === 'PROPIEDAD_CON_SOLICITUD_ACEPTADA') return new ServiceError('conflict', PROPIEDAD_CON_SOLICITUD_ACEPTADA_MESSAGE)
+    if (error.message.includes('fue dada de baja')) return new ServiceError('conflict', PROPIEDAD_DADA_DE_BAJA_MESSAGE)
+    return new ServiceError('conflict', SOLICITUD_YA_NO_PENDIENTE_MESSAGE)
+  }
   if (error.code === 'validation') {
     return error.message.includes('El mensaje de rechazo no puede superar')
       ? new ServiceError('validation', SOLICITUD_MENSAJE_RECHAZO_LARGO_MESSAGE)

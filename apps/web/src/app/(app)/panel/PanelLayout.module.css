@@ -36,3 +36,12 @@
   font-weight: 700;
   color: var(--rentar-color-blue);
 }
+
+/* USR-20: cuenta sin un rol reconocido, sin AppShell (no hay menú que mostrar). */
+.sinRol {
+  display: grid;
+  place-items: center;
+  min-height: 100vh;
+  padding: 1rem;
+  background: var(--rentar-color-bg-page);
+}

@@ -45,9 +45,9 @@ interface DatosEstadoAccion {
  * 4. Sin sesión.
  * 5. Puede solicitar.
  *
- * NOTA: con el back real `owner` llega en `null` (TODO(backend) en el
- * adaptador): el front no puede detectar "propia" y muestra "Solicitar
- * alquiler"; el back tiene que rechazar esa solicitud (403).
+ * NOTA: con el back real `owner` sale de `locador`, que el detalle trae desde que
+ * se cerró la brecha 16 (SOL-14): "propia" se detecta igual que en mock. El back
+ * igual rechaza una solicitud a la propia publicación (403).
  * NOTA: una solicitud `rechazada` o `cancelada` no bloquea una nueva
  * (`esSolicitudActiva`): en ese caso se puede volver a solicitar.
  */

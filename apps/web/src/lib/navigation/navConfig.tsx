@@ -1,8 +1,8 @@
 /**
  * navConfig.tsx — menú lateral de `/panel/*` según el rol activo.
  *
- * Qué es: los 9 ítems canónicos del locador, tal cual los fija
- * `docs/MapaDePantallas.pdf` ("Menú canónico"). Mi perfil y Notificaciones
+ * Qué es: los ítems canónicos del locador que fija `docs/MapaDePantallas.pdf`
+ * ("Menú canónico"), sin "Suscripción" mientras no exista (TRANS-12). Mi perfil y Notificaciones
  * NO van acá: viven en el UserMenu del header (ver `(app)/panel/layout.tsx`).
  *
  * NOTA: el panel completo del locatario no es del Sprint 1. Una cuenta
@@ -16,11 +16,14 @@
  * El locador no tiene "Mis solicitudes": una cuenta con los dos roles las ve
  * al cambiar al contexto locatario (decisión del PO).
  *
+ * El administrador (US-29, desde el 08/12) tiene su propio menú, de un solo
+ * ítem: "Uso de la plataforma". El diseño ("Panel de administración") suma
+ * "Usuarios" (US-44 y US-45), que no tiene back todavía: no va.
+ *
  * Quién lo usa: `(app)/panel/layout.tsx`, para armar los ítems del `AppShell`.
  */
 import {
   BarChartOutlined,
-  CreditCardOutlined,
   DollarOutlined,
   ExclamationCircleOutlined,
   FileTextOutlined,
@@ -39,7 +42,8 @@ const navItemsLocador: AppShellNavItem[] = [
   { key: 'reclamos', label: 'Reclamos', href: '/panel/reclamos', icon: <ExclamationCircleOutlined /> },
   { key: 'mensajes', label: 'Mensajes', href: '/panel/mensajes', icon: <MessageOutlined /> },
   { key: 'reportes', label: 'Reportes', href: '/panel/reportes', icon: <BarChartOutlined /> },
-  { key: 'suscripcion', label: 'Suscripción', href: '/panel/suscripcion', icon: <CreditCardOutlined /> },
+  // NOTA (TRANS-12): "Suscripción" (US-30 a US-33) sale del menú hasta que exista la pantalla;
+  // `/panel/suscripcion` queda con "Próximamente".
 ]
 
 const navItemsLocatario: AppShellNavItem[] = [
@@ -52,6 +56,26 @@ const navItemsLocatario: AppShellNavItem[] = [
   // US-24 (Tanda C).
   { key: 'mensajes', label: 'Mensajes', href: '/panel/mensajes', icon: <MessageOutlined /> },
 ]
+
+/** Menú del administrador (US-29). Su inicio es este reporte: no tiene "Mi panel". */
+export const navItemsAdmin: AppShellNavItem[] = [
+  { key: 'admin-reportes', label: 'Uso de la plataforma', href: '/panel/admin/reportes', icon: <BarChartOutlined /> },
+]
+
+/** Ruta del inicio del administrador: `/panel` lo manda acá (`PanelInicio`). */
+export const INICIO_ADMIN = '/panel/admin/reportes'
+
+/**
+ * Las únicas rutas del panel que puede abrir el administrador: las suyas
+ * (`/panel/admin/*`), "Mi perfil" y "Mis notificaciones" (del UserMenu). Si tipea
+ * otra (una pantalla de locador o de locatario), el layout lo manda a {@link INICIO_ADMIN}.
+ */
+const RUTAS_DEL_ADMIN = ['/panel/admin', '/panel/perfil', '/panel/notificaciones'] as const
+
+/** `true` si el administrador puede estar en `pathname` (ver {@link RUTAS_DEL_ADMIN}). */
+export function esRutaDelAdmin(pathname: string): boolean {
+  return RUTAS_DEL_ADMIN.some((ruta) => pathname === ruta || pathname.startsWith(`${ruta}/`))
+}
 
 /**
  * US-27: con dos o más contratos, el ítem "Mi alquiler" pasa a "Mis

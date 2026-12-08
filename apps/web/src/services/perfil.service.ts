@@ -100,7 +100,8 @@ function bloqueoMock(userId: string): PerfilUsuario['identityLock'] {
 export function perfilMockDe(userId: string): PerfilUsuario | null {
   const usuario = readUsuariosMock().find((item) => item.id === userId)
   if (!usuario) return null
-  const roles = usuario.roles.includes('locatario') ? usuario.roles : [...usuario.roles, 'locatario' as const]
+  // Como el adaptador real: todos son locatarios, salvo el administrador (USR-07).
+  const roles = usuario.roles.includes('locatario') || usuario.roles.includes('admin') ? usuario.roles : [...usuario.roles, 'locatario' as const]
   return {
     id: usuario.id,
     nombre: usuario.nombre,

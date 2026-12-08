@@ -13,10 +13,11 @@
  * usa la impresión del navegador ("Guardar como PDF"), como el comprobante en
  * mock (US-10). Ver `components/reportes/ReporteCobros.tsx`.
  */
-import type { FiltrosReporteCobros, PropiedadOpcionReporte, ReporteCobros } from '@rentar/shared-types'
+import type { FiltrosReporteCobros, PropiedadOpcionReporte } from '@rentar/shared-types'
 import { armarReporte } from '@/lib/reportes/calculo'
 import { reporteACsv } from '@/lib/reportes/csv'
 import { errorDeRangoPersonalizado } from '@/lib/reportes/rango'
+import type { ReporteCobrosConAvisos } from '@/lib/reportes/tipos'
 import { mesActual } from '@/lib/utils/fechas'
 import { errorDeCsv, errorDeReporte, reporteDeDto } from './adapters/reporte.adapter'
 import { filasDeLocador } from './cobros.service'
@@ -60,7 +61,8 @@ function validarFiltros(filtros: FiltrosReporteCobros): void {
  * US-28 — El reporte de cobros: las cuatro tarjetas, un elemento por mes del
  * rango (para el histograma y la tabla) y el desglose por propiedad.
  * @backend GET /api/v1/reportes/cobros?rango=&desde=&hasta=&id_inmueble=   (existe · token + rol locador)
- * @returns ReporteCobros (en mock, calculado sobre el elenco del locador)
+ * @returns ReporteCobrosConAvisos (en mock, calculado sobre el elenco del locador), con la
+ *   aclaración de los meses futuros y los períodos que el back omitió (COB-08)
  * @throws {ServiceError} `validation` si el rango personalizado no es válido
  *   o la propiedad no es del locador (400); `unauthorized` sin sesión;
  *   `forbidden` si la cuenta no es locadora; `server` si el back no pudo
@@ -69,7 +71,7 @@ function validarFiltros(filtros: FiltrosReporteCobros): void {
  * NOTA: "hoy" es el del elenco en mock (23/09/2026) y la fecha real en real:
  * el rango "Últimos 12 meses" no es el mismo en los dos modos.
  */
-export async function obtenerReporteCobros(filtros: FiltrosReporteCobros): Promise<ReporteCobros> {
+export async function obtenerReporteCobros(filtros: FiltrosReporteCobros): Promise<ReporteCobrosConAvisos> {
   validarFiltros(filtros)
   if (USE_MOCKS) {
     // `filasDeLocador` ya simula la demora de la red.
@@ -92,7 +94,7 @@ export async function obtenerReporteCobros(filtros: FiltrosReporteCobros): Promi
  */
 export async function exportarReporteCobrosCsv(
   filtros: FiltrosReporteCobros,
-  reporte: ReporteCobros,
+  reporte: ReporteCobrosConAvisos,
   opciones: readonly PropiedadOpcionReporte[],
 ): Promise<Blob> {
   validarFiltros(filtros)

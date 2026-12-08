@@ -18,7 +18,7 @@ import { Button, Skeleton } from 'antd'
 import Link from 'next/link'
 import { EmptyState } from '@rentar/ui'
 import { useServiceCall } from '@/lib/hooks/useServiceCall'
-import { useRefrescarNotificaciones } from '@/lib/notificaciones/NotificacionesProvider'
+import { useAvisoMensajeNuevo, useRefrescarNotificaciones } from '@/lib/notificaciones/NotificacionesProvider'
 import { eliminarMensaje, enviarMensaje, getConversacion, getMensajes } from '@/services/mensajes.service'
 import { CabeceraConversacion } from './CabeceraConversacion'
 import { ConversacionChat } from './ConversacionChat'
@@ -55,6 +55,15 @@ export function PanelConversacion({ conversacionId, usuarioId, recarga, onCambio
   useEffect(() => {
     if (recarga > 0) reintentarMensajes()
   }, [recarga, reintentarMensajes])
+
+  // MSJ-04: la campanita trajo un mensaje nuevo de ESTA conversación → se relee el
+  // chat (y la bandeja, que reordena y descuenta). Sin polling propio: ver el hook.
+  const avisoNuevo = useAvisoMensajeNuevo(conversacionId)
+  useEffect(() => {
+    if (!avisoNuevo) return
+    reintentarMensajes()
+    onCambio()
+  }, [avisoNuevo, reintentarMensajes, onCambio])
 
   // ─── Handlers ───────────────────────────────────────────────────────
   async function enviar(texto: string): Promise<void> {

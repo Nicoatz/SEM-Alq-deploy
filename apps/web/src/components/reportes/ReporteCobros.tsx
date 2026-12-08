@@ -15,6 +15,10 @@
  * - El desglose "Por propiedad": cobrado, barra proporcional y períodos
  *   cobrados sobre el total, con los vencidos y los que tuvieron recargo.
  * - Sin datos en el rango: un mensaje amigable (no un gráfico en cero).
+ * - Los avisos del back (COB-08): si dejó afuera períodos con datos
+ *   incoherentes, una advertencia (también con el estado vacío: si se omitieron
+ *   todos, el vacío no es real); y la aclaración de los meses que todavía no
+ *   llegaron, al pie del histograma.
  * - "Exportar a CSV" y "Exportar a PDF", con los filtros aplicados.
  * Diseño: Claude Design, "Reportes de cobros (US-28)". El diseño dibuja la
  * exportación como placeholder; la US la pide funcionando: gana la US.
@@ -32,11 +36,12 @@ import { useCallback, useState, type ComponentProps } from 'react'
 import { Alert, Button, DatePicker, Select, Skeleton } from 'antd'
 import { DownloadOutlined, FilePdfOutlined } from '@ant-design/icons'
 import dayjs, { type Dayjs } from 'dayjs'
-import type { FiltrosReporteCobros, MesReporte, RangoReporte, ReporteCobros as Reporte, ResumenReporte } from '@rentar/shared-types'
+import type { FiltrosReporteCobros, MesReporte, RangoReporte, ResumenReporte } from '@rentar/shared-types'
 import { DataTable, EmptyState, formatARS, formatDate, formatPeriod, MoneyAmount, PageHeader, StatCard, StatusTag, type DataTableColumn } from '@rentar/ui'
 import { PestaniasSolicitudes } from '@/components/solicitudes/PestaniasSolicitudes'
 import { useServiceCall } from '@/lib/hooks/useServiceCall'
 import { errorDeRangoPersonalizado, etiquetaDeRango, FILTROS_REPORTE_INICIALES, nombreDeArchivo, rangoEnFrase, textoDelRango } from '@/lib/reportes/rango'
+import type { ReporteCobrosConAvisos as Reporte } from '@/lib/reportes/tipos'
 import { guardarArchivo } from '@/lib/utils/archivos'
 import { hoy, mesActual } from '@/lib/utils/fechas'
 import { exportarReporteCobrosCsv, listarPropiedadesDelReporte, obtenerReporteCobros } from '@/services/reportes.service'
@@ -277,6 +282,18 @@ export function ReporteCobros() {
         </div>
       )}
 
+      {/* COB-08: el back omitió períodos incoherentes. Va antes del estado vacío: si se omitieron todos,
+          "Sin datos" no sería cierto. Sin el número: incluye los del rango anterior (el de la variación). */}
+      {carga.status !== 'error' && reporte && reporte.periodosOmitidos > 0 && (
+        <Alert
+          type="warning"
+          showIcon
+          title="Hay períodos que no se pudieron incluir"
+          description="Algunos períodos tienen datos que no cierran (por ejemplo, un cobro distinto de lo que correspondía) y quedaron afuera de este reporte y de la comparación con el período anterior. Los totales pueden estar por debajo de lo real: avisanos para revisarlos."
+          data-testid="reportes-periodos-omitidos"
+        />
+      )}
+
       {carga.status !== 'error' && reporte?.sinDatos && (
         <EmptyState
           title="Sin datos en este rango"
@@ -320,10 +337,9 @@ export function ReporteCobros() {
             </div>
             <HistogramaCobros meses={reporte.meses} mesActual={mesDeHoy} />
             <div className={styles.bloquePie}>
-              <span className={styles.nota}>
-                {reporte.hasta > mesDeHoy
-                  ? 'Los meses que todavía no llegaron muestran lo que vence en cada uno.'
-                  : 'El mes en curso todavía puede cambiar.'}
+              {/* COB-08: con meses futuros, el texto del back; si no, si el rango incluye el mes en curso, que puede cambiar. */}
+              <span className={styles.nota} data-testid={reporte.aclaracionMesesFuturos ? 'reportes-aclaracion-meses-futuros' : undefined}>
+                {reporte.aclaracionMesesFuturos ?? (reporte.hasta >= mesDeHoy ? 'El mes en curso todavía puede cambiar.' : '')}
               </span>
               <span className={styles.total}>
                 <span className={styles.apagado}>Total cobrado del período</span>

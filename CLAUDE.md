@@ -63,8 +63,10 @@ npm run lint         # eslint de apps/web
 npm run typecheck    # tsc --noEmit en shared-types, ui y web
 ```
 
-NOTA: el test de la API (`apps/api/tests/api/`) todavía manda `x-user-id` y escribe en la base: no
-correrlo (anotado para backend en `docs/HANDOFF-BACKEND.md` §10). `apps/api` vuelve a compilar desde
+NOTA: no correr `apps/api/tests/api/` sin revisarlo antes. `us01-registrar-propiedades.legacy.ts`
+todavía manda `x-user-id` y escribe en la base (anotado para backend en `docs/HANDOFF-BACKEND.md` §10);
+`solicitudes.test.ts` usa repositorios falsos. El script `test:legacy:us01` apunta a un archivo que ya
+no existe (TRANS-13). `apps/api` vuelve a compilar desde
 el 29/09. Para el front alcanza con `npm run typecheck`, `npm run lint` y
 `npm run build --workspace=@rentar/web`.
 
@@ -112,6 +114,12 @@ importa mocks ni llama a `fetch` directo.
   que el back no manda se muestra vacío, **nunca inventado**.
 - **Cada función de service** lleva la US que cubre y un bloque `@backend` con método, ruta y
   estado: `(existe)`, `(en curso en <rama>)` o `(no existe — propuesto)`.
+- **Ajustes por índice (US-11):** un cron diario de Vercel (`GET /api/v1/tareas/aplicar-ajustes-indices`,
+  con `Bearer CRON_SECRET`) aplica los ajustes ICL/IPC con los índices de Argly. El front no lo llama:
+  muestra los montos que deja (`calendario_ajustes` del detalle del contrato, `monto_actual`).
+- **Hay GET que escriben:** abrir el detalle de un contrato pendiente de firma sincroniza con DocuSign
+  y abrir una conversación marca sus avisos como leídos. Lista en `docs/HANDOFF-BACKEND.md` §5
+  ("GET que escriben en la base"): tenerlo en cuenta al probar en real "solo con GET".
 - Paso a paso para conectar un endpoint, estado de cada endpoint, brechas por US y status HTTP que
   espera el front: [`docs/HANDOFF-BACKEND.md`](docs/HANDOFF-BACKEND.md). Lista de endpoints:
   [`docs/api-endpoints.md`](docs/api-endpoints.md).
@@ -139,9 +147,11 @@ importa mocks ni llama a `fetch` directo.
   parpadee, el layout público y `/login`/`/registro` leen si llega una cookie de sesión, sin
   validarla (`lib/auth/sesion-probable.ts`): con cookie, placeholder mientras carga. Eso hace
   dinámicas las páginas públicas. Con sesión, `/login` y `/registro` llevan a `/panel`.
-- **El front nunca consulta tablas con `supabase-js`.** RLS está activo y sin políticas: todo dato
-  pasa por `apps/api`. Supabase se usa solo para Auth (y, cuando exista el bucket
-  `fotos-propiedades`, para subir fotos a Storage).
+- **El front nunca consulta tablas con `supabase-js`.** En la base real RLS está activo y sin
+  políticas en todas las tablas de `public`: todo dato pasa por `apps/api`. Ojo: las migraciones solo
+  lo activan en 8 tablas, así que una base nueva levantada desde cero quedaría abierta (TRANS-01).
+  Supabase se usa para Auth y para Storage: el front sube y borra sus fotos en `fotos-propiedades` y
+  `fotos-reclamos` (políticas por carpeta del usuario).
 - **Variables** (`apps/web/.env.local`): `NEXT_PUBLIC_SUPABASE_URL` y
   `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` (la clave **publicable**). La `SUPABASE_SECRET_KEY` nunca va
   en `apps/web`: es solo de `apps/api`.
@@ -162,6 +172,10 @@ importa mocks ni llama a `fetch` directo.
 - El selector "Viendo como" (`RoleContextSwitcher`) no cambió: aparece cuando la cuenta tiene dos roles.
 - En el back desde el 29/09 (d88deca): `POST /inmuebles` acepta cualquier rol y suma el rol locador
   en la misma transacción (probado en real). Detalle en `docs/HANDOFF-BACKEND.md` §2 y §7 (US-01).
+- **Administrador** (`administrador` en el back, `admin` en el front; US-29): su único rol. `/panel`
+  lo lleva a "Uso de la plataforma" (`/panel/admin/reportes`), con su propio menú y el encabezado
+  oscuro; si tipea una pantalla de locador o de locatario, vuelve ahí. Puede abrir Mi perfil y Mis
+  notificaciones. En mock, `admin@rentar.test`. La cuenta del admin real la tiene que confirmar backend.
 
 ## Datos de prueba (modo mock)
 
@@ -184,7 +198,8 @@ Las acciones clave de cada pantalla llevan `data-testid` con la forma
 ## Design system y `/design-sync`
 
 - `@rentar/ui` es el design system sincronizado con el proyecto "RentAR Design System" de Claude
-  Design. Catálogo vivo en `http://localhost:3001/design-system` (solo en desarrollo).
+  Design. Catálogo vivo en `http://localhost:3001/design-system` (solo en desarrollo: en el build de
+  producción responde 404).
 - **Este repo (SEM-Alq) es la fuente de verdad de `/design-sync`** desde el 23/09/2026. El repo
   anterior (`LandingSeminario/versionCompleta`) quedó como histórico: no se sincroniza más desde ahí.
 - Cambios de `@rentar/ui` pendientes de subir y decisiones tomadas: `.design-sync/NOTES.md`.

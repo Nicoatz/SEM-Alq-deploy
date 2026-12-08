@@ -8,7 +8,13 @@
  * También arma los ítems del UserMenu (Claude Design, "Mi perfil y legajo" ·
  * 02): "Mi perfil" (sin "y legajo" desde el 06/11) y "Mis notificaciones". El último ítem, "Cerrar
  * sesión", lo agrega el propio UserMenu (US-39: desvincula la sesión y vuelve
- * a la landing). "Administración" no va: el panel de admin no es del Sprint 1.
+ * a la landing).
+ *
+ * Administrador (US-29, USR-03): su menú (`navItemsAdmin`), el encabezado oscuro
+ * del AppShell (`variant="admin"`, diseño "Panel de administración") y sin
+ * "Publicar propiedad": el admin consulta, no publica. Si tipea la dirección de
+ * una pantalla de locador o de locatario, va a "Uso de la plataforma"
+ * (`esRutaDelAdmin`): no ve pantallas que el back le respondería con 403.
  *
  * Cuentas con dos roles (Sofía): la sección "Viendo como" del UserMenu y, en
  * móvil, el chip del rol activo en la barra (Claude Design, "Cambio de rol" ·
@@ -45,11 +51,12 @@ import { BellOutlined, LeftOutlined, UserOutlined } from '@ant-design/icons'
 import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
 import type { ResumenContextoRol, UserRole } from '@rentar/shared-types'
-import { AppShell, RoleContextSwitcher, type AppShellHeaderAction, type UserMenuItem, type UserMenuRoleOption } from '@rentar/ui'
+import { Button } from 'antd'
+import { AppShell, EmptyState, RoleContextSwitcher, type AppShellHeaderAction, type UserMenuItem, type UserMenuRoleOption } from '@rentar/ui'
 import { useAuth } from '@/lib/auth/AuthProvider'
 import { readSessionFromDocument } from '@/lib/auth/session-cookie'
 import { AvisoCambiosProvider, useConfirmarSalida } from '@/lib/navigation/AvisoCambiosProvider'
-import { ITEM_MIS_ALQUILERES, navItemsByRole, RUTAS_DEL_ITEM, type PanelRole } from '@/lib/navigation/navConfig'
+import { esRutaDelAdmin, INICIO_ADMIN, ITEM_MIS_ALQUILERES, navItemsAdmin, navItemsByRole, RUTAS_DEL_ITEM, type PanelRole } from '@/lib/navigation/navConfig'
 import { useCantidadAlquileres } from '@/lib/navigation/useCantidadAlquileres'
 import { NotificacionesProvider, useNotificaciones } from '@/lib/notificaciones/NotificacionesProvider'
 import { textoHaceHorasODias } from '@/lib/utils/fechas'
@@ -137,11 +144,20 @@ function PanelShell({ children }: { children: ReactNode }) {
     }
   }, [isLoading, user, router, pathname])
 
+  // ─── Rutas del administrador ────────────────────────────────────────
+  // El admin no entra a pantallas de locador ni de locatario (ver el encabezado).
+  // Mientras se redirige no se muestra nada, para no pedirle datos que no son suyos.
+  const adminFueraDeLugar = !isLoading && activeRole === 'admin' && !esRutaDelAdmin(pathname)
+  useEffect(() => {
+    if (adminFueraDeLugar) router.replace(INICIO_ADMIN)
+  }, [adminFueraDeLugar, router])
+
   // ─── Menú y UserMenu ────────────────────────────────────────────────
   const panelRoles = useMemo(() => roles.filter(isPanelRole), [roles])
   // US-27: "Mi alquiler" o "Mis alquileres" según cuántos contratos tenga (ver el hook).
   const cantidadAlquileres = useCantidadAlquileres(user?.id ?? null, activeRole === 'locatario')
   const navItems = useMemo(() => {
+    if (activeRole === 'admin') return navItemsAdmin
     const items = activeRole && isPanelRole(activeRole) ? navItemsByRole[activeRole] : []
     if (cantidadAlquileres === null || cantidadAlquileres < 2) return items
     return items.map((item) => (item.key === 'alquiler' ? { ...item, ...ITEM_MIS_ALQUILERES } : item))
@@ -235,15 +251,40 @@ function PanelShell({ children }: { children: ReactNode }) {
   // ─── Render ─────────────────────────────────────────────────────────
   // Hueco breve mientras se lee la cookie y se resuelve el usuario (o
   // mientras corre el redirect a /login): no hay nada consistente que mostrar.
-  if (isLoading || !user || !activeRole) {
+  if (isLoading || !user) {
     return null
+  }
+  if (adminFueraDeLugar) return null
+  // USR-20: una cuenta sin ningún rol que el front conozca (sin filas en
+  // `usuario_x_rol`, o un rol nuevo). Antes quedaba la pantalla en blanco.
+  // NOTA: los roles nunca se deducen (CLAUDE.md): se avisa y se ofrece salir.
+  if (!activeRole) {
+    return (
+      <main className={styles.sinRol}>
+        <EmptyState
+          title="Tu cuenta no tiene un rol habilitado"
+          description="No pudimos saber con qué rol entrar a tu panel. Escribinos para que lo revisemos; mientras tanto, podés cerrar sesión."
+          action={
+            <Button type="primary" onClick={() => logout()} data-testid="panel-sin-rol-cerrar-sesion">
+              Cerrar sesión
+            </Button>
+          }
+          data-testid="panel-sin-rol"
+        />
+      </main>
+    )
   }
 
   return (
     <AppShell
       navItems={navItems}
       activeKey={activeKey}
-      user={{ name: `${user.nombre} ${user.apellido}`, role: activeRole, avatarUrl: user.avatarUrl, subtitle: isPanelRole(activeRole) ? ROLE_LABEL[activeRole] : undefined }}
+      user={{
+        name: `${user.nombre} ${user.apellido}`,
+        role: activeRole,
+        avatarUrl: user.avatarUrl,
+        subtitle: isPanelRole(activeRole) ? ROLE_LABEL[activeRole] : activeRole === 'admin' ? 'Administrador' : undefined,
+      }}
       userMenuItems={userMenuItems}
       notifications={notificacionesCampanita}
       onNotificationSelect={handleNotificationSelect}
@@ -256,7 +297,8 @@ function PanelShell({ children }: { children: ReactNode }) {
       roleOptions={roleOptions}
       onRoleChange={handleRoleChange}
       mobileHeader={pathname === ALTA_PATH ? <AltaMobileBar onBack={() => router.back()} exitHref={activeRole === 'locador' ? '/panel/propiedades' : '/panel'} /> : undefined}
-      headerAction={pathname === ALTA_PATH ? undefined : PUBLICAR_ACTION}
+      headerAction={pathname === ALTA_PATH || activeRole === 'admin' ? undefined : PUBLICAR_ACTION}
+      variant={activeRole === 'admin' ? 'admin' : 'default'}
       contextSwitcher={
         hasTwoRoles ? (
           <RoleContextSwitcher

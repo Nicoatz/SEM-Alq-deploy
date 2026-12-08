@@ -311,9 +311,17 @@ function valoresDeAlta(propiedad: PropiedadMock): PropiedadNueva {
   }
 }
 
-/** `true` si la propiedad tiene un contrato vigente (US-04: no se puede eliminar; US-03: precio y ajuste fijos). */
-export function tieneContratoVigenteMock(propiedad: PropiedadMock): boolean {
-  return propiedad.rental?.contractStatus === 'vigente'
+/**
+ * `true` si la propiedad está alquilada (`alquilada` o `alquilada_publicada`, el
+ * `alquilado` y `publicado/alquilado` de `estado_alquiler`), tenga o no un
+ * contrato cargado. Es la regla del back para no dejar editar (US-03) ni
+ * eliminar (US-04), y con la que el adaptador real arma `activeContract`.
+ * NOTA (PROP-14): antes el mock miraba solo si había un contrato vigente, y una
+ * propiedad dada de alta como "Alquilada" (sin contrato) se editaba y se
+ * eliminaba, mientras en real daba 409.
+ */
+export function estaAlquiladaMock(propiedad: Pick<PropiedadMock, 'status'>): boolean {
+  return propiedad.status === 'alquilada' || propiedad.status === 'alquilada_publicada'
 }
 
 /**
@@ -331,16 +339,17 @@ export function propiedadMockToDetalleLocador(propiedad: PropiedadMock): Propied
     status: propiedad.status,
     publishedAt: propiedad.publishedAt || null,
     values: valoresDeAlta(propiedad),
-    activeContract:
-      rental && tieneContratoVigenteMock(propiedad)
-        ? {
-            id: rental.contractId,
-            tenantName: rental.tenantName,
-            endDate: rental.endDate,
-            nextAdjustmentDate: propiedad.adjustmentIndex ? rental.nextAdjustmentDate : null,
-            currentAmount: rental.currentAmount,
-          }
-        : null,
+    // Como el real (`misAlquileresItemToDetalleResponse`): sale del estado, y los datos del
+    // contrato solo si el elenco lo tiene (una "Alquilada" del alta queda sin locatario ni fechas).
+    activeContract: estaAlquiladaMock(propiedad)
+      ? {
+          id: rental?.contractId ?? '',
+          tenantName: rental?.tenantName ?? null,
+          endDate: rental?.endDate ?? null,
+          nextAdjustmentDate: rental && propiedad.adjustmentIndex ? rental.nextAdjustmentDate : null,
+          currentAmount: rental?.currentAmount ?? null,
+        }
+      : null,
   }
 }
 
