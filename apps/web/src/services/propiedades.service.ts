@@ -558,10 +558,23 @@ function validarDescripcion(propiedad: PropiedadNueva): void {
 }
 
 /**
+ * Rechaza, sin llamar al back, un alta como alquilada: desde af0e4d6 (08/12,
+ * bug 02) el back y un trigger de la base solo aceptan una propiedad nueva
+ * publicada o pausada (400). En las dos ramas, para que el mock se comporte
+ * igual. NOTA: el formulario ya no la ofrece (`ESTADO_ALTA_OPTIONS`); esto es
+ * el respaldo por un borrador viejo.
+ */
+function validarEstadoInicial(propiedad: PropiedadNueva): void {
+  if (propiedad.status === 'alquilada') {
+    throw new ServiceError('validation', MENSAJES_ALTA.estadoAlquilada)
+  }
+}
+
+/**
  * US-01 Registrar mis propiedades — da de alta una propiedad del usuario en
- * sesión, locatario o locador, con sus condiciones de contrato y sus fotos
- * (publicada, pausada o alquilada; alquilada con fecha de disponibilidad →
- * alquilada/publicada).
+ * sesión, locatario o locador, con sus condiciones de contrato y sus fotos,
+ * publicada o pausada (desde af0e4d6, una nueva alquilada da 400: ver
+ * `validarEstadoInicial`).
  * @backend POST /api/v1/inmuebles   (existe · token, cualquier rol; el dueño sale del token)
  *          Desde el 29/09 (d88deca) crea todo en una transacción
  *          (`registrar_propiedad_completa`) y le suma el rol locador al usuario.
@@ -571,7 +584,8 @@ function validarDescripcion(propiedad: PropiedadNueva): void {
  *   iniciado sesión"); `forbidden` con {@link PUBLICAR_SIN_ROL_MESSAGE} si el
  *   back vuelve a exigir el rol locador (respaldo); `validation` si el back rechaza un
  *   dato o una foto no es válida (o si la descripción supera los 500 caracteres,
- *   ver `validarDescripcion`); `server` si las fotos no se pueden subir.
+ *   ver `validarDescripcion`, o si llega como alquilada, ver `validarEstadoInicial`);
+ *   `server` si las fotos no se pueden subir.
  *
  * NOTA: primero se suben las fotos a Storage y después se manda el alta con
  * sus URLs. Si falla la subida, no se crea nada en la base; si falla el alta,
@@ -581,6 +595,7 @@ function validarDescripcion(propiedad: PropiedadNueva): void {
  */
 export async function registrarPropiedad(nueva: PropiedadNueva): Promise<PropiedadRegistrada> {
   validarDescripcion(nueva)
+  validarEstadoInicial(nueva)
   if (USE_MOCKS) {
     await delay(900)
     const ownerId = requireSessionUserId()

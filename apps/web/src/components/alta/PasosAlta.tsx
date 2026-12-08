@@ -10,9 +10,9 @@
  *
  * NOTA: diferencias con el diseño, pedidas por producto: los tipos son los 4
  * de RentAR (sin Local ni Cochera: es residencial); las características son
- * las del catálogo de `/buscar` que existen en la base (sin "Apto profesional"); el estado es "Publicada / Pausada /
- * Alquilada" (alquilada con fecha → alquilada/publicada); no hay mapa; la antigüedad, el depósito y la duración van en
- * números (años y meses); la actualización es "cada N meses" (1 a 12).
+ * las del catálogo de `/buscar` que existen en la base (sin "Apto profesional"); el estado es "Publicada / Pausada"
+ * (desde el 08/12 el back no deja crear una alquilada, bug 02; la edición muestra también "Alquilada"); no hay mapa;
+ * la antigüedad, el depósito y la duración van en números (años y meses); la actualización es "cada N meses" (1 a 12).
  * Quién lo usa: `AltaPropiedad.tsx` y, con el estado y las condiciones de
  * solo lectura, `EditarPropiedad.tsx` (US-03).
  */
@@ -29,6 +29,7 @@ import { neighborhoods } from '@/lib/catalogs/neighborhoods'
 import {
   AJUSTE_MESES_OPTIONS,
   ESTADO_ALTA_OPTIONS,
+  ESTADO_PUBLICACION_OPTIONS,
   MEDIO_PAGO_CORTO,
   PROPERTY_TYPE_LABEL,
   PROPERTY_TYPE_OPTIONS,
@@ -48,6 +49,7 @@ import {
   reglasDisponibleDesdeEdicion,
   reglasDormitorios,
   reglasEstado,
+  reglasEstadoEdicion,
   reglasExpensas,
   reglasFotos,
   reglasFotosEdicion,
@@ -228,10 +230,16 @@ export function PasoCaracteristicas({ estadoSoloLectura = false, disponibleGuard
           <Form.Item
             name="status"
             label="Estado de la publicación"
-            rules={reglasEstado}
-            extra={estadoSoloLectura ? undefined : 'Publicada se ve en la búsqueda. Pausada no. Alquilada, solo si cargás desde cuándo vuelve a estar disponible.'}
+            rules={estadoSoloLectura ? reglasEstadoEdicion : reglasEstado}
+            extra={estadoSoloLectura ? undefined : 'Publicada se ve en la búsqueda. Pausada no. Pasa a alquilada cuando firmás el contrato.'}
           >
-            <Select size="large" placeholder="Elegí el estado" options={ESTADO_ALTA_OPTIONS} disabled={estadoSoloLectura} data-testid="alta-estado" />
+            <Select
+              size="large"
+              placeholder="Elegí el estado"
+              options={estadoSoloLectura ? ESTADO_PUBLICACION_OPTIONS : ESTADO_ALTA_OPTIONS}
+              disabled={estadoSoloLectura}
+              data-testid="alta-estado"
+            />
           </Form.Item>
           <Form.Item
             name="availableFrom"
@@ -609,9 +617,7 @@ export function PasoRevision({ valores, onEditar }: PasoRevisionProps) {
           <ul className={styles.beforeList}>
             {publicada ? (
               <li>
-                {valores.status === 'alquilada'
-                  ? 'Como cargaste desde cuándo vuelve a estar disponible, se publica para el próximo inquilino: se ve en la búsqueda con esa fecha.'
-                  : 'Al publicar, la propiedad queda visible para cualquiera que busque en Córdoba.'}
+                Al publicar, la propiedad queda visible para cualquiera que busque en Córdoba.
               </li>
             ) : (
               <li>Queda guardada en Mis propiedades como {estadoTexto.toLowerCase()}, sin aparecer en la búsqueda.</li>
