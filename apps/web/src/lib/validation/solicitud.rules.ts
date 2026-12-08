@@ -206,12 +206,19 @@ export const CONVIVIENTES_MINIMO = 1
  */
 export const MASCOTAS_DETALLE_MAX = 300
 
+/**
+ * Tope de los ingresos: el back no acepta números de más de 999.999.999
+ * (52d9b93, bug 08) y responde 400. Se valida antes para no perder el envío.
+ */
+export const INGRESOS_MAXIMO = 999_999_999
+
 /** Mensajes de error de los campos nuevos (en castellano, hablando de vos). */
 export const MENSAJES_SOLICITUD = {
   telefonoSoloNumeros: 'Ingresá solo números (el "+" ya está puesto).',
   telefonoLargo: 'El teléfono tiene que tener entre 10 y 15 números, con el código de país (ej. 54 351 555 0103).',
   emailInvalido: 'Revisá el email: tiene que ser del tipo nombre@dominio.com.',
   ingresosInvalidos: 'Ingresá un monto entero, sin decimales ni signo menos (0 si preferís no informarlo).',
+  ingresosMaximo: 'El monto no puede superar $ 999.999.999.',
   convivientesMinimo: 'Tiene que vivir al menos una persona (vos).',
   mascotasLargo: `Contalo en hasta ${MASCOTAS_DETALLE_MAX} caracteres.`,
   garantiasExigidas: 'Marcá al menos una de las garantías que pide el dueño.',
@@ -333,10 +340,19 @@ export function emailValido(email: string | null | undefined): boolean {
  * Ingresos (US-35: "un número entero superior a 0", "por defecto debe ser
  * cero"). La US se contradice: se interpreta 0 = "no lo informa" (pasa),
  * entero positivo (pasa), negativo o con decimales (falla). Decisión del PO;
- * anotado en HANDOFF §7 para corregir la US.
+ * anotado en HANDOFF §7 para corregir la US. Más de {@link INGRESOS_MAXIMO}
+ * también falla: es el tope del back.
  */
 export function ingresosValidos(valor: number | null | undefined): boolean {
-  return valor === null || valor === undefined || (Number.isInteger(valor) && valor >= 0)
+  return mensajeDeIngresos(valor) === null
+}
+
+/** El error de los ingresos, o `null` si están bien (ver {@link ingresosValidos}). */
+export function mensajeDeIngresos(valor: number | null | undefined): string | null {
+  if (valor === null || valor === undefined) return null
+  if (!Number.isInteger(valor) || valor < 0) return MENSAJES_SOLICITUD.ingresosInvalidos
+  if (valor > INGRESOS_MAXIMO) return MENSAJES_SOLICITUD.ingresosMaximo
+  return null
 }
 
 /** Personas a residir (US-35: "siendo una (1) la cantidad mínima"). */
@@ -377,7 +393,12 @@ export const reglasEmailSolicitud: FormRule[] = [
 
 /** Ingresos (US-35, con la interpretación de {@link ingresosValidos}). */
 export const reglasIngresos: FormRule[] = [
-  { validator: (_rule, value?: number | null) => (ingresosValidos(value) ? Promise.resolve() : Promise.reject(new Error(MENSAJES_SOLICITUD.ingresosInvalidos))) },
+  {
+    validator: (_rule, value?: number | null) => {
+      const mensaje = mensajeDeIngresos(value)
+      return mensaje ? Promise.reject(new Error(mensaje)) : Promise.resolve()
+    },
+  },
 ]
 
 /** Personas a residir (US-35: mínimo 1). */
@@ -414,7 +435,8 @@ export function errorDeSolicitudNueva(nueva: SolicitudNueva, exigidas: readonly 
   if (!mensajeSolicitudValido(nueva.message)) return SOLICITUD_MENSAJE_LARGO_MESSAGE
   if (!TELEFONO_E164_REGEX.test(nueva.contact.phone)) return MENSAJES_SOLICITUD.telefonoLargo
   if (!emailValido(nueva.contact.email)) return MENSAJES_SOLICITUD.emailInvalido
-  if (!ingresosValidos(nueva.legajo.monthlyIncome)) return MENSAJES_SOLICITUD.ingresosInvalidos
+  const errorIngresos = mensajeDeIngresos(nueva.legajo.monthlyIncome)
+  if (errorIngresos) return errorIngresos
   if (!convivientesValidos(nueva.legajo.residents)) return MENSAJES_SOLICITUD.convivientesMinimo
   if ((nueva.legajo.petsDetail?.length ?? 0) > MASCOTAS_DETALLE_MAX) return MENSAJES_SOLICITUD.mascotasLargo
   if (!garantiasCumplen(nueva.legajo.guarantees, exigidas)) return MENSAJES_SOLICITUD.garantiasExigidas

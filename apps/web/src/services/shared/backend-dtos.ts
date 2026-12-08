@@ -91,30 +91,38 @@ export interface InmueblesDisponiblesResponse {
 
 /**
  * Query params de `GET /api/v1/inmuebles/disponibles`, con los nombres del
- * back. Todos van como texto en la URL.
- * NOTA: desde ce677a4 (29/09) el back respeta todos (probado el 06/10), pero
- * hoy el front manda solo `page` y `limit`: `/buscar` todavía filtra en el
- * cliente (ver el TODO(backend) de `propiedades.service.ts#buscarPropiedades`).
+ * back. Todos van como texto en la URL; las listas, separadas por coma.
+ * Desde c80e716 y ae7de03 (08/12) el back resuelve toda la búsqueda de
+ * `/buscar`: los arma `propiedad.adapter.ts#consultaDeDisponibles`.
+ * NOTA: los números tienen un tope de 999.999.999 (52d9b93): con más, 400.
  */
 export interface DisponiblesQuery {
+  /** Nombres de barrio como los guarda la base (texto exacto), separados por coma. */
   barrio?: string
+  /** Texto exacto de `inmueble.provincia`. */
+  provincia?: string
+  /** Texto exacto de `inmueble.ciudad` (la capital es "Córdoba"). */
+  ciudad?: string
   precioMin?: string
   precioMax?: string
-  /** `tipo_inmueble.id`. */
+  /** Ids de `tipo_inmueble`, separados por coma. */
   tipo?: string
-  /** Cantidad exacta. */
+  /** Cantidades separadas por coma; el 4 es "4 o más". */
   dormitorios?: string
-  /** Cantidad exacta. */
+  /** Cantidades separadas por coma; el 4 es "4 o más". */
   ambientes?: string
   superficieMin?: string
   superficieMax?: string
-  /** Ids de `tags_inmueble` separados por coma; el back devuelve los que tengan CUALQUIERA. */
+  /** Ids de `tags_inmueble` separados por coma; el back devuelve las que tengan TODOS. */
   tags?: string
   /** `tipo_indice.id`. */
   indiceAjuste?: string
+  /** Desde 1. Una página que no existe es un 400 ("La página solicitada no existe."). */
   page?: string
+  /** Hasta 10: el back no devuelve más por pedido (c80e716). */
   limit?: string
-  orden?: 'precio' | 'dormitorios' | 'm2'
+  /** `precio` ordena por `inmueble.precio_publicado`; `recientes`, por `publicado_en` (siempre descendente). */
+  orden?: 'precio' | 'dormitorios' | 'm2' | 'recientes'
   direccion?: 'asc' | 'desc'
 }
 
