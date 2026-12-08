@@ -8,8 +8,8 @@
  * dirección de la propiedad"; decisión del PO: el postulante nunca ve la
  * exacta), `StatusTag` y la línea que dice qué pasó y qué sigue. Acciones
  * según el estado:
- * - Pendiente: "Cancelar solicitud" (sin US en Sprint 0, mapa US-39) y "Ver".
- * - Aceptada: "Ver". No la puede cancelar: se lo pide al dueño (US-38).
+ * - Pendiente: "Cancelar solicitud" (US-38) y "Ver".
+ * - Aceptada: "Ver". No la puede cancelar: se lo pide al dueño (regla del PO, sin US).
  * - Rechazada o cancelada: "Ver propiedades en <barrio>".
  * Si la rechazaron con un motivo (US-37), va debajo del estado, truncado a 80
  * caracteres (US-36). Mis solicitudes no tiene detalle, así que si es más

@@ -37,6 +37,7 @@ import type {
 import { buscarEnLista, FILTROS_INICIALES, ordenar, ubicacionesDe } from '@/lib/search/busqueda'
 import { propiedades as propiedadesElenco, solicitudes as solicitudesElenco, type PropiedadMock, type SolicitudMock } from '@/lib/mocks'
 import { ahoraIso, esDelMesActual, hoy } from '@/lib/utils/fechas'
+import { DESCRIPCION_MAXIMO, MENSAJES_ALTA, seRechazaAlEliminar } from '@/lib/validation/propiedad.rules'
 import {
   aplicarCambiosMock,
   isSearchable,
@@ -45,7 +46,7 @@ import {
   propiedadMockToLocador,
   propiedadMockToResumen,
   propiedadNuevaToMock,
-  tieneContratoVigenteMock,
+  estaAlquiladaMock,
 } from './adapters/propiedad-mock.adapter'
 import {
   estadoDePropiedadNueva,
@@ -63,12 +64,20 @@ import {
   MI_PROPIEDAD_NO_ENCONTRADA_MESSAGE,
   PROPIEDAD_ALQUILADA_NO_EDITABLE_MESSAGE,
   PROPIEDAD_CON_CONTRATO_MESSAGE,
+  PROPIEDAD_CON_CONTRATO_PENDIENTE_FIRMA_MESSAGE,
 } from './adapters/propiedad.adapter'
+import { readContratosMock } from './adapters/contrato-mock.adapter'
 import { filasDeLocadorMock } from './adapters/cobro-mock.adapter'
 import { apiRequest } from './shared/apiClient'
 import { esReclamoAbiertoMock, readReclamosMock } from './adapters/reclamo-mock.adapter'
 import { borrarFotosDeBucket, subirFotoABucket, subirFotosABucket, type FotoEnStorage } from './shared/fotosStorage'
-import type { DisponiblesQuery, InmuebleDetalleResponse, InmueblesDisponiblesResponse } from './shared/backend-dtos'
+import type {
+  ContratosInmuebleResponse,
+  DisponiblesQuery,
+  InmuebleDetalleResponse,
+  InmueblesDisponiblesResponse,
+  SolicitudResponse,
+} from './shared/backend-dtos'
 import { USE_MOCKS } from './shared/config'
 import { delay } from './shared/delay'
 import { ServiceError } from './shared/errors'
@@ -145,13 +154,28 @@ function pedirDisponibles(query: DisponiblesQuery): Promise<InmueblesDisponibles
   return apiRequest<InmueblesDisponiblesResponse>('/inmuebles/disponibles', { query: { ...query } })
 }
 
+/** El pedido de {@link todasLasDisponibles} que está en curso, si hay uno. */
+let disponiblesEnCurso: Promise<PropiedadResumen[]> | null = null
+
 /**
  * Rama real: todas las disponibles en un solo pedido, hasta
  * {@link TOPE_DISPONIBLES_CLIENTE} (ver su NOTA: sirve para el piloto, no escala).
+ *
+ * NOTA: `/buscar` pide la lista dos veces a la vez, para los resultados
+ * (`buscarPropiedades`) y para las opciones de ubicación (`listarUbicaciones`),
+ * y el back tarda ~16 s en responderla. Mientras hay un pedido en curso, los
+ * demás esperan esa misma respuesta en vez de hacer otro. No es un caché:
+ * cuando termina (bien o mal), la próxima llamada vuelve a pedir. Cada quien
+ * recibe su propia copia del arreglo.
+ * TODO(backend): la demora es de `/disponibles` (ver pendientes, PROP-06).
  */
 async function todasLasDisponibles(): Promise<PropiedadResumen[]> {
-  const respuesta = await pedirDisponibles({ page: '1', limit: String(TOPE_DISPONIBLES_CLIENTE) })
-  return respuesta.items.map(inmuebleDisponibleToPropiedadResumen)
+  disponiblesEnCurso ??= pedirDisponibles({ page: '1', limit: String(TOPE_DISPONIBLES_CLIENTE) })
+    .then((respuesta) => respuesta.items.map(inmuebleDisponibleToPropiedadResumen))
+    .finally(() => {
+      disponiblesEnCurso = null
+    })
+  return [...(await disponiblesEnCurso)]
 }
 
 /**
@@ -176,8 +200,8 @@ export async function listarPropiedadesPublicadas(): Promise<PropiedadResumen[]>
  *
  * NOTA: "recientes" es el orden por id que devuelve el back (el último que
  * se cargó, primero). En modo mock, por `publishedAt`.
- * TODO(db): la base no guarda la fecha de publicación; con ese dato, el back
- * podría ordenar por fecha de verdad (y el front, mostrarla).
+ * TODO(backend): la base ya guarda la fecha de publicación (`inmueble.publicado_en`,
+ * desde la migración de US-29), pero `/disponibles` no la devuelve ni ordena por ella.
  * Probado contra la API real el 06/10/2026: `?page=1&limit=6` devuelve 6 de
  * 11, ordenadas por id descendente, con foto, precio, barrio y los datos de
  * la tarjeta de US-34 completos.
@@ -276,15 +300,18 @@ const CANTIDAD_SIMILARES = 3
  * el back mande la dirección exacta solo con token. Mientras tanto la manda
  * siempre, y la aproximada sin sesión la arma el adaptador (`opciones.conSesion`).
  *
- * NOTA: en modo mock también se abre una alquilada sin fecha o pausada (con
- * `availability: 'no_disponible'`, "Ya no está disponible"); el back real
- * responde 404 para esas.
+ * NOTA (PROP-14): como el back (`GET /inmuebles/disponibles/:id` solo trae
+ * `publicado` y `publicado/alquilado`), en mock una pausada o una alquilada sin
+ * fecha de disponibilidad también da `not_found`. Antes el mock la abría con
+ * "Ya no está disponible".
  */
 export async function getPropiedad(id: string, opciones: { conSesion?: boolean } = {}): Promise<PropiedadDetalle> {
   if (USE_MOCKS) {
     await delay()
     const propiedad = readPropiedadesMock().find((item) => item.id === id)
-    if (!propiedad) throw new ServiceError('not_found', PROPIEDAD_NO_ENCONTRADA_MESSAGE)
+    if (!propiedad || (propiedad.status !== 'publicada' && propiedad.status !== 'alquilada_publicada')) {
+      throw new ServiceError('not_found', PROPIEDAD_NO_ENCONTRADA_MESSAGE)
+    }
     // Dueño: nombre solo si está en el elenco de cuentas (Nicolás, Sofía); si no, "el dueño".
     const cuenta = readUsuariosMock().find((usuario) => usuario.id === propiedad.ownerId)
     const fullName = cuenta ? `${cuenta.nombre} ${cuenta.apellido}` : null
@@ -487,6 +514,21 @@ function sumarRolLocadorMock(userId: string): void {
 }
 
 /**
+ * Rechaza, sin llamar al back, una descripción que supera el tope de la base
+ * (`VARCHAR(500)`, PROP-04). No recorta el texto: tira `validation` con
+ * "Usá hasta 500 caracteres." para que nadie pierda texto sin enterarse. Se
+ * aplica en las dos ramas para que el mock se comporte igual que el real.
+ * NOTA: el formulario ya lo frena (`reglasDescripcion`); esto es el respaldo
+ * para que en real no viaje un alta o una edición que la base rechazaría con un 500.
+ * TODO(backend): validar el largo en `POST` y `PUT /inmuebles` y responder 400.
+ */
+function validarDescripcion(propiedad: PropiedadNueva): void {
+  if (propiedad.description.trim().length > DESCRIPCION_MAXIMO) {
+    throw new ServiceError('validation', MENSAJES_ALTA.descripcionLarga)
+  }
+}
+
+/**
  * US-01 Registrar mis propiedades — da de alta una propiedad del usuario en
  * sesión, locatario o locador, con sus condiciones de contrato y sus fotos
  * (publicada, pausada o alquilada; alquilada con fecha de disponibilidad →
@@ -499,7 +541,8 @@ function sumarRolLocadorMock(userId: string): void {
  * @throws {ServiceError} `unauthorized` sin sesión (US-01: "se debe haber
  *   iniciado sesión"); `forbidden` con {@link PUBLICAR_SIN_ROL_MESSAGE} si el
  *   back vuelve a exigir el rol locador (respaldo); `validation` si el back rechaza un
- *   dato o una foto no es válida; `server` si las fotos no se pueden subir.
+ *   dato o una foto no es válida (o si la descripción supera los 500 caracteres,
+ *   ver `validarDescripcion`); `server` si las fotos no se pueden subir.
  *
  * NOTA: primero se suben las fotos a Storage y después se manda el alta con
  * sus URLs. Si falla la subida, no se crea nada en la base; si falla el alta,
@@ -508,6 +551,7 @@ function sumarRolLocadorMock(userId: string): void {
  * relee los roles con `useAuth().refrescarUsuario` (ver `AltaPropiedad`).
  */
 export async function registrarPropiedad(nueva: PropiedadNueva): Promise<PropiedadRegistrada> {
+  validarDescripcion(nueva)
   if (USE_MOCKS) {
     await delay(900)
     const ownerId = requireSessionUserId()
@@ -535,36 +579,6 @@ export async function registrarPropiedad(nueva: PropiedadNueva): Promise<Propied
     if (error instanceof ServiceError && error.code === 'forbidden') throw new ServiceError('forbidden', PUBLICAR_SIN_ROL_MESSAGE)
     throw error
   }
-}
-
-// ─── Publicar o pausar (otro sprint) ────────────────────────────────────
-
-/**
- * Publicar o pausar propiedad (sin US en Sprint 0, mapa US-40) — cambia el
- * estado de la publicación.
- * @backend PATCH /api/v1/inmuebles/:id/publicacion   (no existe — propuesto) body { activa: boolean }
- * @returns void
- *
- * NOTA: todavía no la usa ninguna pantalla. US-02 no pide acciones en el
- * listado: pausar, publicar y eliminar viven en el detalle de la propiedad,
- * que es del sprint de US-03 y US-04. Queda lista (y probada en mock)
- * para ese sprint.
- */
-export async function cambiarEstadoPublicacion(propiedadId: string, estado: 'publicada' | 'pausada'): Promise<void> {
-  if (USE_MOCKS) {
-    await delay()
-    const ownerId = requireSessionUserId()
-    const propiedad = readPropiedadesMock().find((item) => item.id === propiedadId && item.ownerId === ownerId)
-    if (!propiedad) throw new ServiceError('not_found', 'No encontramos esa propiedad entre las tuyas.')
-    if (propiedad.status === 'alquilada' || propiedad.status === 'alquilada_publicada') {
-      throw new ServiceError('validation', 'Una propiedad alquilada no se puede publicar ni pausar desde acá.')
-    }
-    if (!saveMockRecord('propiedades', { ...propiedad, status: estado })) {
-      throw new ServiceError('server', MOCK_STORAGE_FULL_MESSAGE)
-    }
-    return
-  }
-  await apiRequest<void>(`/inmuebles/${encodeURIComponent(propiedadId)}/publicacion`, { method: 'PATCH', body: { activa: estado === 'publicada' } })
 }
 
 // ─── Detalle, modificar y eliminar (US-03, US-04) ───────────────────────
@@ -637,8 +651,9 @@ async function subirFotosNuevas(editada: PropiedadNueva): Promise<FotoSubida[]> 
 
 /**
  * US-03 Modificar mis propiedades — guarda lo que cambió en una propiedad del
- * locador en sesión. Solo datos del inmueble (decisión confirmada con
- * backend): las condiciones del alquiler no se editan acá.
+ * locador en sesión. Solo datos del inmueble: las condiciones del alquiler no
+ * se editan acá (decisión del front; desde el 04/11 el `PUT` también acepta
+ * `condiciones_contrato`, ver `docs/api-endpoints.md`).
  * @backend PUT /api/v1/inmuebles/:id   (existe · `develop` b5acfa7, 10/10 · token + rol
  *          locador; dueño y estado se validan en la función SQL
  *          `actualizar_propiedad_completa`) → la fila de `inmueble` actualizada.
@@ -662,22 +677,25 @@ async function subirFotosNuevas(editada: PropiedadNueva): Promise<FotoSubida[]> 
  * en un campo que acá no se tocó no se pisa.
  * TODO(backend): las fotos que se sacan quedan en el bucket público
  * (`fotos-propiedades`); falta definir quién las borra (HANDOFF §10).
- * TODO(db): el precio editado (`precio_publicado`) no llega a la oferta, y
- * `/buscar` y el detalle público muestran `contrato.monto_alquiler`. Se resuelve
- * al aplicar `20261104000001_us03_modificar_oferta.sql` (HANDOFF §7, S4-22).
+ * NOTA: el precio editado (`precio_publicado`) también actualiza la oferta
+ * (`contrato.monto_alquiler`), que es lo que muestran `/buscar` y el detalle
+ * público: `20261104000001_us03_modificar_oferta.sql` está aplicada (verificado
+ * en la base el 08/12; antes S4-22).
  */
 export async function actualizarPropiedad(
   propiedadId: string,
   guardada: PropiedadNueva,
   editada: PropiedadNueva,
 ): Promise<PropiedadLocadorDetalle | null> {
+  // Solo si la descripción cambió: si no, no viaja en el PUT.
+  if (editada.description !== guardada.description) validarDescripcion(editada)
   if (USE_MOCKS) {
     await delay(800)
     // Mismo orden que la rama real: sin cambios no hay "llamada"; después, las reglas del back.
     if (!hayCambiosEnElInmueble(guardada, editada)) return null
     const propiedad = miPropiedadMock(propiedadId)
-    // Una alquilada no se edita (el 409 del back).
-    if (propiedadMockToDetalleLocador(propiedad).activeContract) throw new ServiceError('conflict', PROPIEDAD_ALQUILADA_NO_EDITABLE_MESSAGE)
+    // Una alquilada no se edita (el 409 del back), tenga o no contrato (PROP-14).
+    if (estaAlquiladaMock(propiedad)) throw new ServiceError('conflict', PROPIEDAD_ALQUILADA_NO_EDITABLE_MESSAGE)
     const actualizada = aplicarCambiosMock(propiedad, guardada, editada)
     if (!saveMockRecord('propiedades', actualizada)) throw new ServiceError('server', MOCK_STORAGE_FULL_MESSAGE)
     return propiedadMockToDetalleLocador(actualizada)
@@ -698,18 +716,95 @@ export async function actualizarPropiedad(
 }
 
 /**
- * Rama mock de US-04: las solicitudes `pendiente` y `aceptada` de la
- * propiedad pasan a `cancelada` (decisión del PO). Devuelve cuántas.
+ * Motivo con el que el back rechaza las solicitudes al dar de baja la
+ * propiedad (`mensaje_rechazo` de `eliminar_inmueble_logico`). El mock usa el mismo.
+ */
+const MOTIVO_RECHAZO_POR_BAJA = 'La propiedad fue dada de baja.'
+
+/** Rama mock: `true` si la propiedad tiene un contrato enviado a firmar (del elenco o hecho en RentAR). */
+function tieneContratoPendienteDeFirmaMock(propiedad: PropiedadMock): boolean {
+  if (propiedad.rental?.contractStatus === 'pendiente_firma') return true
+  return readContratosMock().some((contrato) => contrato.propertyId === propiedad.id && contrato.status === 'pendiente_firma')
+}
+
+/** Rama mock: las solicitudes de la propiedad que se rechazan al darla de baja (`seRechazaAlEliminar`). */
+function solicitudesQueSeRechazanMock(propertyId: string): SolicitudMock[] {
+  const contratos = readContratosMock()
+  return readMockCollection<SolicitudMock>('solicitudes', solicitudesElenco).filter((item) => {
+    if (item.propertyId !== propertyId) return false
+    const contrato = contratos.find((candidato) => candidato.solicitudId === item.id)
+    return seRechazaAlEliminar(item.status, contrato?.status ?? null)
+  })
+}
+
+/**
+ * Rama mock de US-04: las solicitudes que el back rechaza al dar de baja la
+ * propiedad pasan a `rechazada`, con el mismo motivo (SOL-03). Devuelve cuántas.
  * NOTA: se escribe sobre la colección de solicitudes acá, y no con
  * `solicitudes.service`, para no armar un import circular entre services.
  */
-function cancelarSolicitudesDePropiedadMock(propertyId: string): number {
-  const activas = readMockCollection<SolicitudMock>('solicitudes', solicitudesElenco).filter(
-    (item) => item.propertyId === propertyId && (item.status === 'pendiente' || item.status === 'aceptada'),
-  )
+function rechazarSolicitudesDePropiedadMock(propertyId: string): number {
+  const rechazadas = solicitudesQueSeRechazanMock(propertyId)
   const respondedAt = ahoraMock()
-  activas.forEach((item) => saveMockRecord('solicitudes', { ...item, status: 'cancelada', respondedAt }))
-  return activas.length
+  rechazadas.forEach((item) =>
+    saveMockRecord('solicitudes', { ...item, status: 'rechazada', rejectionMessage: MOTIVO_RECHAZO_POR_BAJA, respondedAt }),
+  )
+  return rechazadas.length
+}
+
+/**
+ * Lo que el modal de eliminar necesita saber antes de confirmar (US-04).
+ * Vive acá y no en `shared-types`: es un dato de esta pantalla, no del back.
+ */
+export interface PrevisionBaja {
+  /** Cuántas solicitudes se van a rechazar (SOL-03). */
+  solicitudesQueSeRechazan: number
+  /** `true` si hay un contrato pendiente de firma: el back no deja dar de baja (PROP-08). */
+  contratoPendienteDeFirma: boolean
+}
+
+/**
+ * US-04 Eliminar mis propiedades — qué pasa si el locador da de baja la
+ * propiedad: cuántas solicitudes se rechazan y si un contrato pendiente de
+ * firma lo impide. El modal lo pide al abrirse.
+ * @backend GET /api/v1/solicitudes/recibidas?inmueble=:id   (existe · rol locador) → SolicitudResponse[]
+ *          GET /api/v1/inmuebles/:id/contratos               (existe · rol locador) → ContratosInmuebleResponse
+ *          Con los dos se aplica la regla de la baja (`seRechazaAlEliminar`):
+ *          el contrato de cada aceptada se busca por `id_solicitud`.
+ * @returns PrevisionBaja
+ * @throws {ServiceError} el error de cualquiera de los dos pedidos, sin traducir:
+ *   si falla, el modal no avisa nada y deja confirmar (el back igual decide).
+ *
+ * NOTA: la regla es la de `eliminar_inmueble_logico` (migración
+ * `20261207000000_us04_baja_rechaza_solicitudes.sql`): las pendientes y las
+ * aceptadas sin contrato vigente ni finalizado pasan a **rechazada** con el
+ * motivo "La propiedad fue dada de baja." y un aviso en las notificaciones de
+ * cada postulante. No hay mail (ninguna US lo pide hoy).
+ */
+export async function prepararBajaDePropiedad(propiedadId: string): Promise<PrevisionBaja> {
+  if (USE_MOCKS) {
+    await delay()
+    const propiedad = miPropiedadMock(propiedadId)
+    return {
+      solicitudesQueSeRechazan: solicitudesQueSeRechazanMock(propiedadId).length,
+      contratoPendienteDeFirma: tieneContratoPendienteDeFirmaMock(propiedad),
+    }
+  }
+  const [solicitudes, contratos] = await Promise.all([
+    apiRequest<SolicitudResponse[]>('/solicitudes/recibidas', { query: { inmueble: propiedadId } }),
+    apiRequest<ContratosInmuebleResponse>(`/inmuebles/${encodeURIComponent(propiedadId)}/contratos`),
+  ])
+  const seRechazan = solicitudes.filter((item) => {
+    if (item.estado !== 'pendiente' && item.estado !== 'aceptada') return false
+    // Una aceptada se conserva si alguno de sus contratos está vigente o finalizado.
+    const deLaSolicitud = contratos.contratos.filter((contrato) => contrato.id_solicitud === item.id)
+    const firmado = deLaSolicitud.find((contrato) => contrato.estado === 'vigente' || contrato.estado === 'finalizado')
+    return seRechazaAlEliminar(item.estado, firmado?.estado ?? deLaSolicitud[0]?.estado ?? null)
+  })
+  return {
+    solicitudesQueSeRechazan: seRechazan.length,
+    contratoPendienteDeFirma: contratos.contratos.some((contrato) => contrato.estado === 'pendiente_firma'),
+  }
 }
 
 /**
@@ -720,23 +815,24 @@ function cancelarSolicitudesDePropiedadMock(propertyId: string): number {
  * @backend DELETE /api/v1/inmuebles/:id   (existe · `develop` b7ebf48, 09/10 · token + rol
  *          locador; el dueño se valida en la función SQL `eliminar_inmueble_logico`)
  *          Baja LÓGICA: `inmueble.activo = false` y sus contratos `estado = 3`,
- *          `activo = false`. 200 sin `data`; 403 si no es suya; 404 si no existe
- *          o ya estaba dada de baja; 409 si está `alquilado` o `publicado/alquilado`.
+ *          `activo = false`. Desde el 07/12 (de99bd8) también **rechaza** las
+ *          solicitudes pendientes y las aceptadas sin contrato firmado, con un
+ *          aviso a cada postulante. 200 sin `data`; 403 si no es suya; 404 si no
+ *          existe o ya estaba dada de baja; 409 si está `alquilado` o
+ *          `publicado/alquilado`, o si tiene un contrato pendiente de firma.
  * @returns void
  * @throws {ServiceError} `not_found` con {@link MI_PROPIEDAD_NO_ENCONTRADA_MESSAGE}
  *   si no es suya o ya no existe; `conflict` con
- *   {@link PROPIEDAD_CON_CONTRATO_MESSAGE} si está alquilada (ver
- *   `propiedad.adapter.ts#errorDeEliminarPropiedad`); `unauthorized`,
+ *   {@link PROPIEDAD_CON_CONTRATO_MESSAGE} si está alquilada o
+ *   {@link PROPIEDAD_CON_CONTRATO_PENDIENTE_FIRMA_MESSAGE} si tiene un contrato
+ *   pendiente de firma (ver `propiedad.adapter.ts#errorDeEliminarPropiedad`); `unauthorized`,
  *   `validation`, `network` o `server` sin cambios.
  *
- * NOTA: en modo mock, al eliminar, las solicitudes `pendiente` y `aceptada`
- * de la propiedad pasan a `cancelada` (decisión del PO). En real no hay
- * solicitudes (el back no tiene el módulo).
+ * NOTA: en modo mock se aplica la misma regla que el back: se rechazan las
+ * solicitudes de `seRechazaAlEliminar`, con el mismo motivo (SOL-03).
  * TODO(backend): el 409 sale de `estado_alquiler`, no del contrato vigente
  * (`contrato.estado = 2`): una publicada o pausada con un contrato vigente se
  * eliminaría y su contrato quedaría finalizado (HANDOFF §10).
- * TODO(backend): cancelar las solicitudes activas y mandar un mail a cada
- * postulante, cuando exista el módulo de solicitudes.
  * TODO(backend): las fotos quedan en el bucket público (`fotos-propiedades`)
  * y sus URLs siguen abriendo; decidir si se borran o se mueven.
  */
@@ -744,9 +840,11 @@ export async function eliminarPropiedad(propiedadId: string): Promise<void> {
   if (USE_MOCKS) {
     await delay(800)
     const propiedad = miPropiedadMock(propiedadId)
-    if (tieneContratoVigenteMock(propiedad)) throw new ServiceError('conflict', PROPIEDAD_CON_CONTRATO_MESSAGE)
+    // Como el back: por el estado, no por el contrato (PROP-14).
+    if (estaAlquiladaMock(propiedad)) throw new ServiceError('conflict', PROPIEDAD_CON_CONTRATO_MESSAGE)
+    if (tieneContratoPendienteDeFirmaMock(propiedad)) throw new ServiceError('conflict', PROPIEDAD_CON_CONTRATO_PENDIENTE_FIRMA_MESSAGE)
     if (!saveMockRecord('propiedades', { ...propiedad, deletedAt: ahoraMock() })) throw new ServiceError('server', MOCK_STORAGE_FULL_MESSAGE)
-    cancelarSolicitudesDePropiedadMock(propiedadId)
+    rechazarSolicitudesDePropiedadMock(propiedadId)
     return
   }
   try {

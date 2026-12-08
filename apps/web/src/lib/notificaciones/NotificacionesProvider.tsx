@@ -111,9 +111,17 @@ export function NotificacionesProvider({ children }: { children: ReactNode }) {
   }, [userId, refrescar])
 
   // ─── Handlers ───────────────────────────────────────────────────────
+  /**
+   * Tocar un aviso: lo marca como leído y lleva a su pantalla (con cambio de
+   * rol si es de otro rol). NOT-03: si hay cambios sin guardar, se marca recién
+   * cuando la persona confirma que sale. Si elige "Seguir editando", el aviso
+   * queda sin leer, como antes de tocarlo. Un aviso sin destino se marca al
+   * momento.
+   */
   const abrir = useCallback(
     (aviso: Notificacion) => {
-      if (!aviso.leida) {
+      const marcarLeida = () => {
+        if (aviso.leida) return
         // Al momento en la campanita; el pedido no frena la navegación.
         setDatos((actual) =>
           actual
@@ -131,10 +139,14 @@ export function NotificacionesProvider({ children }: { children: ReactNode }) {
           .finally(refrescar)
       }
       const destino = enlaceDeNotificacion(aviso)
-      if (!destino) return
+      if (!destino) {
+        marcarLeida()
+        return
+      }
       const cambiaRol = aviso.rolDestino !== activeRole && roles.includes(aviso.rolDestino)
       confirmarSalida(
         () => {
+          marcarLeida()
           if (cambiaRol) switchRole(aviso.rolDestino)
           router.push(destino)
         },
@@ -177,6 +189,25 @@ export function useNotificaciones(): NotificacionesContextValue {
  */
 export function useRefrescarNotificaciones(): () => void {
   return useContext(NotificacionesContext)?.refrescar ?? sinAccion
+}
+
+/**
+ * MSJ-04 — Para un chat abierto (mensajes o reclamo): una "firma" del aviso
+ * `mensaje_nuevo` sin leer de esa conversación, o `null` si no hay. Cambia
+ * cuando llega un mensaje nuevo, y el chat se relee con un efecto sobre ella.
+ *
+ * NOTA: no agrega polling: reusa la consulta que la campanita ya hace cada
+ * {@link INTERVALO_MS} con la pestaña visible (y en cada cambio de ruta). Así
+ * el mensaje aparece en el chat como mucho un minuto después, al mismo tiempo
+ * que la campanita avisaría. Al releer, el back marca leído el aviso, la firma
+ * vuelve a `null` y el próximo mensaje crea un aviso nuevo (otra firma).
+ * Solo mira las {@link RECIENTES_CAMPANITA} más recientes. Fuera del provider, `null`.
+ */
+export function useAvisoMensajeNuevo(conversacionId: string | null): string | null {
+  const contexto = useContext(NotificacionesContext)
+  if (!contexto || !conversacionId) return null
+  const aviso = contexto.recientes.find((item) => item.tipo === 'mensaje_nuevo' && !item.leida && item.conversacionId === conversacionId)
+  return aviso ? `${aviso.id}|${aviso.fecha}|${aviso.cantidad}` : null
 }
 
 /** Función vacía estable para {@link useRefrescarNotificaciones}. */

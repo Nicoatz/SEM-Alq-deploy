@@ -38,17 +38,29 @@ interface PlaceholderScreenProps {
    * del Sprint 1 que todavía no se implementaron dicen en qué tanda llegan.
    */
   availableIn?: string
+  /** Título del estado vacío. Por defecto "En construcción". */
+  emptyTitle?: string
+  /** Texto del estado vacío; si se pasa, reemplaza al de `availableIn`. */
+  emptyDescription?: string
 }
 
 /**
  * Pantalla "En construcción" con el título de la ruta. La US que la va a
  * implementar queda en `data-user-story`, a la vista solo en el DOM.
  */
-export function PlaceholderScreen({ title, subtitle, breadcrumb, userStory, availableIn = 'un próximo sprint' }: PlaceholderScreenProps) {
+export function PlaceholderScreen({
+  title,
+  subtitle,
+  breadcrumb,
+  userStory,
+  availableIn = 'un próximo sprint',
+  emptyTitle = 'En construcción',
+  emptyDescription,
+}: PlaceholderScreenProps) {
   return (
     <div className={styles.wrap} data-testid="placeholder-screen" data-user-story={userStory}>
       <PageHeader title={title} subtitle={subtitle} breadcrumb={breadcrumb} />
-      <EmptyState title="En construcción" description={`Esta pantalla llega en ${availableIn}.`} />
+      <EmptyState title={emptyTitle} description={emptyDescription ?? `Esta pantalla llega en ${availableIn}.`} />
     </div>
   )
 }

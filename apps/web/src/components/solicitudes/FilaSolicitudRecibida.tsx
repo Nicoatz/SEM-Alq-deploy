@@ -19,7 +19,7 @@
  * - Aceptada: "Iniciar contrato" (US-05, Sprint 3), o "Continuar contrato" si
  *   ya hay un borrador; si ya originó un contrato o la propiedad tiene otro
  *   vigente o pendiente de firma, el motivo en lugar del botón. Además,
- *   Cancelar solicitud (US-38), si el back lo permite.
+ *   Cancelar solicitud (regla del PO, sin US), si el back lo permite.
  * - Rechazada o cancelada: Ver detalle.
  * Si la rechazó con un motivo (US-37), va debajo de la línea, truncado a 80
  * caracteres (US-36); el completo está en el detalle del postulante.

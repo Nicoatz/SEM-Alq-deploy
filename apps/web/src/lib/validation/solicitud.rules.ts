@@ -15,7 +15,7 @@
  * `components/mis-solicitudes/*`.
  */
 import type { FormRule } from 'antd'
-import type { EstadoSolicitud, GarantiaOfrecida, OcupacionPostulante, SolicitudNueva } from '@rentar/shared-types'
+import type { ContractStatus, EstadoSolicitud, GarantiaOfrecida, OcupacionPostulante, SolicitudNueva } from '@rentar/shared-types'
 
 /**
  * Largo máximo del mensaje opcional al locador (US-35 actualizada: "se puede
@@ -98,8 +98,8 @@ export interface TransicionSolicitud {
  * |---|---|---|---|---|
  * | aceptar | locador | pendiente | aceptada | US-37. Además, **una sola aceptada por propiedad** (ver {@link aceptadaDeLaPropiedad}). |
  * | rechazar | locador | pendiente | rechazada | US-37 (con motivo opcional, ≤ 200). |
- * | cancelar | locador | aceptada | cancelada | US-38 (Jira): "dar de baja una solicitud tras haberla aceptado inicialmente para considerar otros posibles locatarios". |
- * | cancelar | postulante | pendiente | cancelada | Sin US en Sprint 0 (mapa US-39): el locatario retira una solicitud que todavía no se respondió (Flujo de solicitudes · 04). |
+ * | cancelar | locador | aceptada | cancelada | sin US (regla del PO; la vieja US-38 lo pedía hasta ca95a64): "dar de baja una solicitud tras haberla aceptado inicialmente para considerar otros posibles locatarios". |
+ * | cancelar | postulante | pendiente | cancelada | US-38 Cancelar solicitud de alquiler (vigente desde ca95a64): el locatario retira una solicitud que todavía no se respondió (Flujo de solicitudes · 04). |
  *
  * NOTA: nada vuelve a `pendiente` (Flujo de solicitudes · 07): para volver a
  * intentar se crea una nueva. La aceptada no la puede cancelar el
@@ -123,22 +123,33 @@ export function puedeHacerAccion(accion: AccionSolicitud, actor: ActorSolicitud,
 }
 
 /**
- * `true` si ese actor puede cancelar una solicitud en ese estado: el locador
- * una aceptada (US-38) o el postulante una pendiente (sin US en Sprint 0).
+ * `true` si ese actor puede cancelar una solicitud en ese estado: el postulante
+ * una pendiente (US-38) o el locador una aceptada (sin US (regla del PO; la vieja US-38 lo pedía hasta ca95a64)).
  */
 export function puedeCancelar(estado: EstadoSolicitud, actor: ActorSolicitud): boolean {
   return puedeHacerAccion('cancelar', actor, estado)
 }
 
 /**
- * La solicitud aceptada de una propiedad, si hay una. Regla del PO (tanda 2
- * del Sprint 2): **una sola aceptada por propiedad**. Mientras haya una, no
- * se puede aceptar otra (409); el locador primero la cancela (US-38) y
- * vuelve a poder elegir. Aceptar NO rechaza a las demás: siguen pendientes.
+ * La solicitud aceptada que bloquea aceptar otra en la propiedad, si hay una.
+ * Regla del PO (tanda 2 del Sprint 2): **una sola aceptada por propiedad**.
+ * Mientras haya una, no se puede aceptar otra (409). Aceptar NO rechaza a las
+ * demás: siguen pendientes.
+ * Como el back (`aceptar_solicitud`, `20261207000001_us35_solicitudes_sin_duplicados.sql`),
+ * una aceptada cuyo contrato ya está **finalizado** no bloquea (SOL-10): bloquean
+ * las que no tienen contrato o lo tienen en borrador, pendiente de firma o vigente.
  * Recibe las solicitudes de UNA propiedad (de cualquier forma: elenco o vista).
+ * @param estadoContrato el del contrato de cada solicitud; por defecto, `contrato`
+ *   de la vista. Sin dato (`undefined`), la aceptada bloquea.
+ * TODO(backend): `/solicitudes/recibidas` no manda el estado del contrato, así que en
+ * real la vista no lo tiene y el aviso del botón bloquea con cualquier aceptada
+ * (el back igual deja aceptar y la pantalla se actualiza).
  */
-export function aceptadaDeLaPropiedad<T extends { status: EstadoSolicitud }>(solicitudesDeLaPropiedad: readonly T[]): T | undefined {
-  return solicitudesDeLaPropiedad.find((item) => item.status === 'aceptada')
+export function aceptadaDeLaPropiedad<T extends { status: EstadoSolicitud; contrato?: { status: ContractStatus } | null }>(
+  solicitudesDeLaPropiedad: readonly T[],
+  estadoContrato: (item: T) => ContractStatus | null | undefined = (item) => item.contrato?.status,
+): T | undefined {
+  return solicitudesDeLaPropiedad.find((item) => item.status === 'aceptada' && estadoContrato(item) !== 'finalizado')
 }
 
 /**

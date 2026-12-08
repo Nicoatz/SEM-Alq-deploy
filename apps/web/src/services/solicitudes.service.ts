@@ -7,7 +7,7 @@
  * `lib/mocks/solicitudes.mock.ts` más lo enviado en el navegador) y la real
  * contra `apps/api`; el interruptor es `NEXT_PUBLIC_USE_MOCKS`.
  * Cubre: US-35 Enviar solicitud de alquiler, US-36 Consultar solicitudes,
- * US-37 Aceptar o rechazar y US-38 Cancelar (numeración de Jira).
+ * US-37 Aceptar o rechazar y US-38 Cancelar solicitud (el locatario; vigente desde ca95a64).
  *
  * NOTA: todas las rutas existen en el back desde el 12/10 (`develop`,
  * `apps/api/src/routes/v1/solicitudes.routes.ts`). Las diferencias con lo que
@@ -20,8 +20,8 @@
  *
  * Quién lo usa: el detalle público de la propiedad (`/propiedad/[id]`),
  * `/panel/mis-solicitudes`, `/panel/solicitudes`, `panel.service.ts`
- * (solicitudes pendientes del locador) y el modal de eliminar del detalle del
- * locador (US-04, `contarSolicitudesQueSeCancelan`).
+ * (solicitudes pendientes del locador). El modal de eliminar (US-04) cuenta
+ * las que se rechazan con `propiedades.service#prepararBajaDePropiedad`.
  */
 import type { EstadoSolicitud, PreparacionSolicitud, Solicitud, SolicitudNueva } from '@rentar/shared-types'
 import { solicitudes as solicitudesElenco, type PropiedadMock, type SolicitudMock } from '@/lib/mocks'
@@ -35,7 +35,6 @@ import {
   normalizarMensajeSolicitud,
   SOLICITUD_MENSAJE_RECHAZO_LARGO_MESSAGE,
   SOLICITUD_MENSAJE_RECHAZO_MAX,
-  textoYaAceptaste,
   transicionSolicitud,
   type AccionSolicitud,
   type ActorSolicitud,
@@ -47,6 +46,8 @@ import {
   errorDeListarSolicitudes,
   errorDePrepararSolicitud,
   preparacionResponseToPreparacion,
+  PROPIEDAD_CON_SOLICITUD_ACEPTADA_MESSAGE,
+  PROPIEDAD_DADA_DE_BAJA_MESSAGE,
   PROPIEDAD_NO_SOLICITABLE_MESSAGE,
   PUBLICACION_NO_DISPONIBLE_MESSAGE,
   SOLICITUD_DUPLICADA_MESSAGE,
@@ -103,7 +104,7 @@ export const avisaPorMail: boolean = USE_MOCKS
 export const muestraCanceladas: boolean = USE_MOCKS
 
 /**
- * `true` si el locador puede dar de baja una solicitud aceptada (US-38).
+ * `true` si el locador puede dar de baja una solicitud aceptada (sin US (regla del PO; la vieja US-38 lo pedía hasta ca95a64)).
  * TODO(backend): `PATCH /:id/cancelar` solo deja cancelar al postulante una
  * pendiente; el locador recibe 404 (HANDOFF §7, brecha 1). En real se oculta
  * el botón y se avisa (decisión del PO, tanda 5).
@@ -194,7 +195,7 @@ function cambiarEstadoMock(
 ): Solicitud {
   const transicion = transicionSolicitud(accion, actor, solicitud.status)
   if (!transicion) {
-    // La única que parte de `aceptada` es la cancelación del locador (US-38).
+    // La única que parte de `aceptada` es la cancelación del locador (sin US: regla del PO).
     const message = accion === 'cancelar' && actor === 'locador' ? SOLICITUD_YA_NO_ACEPTADA_MESSAGE : SOLICITUD_YA_NO_PENDIENTE_MESSAGE
     throw new ServiceError('conflict', message)
   }
@@ -316,8 +317,9 @@ export async function prepararSolicitud(propertyId: string): Promise<Preparacion
  * TODO(backend): al crear la solicitud, mandar un mail al locador con el
  * nombre del postulante y el mensaje, si lo hay (US-35, cuarto criterio).
  * El back no lo manda todavía.
- * TODO(backend): el `POST` no valida que la propiedad siga publicada (solo
- * lo hace `/preparar`) ni las garantías exigidas (HANDOFF §7).
+ * NOTA: desde de99bd8 el `POST` valida que la propiedad siga recibiendo
+ * solicitudes (409, SOL-01) y desde 7112eda no deja dos activas (índice único).
+ * TODO(backend): no valida las garantías exigidas (no existen en ninguna capa, S6).
  */
 export async function enviarSolicitud(nueva: SolicitudNueva): Promise<Solicitud> {
   const normalizada: SolicitudNueva = {
@@ -442,7 +444,7 @@ export async function listarSolicitudesRecibidas(filtros: { estado?: EstadoSolic
   if (USE_MOCKS) {
     await delay()
     const userId = requireSessionUserId()
-    // Con las eliminadas: el locador conserva el historial (canceladas al eliminar, US-04).
+    // Con las eliminadas: el locador conserva el historial (rechazadas al eliminar, US-04).
     const propias = new Set(readPropiedadesMockConBorradas().filter((item) => item.ownerId === userId).map((item) => item.id))
     return readSolicitudesMock()
       .filter((item) => propias.has(item.propertyId) && (!filtros.estado || item.status === filtros.estado))
@@ -507,31 +509,6 @@ export async function contarMisSolicitudesPendientes(excluirPropiedadId?: string
   return items.filter((item) => String(item.inmueble.id) !== excluirPropiedadId).length
 }
 
-// ─── Eliminar la propiedad (US-04) ──────────────────────────────────────
-
-/**
- * US-04 Eliminar mis propiedades — cuántas solicitudes `pendiente` o
- * `aceptada` de una propiedad del locador se cancelarían al eliminarla. El
- * modal de eliminar avisa "Las N solicitudes … se van a cancelar" (decisión
- * del PO) solo si hay alguna.
- * @backend ninguno: lo resuelve la rama mock. En real devuelve 0.
- * @returns la cantidad (0 si no hay)
- *
- * NOTA: en real es 0 porque `DELETE /inmuebles/:id` no cancela las
- * solicitudes de la propiedad (decisión del PO, tanda 5: queda así hasta que
- * el back lo haga). Así el modal no promete una cancelación ni un mail que
- * nadie hace.
- * TODO(backend): que el `DELETE` cancele las activas y avise a cada
- * postulante; esto pasa a pedirlas con `GET /solicitudes/recibidas?inmueble=:id`.
- */
-export async function contarSolicitudesQueSeCancelan(propiedadId: string): Promise<number> {
-  if (USE_MOCKS) {
-    const recibidas = await listarSolicitudesRecibidas()
-    return recibidas.filter((item) => item.property.id === propiedadId && esSolicitudActiva(item.status)).length
-  }
-  return 0
-}
-
 // ─── Aceptar o rechazar (US-37) ─────────────────────────────────────────
 
 /** Rama mock: la solicitud y quién es el usuario en sesión para ella (dueño de la propiedad o postulante), o `not_found`. */
@@ -558,11 +535,13 @@ function solicitudRecibidaMock(solicitudId: string): SolicitudMock {
  * @backend PATCH /api/v1/solicitudes/:id/aceptar   (existe) → SolicitudResponse
  * @returns Solicitud (`aceptada`)
  * @throws {ServiceError} `not_found` si no es una solicitud suya; `conflict`
- *   si ya no está pendiente (la cancelaron mientras miraba) o si la
- *   propiedad ya tiene otra aceptada.
+ *   si ya no está pendiente (la cancelaron mientras miraba), si la propiedad
+ *   fue dada de baja o si ya tiene otra aceptada, cada uno con su texto
+ *   (`errorDeAccionSolicitud`, SOL-02).
  * TODO(backend): mandar un mail al locatario avisando que se aceptó (US-37).
- * TODO(backend): el back no controla que la propiedad ya tenga otra aceptada
- * ni cambia el estado del inmueble (HANDOFF §7): la regla la sostiene el front.
+ * NOTA: desde 7112eda el back controla "una sola aceptada" (409
+ * `PROPIEDAD_CON_SOLICITUD_ACEPTADA`) y bloquea el inmueble al aceptar. No cambia
+ * el estado del inmueble.
  * NOTA: una sola aceptada por propiedad (regla del PO, tanda 2 del Sprint 2,
  * `aceptadaDeLaPropiedad`): para aceptar a otro postulante, el locador
  * primero cancela la aceptada (US-38). Aceptar no rechaza las otras
@@ -572,9 +551,15 @@ export async function aceptarSolicitud(solicitudId: string): Promise<Solicitud> 
   if (USE_MOCKS) {
     await delay()
     const solicitud = solicitudRecibidaMock(solicitudId)
-    const otras = readSolicitudesMock().filter((item) => item.propertyId === solicitud.propertyId && item.id !== solicitud.id)
-    const aceptada = aceptadaDeLaPropiedad(otras)
-    if (aceptada && solicitud.status === 'pendiente') throw new ServiceError('conflict', textoYaAceptaste(aceptada.applicantName))
+    // Mismo orden y mismos textos que el back: primero que siga pendiente (lo
+    // resuelve `cambiarEstadoMock`), después la baja y la otra aceptada (SOL-02).
+    if (solicitud.status === 'pendiente') {
+      const propiedad = readPropiedadesMockConBorradas().find((item) => item.id === solicitud.propertyId)
+      if (propiedad?.deletedAt) throw new ServiceError('conflict', PROPIEDAD_DADA_DE_BAJA_MESSAGE)
+      const otras = readSolicitudesMock().filter((item) => item.propertyId === solicitud.propertyId && item.id !== solicitud.id)
+      // SOL-10: una aceptada con el contrato finalizado no bloquea, como en el back.
+      if (aceptadaDeLaPropiedad(otras, (item) => contratoDeSolicitudMock(item.id)?.status)) throw new ServiceError('conflict', PROPIEDAD_CON_SOLICITUD_ACEPTADA_MESSAGE)
+    }
     return cambiarEstadoMock(solicitud, 'aceptar', 'locador')
   }
   return cambiarEstadoReal(solicitudId, 'aceptar', 'locador-lista')
@@ -607,19 +592,19 @@ export async function rechazarSolicitud(solicitudId: string, mensaje?: string | 
   return cambiarEstadoReal(solicitudId, 'rechazar', 'locador-lista', motivo ? { mensaje_rechazo: motivo } : undefined)
 }
 
-// ─── Cancelar (US-38 y sin US en Sprint 0) ──────────────────────────────
+// ─── Cancelar (US-38, y la del locador sin US) ──────────────────────────
 
 /**
  * US-38 Cancelar solicitud de alquiler — pasa una solicitud a `cancelada`.
  * Una sola ruta para los dos casos; el back decide según quién llama y el
  * estado (`TRANSICIONES_SOLICITUD`):
- * - **Locador + aceptada** (US-38, Jira: "dar de baja una solicitud tras
- *   haberla aceptado inicialmente para considerar otros posibles
- *   locatarios"). Desde Solicitudes recibidas. Después puede aceptar a otro
- *   postulante (una sola aceptada por propiedad).
- * - **Postulante + pendiente**: sin US en Sprint 0 (mapa US-39). El
- *   locatario retira una solicitud que todavía no se respondió, desde Mis
- *   solicitudes (Flujo de solicitudes · 04).
+ * - **Postulante + pendiente** (US-38 vigente, desde ca95a64: "Como locatario
+ *   quiero dar de baja una solicitud de alquiler"). El locatario retira una
+ *   solicitud que todavía no se respondió, desde Mis solicitudes (Flujo de
+ *   solicitudes · 04), con confirmación previa.
+ * - **Locador + aceptada** (sin US (regla del PO; la vieja US-38 lo pedía hasta ca95a64): "dar de baja una solicitud tras haberla
+ *   aceptado inicialmente para considerar otros posibles locatarios"). Desde
+ *   Solicitudes recibidas. Después puede aceptar a otro postulante.
  * Cualquier otra combinación: `conflict` (409) si es parte de la solicitud
  * pero el estado no corresponde; `not_found` si no es parte.
  * @backend PATCH /api/v1/solicitudes/:id/cancelar   (existe) → SolicitudResponse
@@ -630,9 +615,10 @@ export async function rechazarSolicitud(solicitudId: string, mensaje?: string | 
  * datos sensibles), porque la firma no dice quién llama: las pantallas toman
  * de la respuesta solo el estado y la fecha.
  * TODO(backend): el back solo deja cancelar al postulante una pendiente; el
- * locador que cancela una aceptada (US-38) recibe 404 (HANDOFF §7, brecha 1).
- * TODO(backend): si cancela el locador, mandar un mail al locatario avisando
- * la cancelación (US-38).
+ * locador que cancela una aceptada recibe 404 (HANDOFF §7, brecha 1). Ninguna US
+ * vigente lo pide: lo tiene que definir el PO (S3 del análisis).
+ * TODO(backend): si cancela el locador, mandar un mail al locatario avisando la
+ * cancelación (lo pedía la vieja US-38).
  */
 export async function cancelarSolicitud(solicitudId: string): Promise<Solicitud> {
   if (USE_MOCKS) {

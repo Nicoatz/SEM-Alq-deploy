@@ -19,6 +19,10 @@
  *   borrador (se ve el conteo antes de aplicar).
  * - Los chips y el orden se aplican al instante.
  *
+ * Cada búsqueda que trae resultados se registra para el reporte de uso del
+ * administrador (US-29, USR-04: `eventos.service#registrarBusqueda`), una vez por
+ * cada combinación de filtros: cambiar de página o de orden no cuenta de nuevo.
+ *
  * De dónde saca los datos: `services/propiedades.service.ts`
  * (`buscarPropiedades`, `contarPropiedades`, `listarUbicaciones`), llamado
  * desde el navegador: así también aparecen las propiedades creadas en el
@@ -37,6 +41,7 @@ import { characteristicOptions } from '@/lib/catalogs/characteristics'
 import { esOrdenBusqueda, FILTROS_INICIALES, ORDEN_OPCIONES } from '@/lib/search/busqueda'
 import { escribirBusqueda, leerBusqueda, type EstadoBusqueda } from '@/lib/search/busquedaParams'
 import { chipsFiltros, type ChipFiltro } from '@/lib/search/filtrosActivos'
+import { registrarBusqueda } from '@/services/eventos.service'
 import { buscarPropiedades, contarPropiedades, listarUbicaciones } from '@/services/propiedades.service'
 import { ChipsFiltros } from './ChipsFiltros'
 import { ResultadosCargando, ResultadosError, ResultadosGrilla, SinResultados } from './ResultadosBusqueda'
@@ -102,6 +107,8 @@ export function BuscarPropiedades() {
         if (cancelado) return
         setResultado({ key: busquedaKey, data, error: false })
         setUltimoConDatos(data)
+        // US-29: "búsqueda exitosa" = la que respondió, aunque no tenga resultados.
+        registrarBusqueda(JSON.stringify(aplicada.filtros))
       })
       .catch(() => {
         if (!cancelado) setResultado({ key: busquedaKey, data: null, error: true })

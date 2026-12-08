@@ -54,14 +54,16 @@ const PERFIL_SIN_RED_MESSAGE = 'No pudimos conectarnos con el servidor. Revisá 
  *   sin código (los 10 dígitos del seed) queda tal cual, sin inventar el 54
  *   (`telefonoDelBack`; brecha de datos en HANDOFF §7).
  * - `roles`: los del back, traducidos con `rolDtoToUserRole`. US-20: "todo
- *   usuario es locatario", así que se agrega si el back no lo manda.
+ *   usuario es locatario", así que se agrega si el back no lo manda. Salvo el
+ *   administrador (US-29): el back no le da el rol locatario (los reclamos le
+ *   responden 403), así que su perfil no lo muestra (USR-07).
  * - `identityLock`: de `bloqueo_identidad` (`codigo` → `contractCode`,
  *   `estado` → `contractStatus`); `null` si no hay contrato que bloquee. Así
  *   la pantalla avisa ANTES de editar (US-21: "se debe explicar el motivo").
  */
 export function perfilResponseToPerfil(dto: PerfilResponse): PerfilUsuario {
   const roles = dto.roles.map(rolDtoToUserRole).filter((role): role is UserRole => role !== null)
-  if (!roles.includes('locatario')) roles.push('locatario')
+  if (!roles.includes('locatario') && !roles.includes('admin')) roles.push('locatario')
   return {
     id: String(dto.id),
     nombre: dto.nombre,

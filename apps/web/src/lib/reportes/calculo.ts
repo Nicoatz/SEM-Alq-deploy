@@ -19,8 +19,9 @@
  *
  * Quién lo usa: la rama mock de `services/reportes.service.ts`.
  */
-import type { FiltrosReporteCobros, MesReporte, PeriodoFila, PropiedadReporte, ReporteCobros, ResumenReporte } from '@rentar/shared-types'
+import type { FiltrosReporteCobros, MesReporte, PeriodoFila, PropiedadReporte, ResumenReporte } from '@rentar/shared-types'
 import { contarMeses, limitesDelRango, mesesDelRango, rangoAnterior } from './rango'
+import { ACLARACION_MESES_FUTUROS, type ReporteCobrosConAvisos } from './tipos'
 
 /** Redondea a centavos, como el back. */
 function redondear(valor: number): number {
@@ -90,7 +91,7 @@ function armarPropiedades(periodos: readonly PeriodoFila[]): PropiedadReporte[] 
  * @param mesActual Mes de hoy, `AAAA-MM`: de ahí salen los rangos predefinidos.
  * @throws {Error} Si el rango personalizado no es válido (ver `rango.ts`).
  */
-export function armarReporte(periodos: readonly PeriodoFila[], filtros: FiltrosReporteCobros, mesActual: string): ReporteCobros {
+export function armarReporte(periodos: readonly PeriodoFila[], filtros: FiltrosReporteCobros, mesActual: string): ReporteCobrosConAvisos {
   const { desde, hasta } = limitesDelRango(filtros, mesActual)
   const delRango = periodosDelRango(periodos, desde, hasta, filtros.propiedadId)
   const anterior = rangoAnterior(desde, hasta)
@@ -116,5 +117,9 @@ export function armarReporte(periodos: readonly PeriodoFila[], filtros: FiltrosR
     meses: armarMeses(delRango, desde, hasta),
     propiedades: armarPropiedades(delRango),
     sinDatos: delRango.length === 0,
+    // Como el back (COB-08): la aclaración solo si el rango pasa del mes en curso.
+    aclaracionMesesFuturos: hasta > mesActual ? ACLARACION_MESES_FUTUROS : null,
+    // El elenco no tiene períodos incoherentes: el back los cuenta y acá siempre es 0.
+    periodosOmitidos: 0,
   }
 }

@@ -39,6 +39,7 @@ import {
   reglasTelefonoSolicitud,
   SOLICITUD_MENSAJE_MAX,
 } from '@/lib/validation/solicitud.rules'
+import { avisaPorMail } from '@/services/solicitudes.service'
 import styles from './SolicitarAlquilerModal.module.css'
 
 /** Props de {@link FormularioSolicitud}. */
@@ -246,8 +247,10 @@ export function FormularioSolicitud({ propiedad, perfil, exigidas, nombreDueno, 
       <section className={styles.before}>
         <h3 className={styles.beforeTitle}>Antes de enviar</h3>
         <p className={styles.beforeText}>
+          {/* Como el éxito del modal: el mail solo si existe (`avisaPorMail`, hoy solo en mock); en real el
+              aviso llega a las notificaciones del dueño (`solicitud_recibida`, US-22). */}
           Enviás una solicitud {nombreDueno ? `a ${nombreDueno}` : 'al dueño'} por {propiedad.address}. Va a ver tus datos y lo que completaste acá, y le llega un
-          aviso por mail. Podés cancelarla mientras esté pendiente.
+          aviso {avisaPorMail ? 'por mail' : 'en sus notificaciones'}. Podés cancelarla mientras esté pendiente.
         </p>
         {/* US-35: "se debe aceptar lo que implica el envío de la solicitud". */}
         <Form.Item name="acepto" valuePropName="checked" rules={reglasAceptacion} className={styles.sinLabel}>

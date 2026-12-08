@@ -12,7 +12,16 @@
  */
 import type { FormRule } from 'antd'
 import dayjs from 'dayjs'
-import type { AdjustmentIndex, CharacteristicKey, EstadoPublicacionAlta, FotoNueva, MedioPagoConRecargo, PropertyType } from '@rentar/shared-types'
+import type {
+  AdjustmentIndex,
+  CharacteristicKey,
+  ContractStatus,
+  EstadoPublicacionAlta,
+  EstadoSolicitud,
+  FotoNueva,
+  MedioPagoConRecargo,
+  PropertyType,
+} from '@rentar/shared-types'
 import { RECARGO_MAXIMO_PCT } from '@/lib/catalogs/propiedad'
 import { hoy } from '@/lib/utils/fechas'
 
@@ -89,8 +98,12 @@ export const FOTO_TIPOS_ACEPTADOS = ['image/jpeg', 'image/png']
 export const M2_MINIMO = 10
 /** Tope de superficie (Alta · 06). */
 export const M2_MAXIMO = 2000
-/** Descripción: el contador del diseño. */
-export const DESCRIPCION_MAXIMO = 1200
+/**
+ * Descripción: tope de la columna `inmueble.descripcion` (`VARCHAR(500)`, migración init). El diseño
+ * mostraba 1200, pero con más de 500 la base rechaza el alta o la edición (PROP-04).
+ * TODO(backend): el back no valida el largo y el exceso sale como 500 "error inesperado".
+ */
+export const DESCRIPCION_MAXIMO = 500
 /** Interés diario de mora: tope razonable para evitar un tipeo de más. */
 export const INTERES_DIARIO_MAXIMO = 5
 
@@ -121,6 +134,8 @@ export const MENSAJES_ALTA = {
   diasGracia: 'Si cobrás interés por día, indicá los días de gracia.',
   mediosPago: 'Habilitá al menos un medio de pago.',
   recargo: `El recargo va de 0 a ${RECARGO_MAXIMO_PCT} %.`,
+  // Corto a propósito: va al lado del contador del campo y en 390 px un texto largo se le superpone.
+  descripcionLarga: `Usá hasta ${DESCRIPCION_MAXIMO} caracteres.`,
 } as const
 
 // ─── Reglas por campo (antd Form) ───────────────────────────────────────
@@ -162,6 +177,13 @@ export function reglasDormitorios(tipo: PropertyType | undefined, ambientes: num
     { type: 'number', max: Math.max(1, ambientes - 1), message: MENSAJES_ALTA.dormitoriosMaximo },
   ]
 }
+
+/**
+ * Descripción opcional, con el tope de la base (PROP-04). El campo no recorta (decisión del PO: que
+ * nadie pierda texto sin enterarse): con más de 500 caracteres, escritos o pegados, avisa esta regla
+ * y no se guarda. Cubre también un texto guardado antes con más de 500 (por ejemplo, en el mock).
+ */
+export const reglasDescripcion: FormRule[] = [{ max: DESCRIPCION_MAXIMO, message: MENSAJES_ALTA.descripcionLarga }]
 
 /** US-01: "Se debe indicar la cantidad de baños" y "0 o menos baños (falla)". */
 export const reglasBanos: FormRule[] = [{ type: 'number', min: 1, message: MENSAJES_ALTA.banos }]
@@ -325,8 +347,24 @@ export function puedeEditar(detalle: { activeContract: unknown }): boolean {
  * `true` si la propiedad se puede eliminar (US-04): no tiene contrato
  * vigente (decisión del PO, tanda 3 del Sprint 2). El botón no se esconde:
  * con contrato, abre el aviso que explica por qué no se puede.
+ * NOTA: `activeContract` sale de `estado_alquiler` y no ve un contrato
+ * pendiente de firma (el back también lo bloquea, PROP-08). Ese caso lo
+ * resuelve el modal al abrirse, con `prepararBajaDePropiedad`.
  */
 export function puedeEliminar(detalle: { activeContract: unknown }): boolean {
   return detalle.activeContract === null
+}
+
+/**
+ * `true` si una solicitud se rechaza al dar de baja su propiedad (US-04). La
+ * misma regla que la función SQL `eliminar_inmueble_logico` (migración
+ * `20261207000000_us04_baja_rechaza_solicitudes.sql`): las pendientes, y las
+ * aceptadas cuyo contrato no está vigente ni finalizado (sin contrato, o con
+ * un borrador). Las demás se conservan como están.
+ * @param estadoContrato el del contrato que salió de esa solicitud; `null` si no hay.
+ */
+export function seRechazaAlEliminar(estadoSolicitud: EstadoSolicitud, estadoContrato: ContractStatus | null): boolean {
+  if (estadoSolicitud === 'pendiente') return true
+  return estadoSolicitud === 'aceptada' && estadoContrato !== 'vigente' && estadoContrato !== 'finalizado'
 }
 

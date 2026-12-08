@@ -691,7 +691,11 @@ export interface ContratoDetalleApiResponse {
     dias_gracia: number | null
     interes_por_dia: number | null
   }
-  /** NOTA: el front no lo usa: las fechas salen de `calendarioAjustes` y el monto es siempre "a definir" (decisión del PO). */
+  /**
+   * El calendario con el monto de cada ajuste ya aplicado (US-11, Argly desde 2a08a3d) y
+   * `null` en los que faltan. `null` entero si el contrato es "Sin ajuste". Lo usa
+   * `CalendarioAjustes` (COB-01).
+   */
   calendario_ajustes: { fecha: string; tipo: 'inicio' | 'ajuste'; monto: number | null }[] | null
   firmas: FirmasApiDto
   pdf: ContratoPdfDto | null
@@ -720,6 +724,8 @@ export interface ContratoEnviadoResponse {
  * Los de US-05 al enviar (`contrato-envio.validacion.ts`): 400 `FALTA_CONFIRMAR_REVISION`,
  * `FALTA_PDF`, `FALTAN_CONDICIONES`, `FALTAN_PARTES`, `FECHA_INICIO_VENCIDA` y 409
  * `CONTRATO_NO_BORRADOR`.
+ * Y uno que no es 409: 502 `FIRMAS_NO_VERIFICADAS` (desde 5dd1274, rechazar y reabrir
+ * sincronizan con DocuSign antes de actuar y cortan si DocuSign no responde). CON-09.
  */
 export type CodigoErrorContrato =
   | 'SOLICITUD_NO_ACEPTADA'
@@ -738,6 +744,7 @@ export type CodigoErrorContrato =
   | 'CONTRATO_NO_PENDIENTE'
   | 'YA_FIRMO'
   | 'SOBRE_NO_DISPONIBLE'
+  | 'FIRMAS_NO_VERIFICADAS'
 
 // ─── Firma de contratos (US-07) · EXISTE ────────────────────────────────
 // Firma embebida en DocuSign (develop, 10/11). Copia de `apps/api/src/dtos/contrato.dto.ts`
@@ -1219,9 +1226,83 @@ export interface ReporteCobrosResponse {
     cobrabilidad: number
     /** Porcentaje contra el rango anterior del mismo largo; `null` si antes no se cobró nada. */
     variacion_cobrado: number | null
+    /**
+     * Períodos que el back dejó afuera por datos incoherentes (estado y cobro que no
+     * cierran, o una fecha de cobro inválida), del rango y del anterior. Normalmente 0.
+     */
+    periodos_inconsistentes_omitidos: number
   }
   mensual: MesReporteCobrosResponse[]
   por_propiedad: PropiedadReporteCobrosResponse[]
   cantidad_propiedades: number
   sin_datos: boolean
+  /** Texto para los meses posteriores al actual; `null` si el rango no llega más allá del mes en curso. */
+  aclaracion_meses_futuros: string | null
+}
+
+// ─── Reporte de uso del administrador (US-29) · EXISTE ─────────────────────
+// Copia de `apps/api/src/dtos/reporte-uso.dto.ts`. Contrato en `docs/api-endpoints.md`,
+// "Reportes de uso (US-29)".
+
+/**
+ * `data` de `GET /api/v1/admin/reportes/uso` (Bearer + rol `administrador`). Sin
+ * parámetros: el período (los últimos 6 meses, el actual incluido) lo arma el back.
+ * Copia de `ReporteUsoDTO`.
+ */
+export interface ReporteUsoResponse {
+  /** ISO del momento en que se calculó. */
+  generado_en: string
+  periodo: {
+    /** `AAAA-MM`. */
+    desde: string
+    /** `AAAA-MM`: el mes en curso. */
+    hasta: string
+    dias_transcurridos_mes_actual: number
+    dias_totales_mes_actual: number
+    mes_actual_incompleto: boolean
+    /** `true` si alguna métrica no tiene datos desde el inicio del período. */
+    datos_historicos_incompletos: boolean
+    /** Métricas que el back todavía no registra (por ejemplo, las búsquedas antes de USR-04). */
+    fuentes_no_instrumentadas: string[]
+  }
+  totales: {
+    usuarios_registrados: number
+    propiedades_publicadas: number
+    contratos_vigentes: number
+    pagos_procesados_mes: number
+  }
+  actividad: {
+    /** Último mes contra el anterior; `null` si el anterior fue 0 (y el último no). */
+    variaciones: { altas_pct: number | null; publicaciones_pct: number | null; contratos_firmados_pct: number | null }
+    /** Seis meses en orden, el último es el actual. */
+    meses: { mes: string; altas: number; publicaciones: number; contratos_firmados: number }[]
+  }
+  beneficios: {
+    /** `null` si no hay casos con las dos fechas. */
+    dias_promedio_aceptacion_a_firma: number | null
+    casos_con_fechas_validas: number
+    contratos_firma_remota: number
+    contratos_firmados: number
+    /** 0 a 100, con dos decimales. */
+    porcentaje_firma_remota: number
+  }
+  embudo: {
+    visitantes_buscaron: number
+    usuarios_registrados: number
+    usuarios_con_solicitud: number
+    solicitudes_aceptadas: number
+    contratos_firmados: number
+    contratos_con_garante: number
+  }
+}
+
+/**
+ * Cuerpo de `POST /api/v1/eventos/uso/busqueda` (público). Los dos son UUID (v1 a v8):
+ * el back guarda solo un HMAC de `visitor_id` y deduplica por `idempotency_key` y por
+ * visitante cada 30 minutos. Responde 202 sin `data`. Copia de lo que valida
+ * `evento-uso.controller.ts`.
+ */
+export interface EventoBusquedaRequest {
+  visitor_id: string
+  idempotency_key: string
 }

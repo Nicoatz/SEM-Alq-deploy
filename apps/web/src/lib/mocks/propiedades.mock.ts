@@ -87,6 +87,17 @@ export interface AlquilerMock {
   deposit?: number | null
   /** Garantes del contrato (US-27). Opcional, por lo mismo. Datos del elenco, solo mock. */
   guarantors?: GaranteContrato[]
+  /**
+   * Monto con el que arrancó el contrato, antes de los ajustes. Opcional: sin
+   * él, el detalle muestra "Sin dato" (no se inventa).
+   */
+  initialAmount?: number
+  /**
+   * Ajustes por índice que "el back" ya aplicó (US-11, el cron de Argly), del
+   * más viejo al más nuevo: la fecha desde la que rige y el monto nuevo. El
+   * último coincide con `currentAmount`. Para ver en mock el caso de COB-01.
+   */
+  appliedAdjustments?: { date: string; amount: number }[]
 }
 
 /**
@@ -170,10 +181,12 @@ export interface PropiedadMock {
 
 /**
  * Cada cuántos meses se ajusta, según el índice: el ICL una vez por año; el
- * IPC, en los contratos del elenco, cada cuatro meses.
+ * IPC, cada tres meses (trimestral).
+ * NOTA (COB-20, 08/12): antes el IPC iba cada cuatro meses, una periodicidad que
+ * el back no acepta (`trimestral`, `semestral` o `anual`).
  */
 function everyMonthsFor(index: AdjustmentIndex): number {
-  return index === 'ICL' ? 12 : 4
+  return index === 'ICL' ? 12 : 3
 }
 
 /**
@@ -291,6 +304,9 @@ const elenco: PropiedadMock[] = [
       tenantName: 'Tomás Bianchi',
       tenantUserId: null,
       startDate: '2025-03-01',
+      // COB-01: ICL anual, con el ajuste del 01/03/2026 ya aplicado ($380.000 → $520.000).
+      initialAmount: 380000,
+      appliedAdjustments: [{ date: '2026-03-01', amount: 520000 }],
       endDate: '2028-02-29',
       currentAmount: 520000,
       // ICL anual desde marzo de 2025.
@@ -382,7 +398,7 @@ const elenco: PropiedadMock[] = [
     priceMonthly: 385000,
     expenses: 62000,
     adjustmentIndex: 'IPC',
-    adjustmentEveryMonths: 4,
+    adjustmentEveryMonths: 3,
     paymentMethods: [TRANSFERENCIA, MP_DEBITO],
     dailyInterestPct: 0.5,
     graceDays: 5,
@@ -423,7 +439,7 @@ const elenco: PropiedadMock[] = [
     priceMonthly: 460000,
     expenses: 58000,
     adjustmentIndex: 'IPC',
-    adjustmentEveryMonths: 4,
+    adjustmentEveryMonths: 3,
     paymentMethods: [TRANSFERENCIA],
     dailyInterestPct: 0.5,
     graceDays: 5,
@@ -437,8 +453,8 @@ const elenco: PropiedadMock[] = [
       startDate: '2025-07-01',
       endDate: '2028-06-30',
       currentAmount: 460000,
-      // IPC cada 4 meses desde julio de 2025: nov-25, mar-26, jul-26, nov-26.
-      nextAdjustmentDate: '2026-11-01',
+      // IPC trimestral desde julio de 2025: oct-25, ene-26, abr-26, jul-26, oct-26.
+      nextAdjustmentDate: '2026-10-01',
     },
   },
   {
@@ -519,7 +535,7 @@ const elenco: PropiedadMock[] = [
     priceMonthly: 450000,
     expenses: 15000,
     adjustmentIndex: 'IPC',
-    adjustmentEveryMonths: 4,
+    adjustmentEveryMonths: 3,
     paymentMethods: [TRANSFERENCIA, EFECTIVO],
     dailyInterestPct: null,
     graceDays: null,
@@ -598,7 +614,7 @@ const elenco: PropiedadMock[] = [
     priceMonthly: 510000,
     expenses: 0,
     adjustmentIndex: 'IPC',
-    adjustmentEveryMonths: 4,
+    adjustmentEveryMonths: 3,
     paymentMethods: [TRANSFERENCIA],
     dailyInterestPct: 0.5,
     graceDays: 5,
@@ -613,11 +629,17 @@ const elenco: PropiedadMock[] = [
       startDate: '2025-12-01',
       endDate: '2028-11-30',
       currentAmount: 510000,
-      // IPC cada 4 meses desde diciembre de 2025: abr-26, ago-26, dic-26.
+      // IPC trimestral desde diciembre de 2025: mar-26, jun-26, sep-26, dic-26.
       nextAdjustmentDate: '2026-12-01',
+      // COB-01: los tres ajustes de 2026 ya aplicados por "el back" (el de dic-26 todavía no).
+      initialAmount: 360000,
+      appliedAdjustments: [
+        { date: '2026-03-01', amount: 400000 },
+        { date: '2026-06-01', amount: 450000 },
+        { date: '2026-09-01', amount: 510000 },
+      ],
       // US-27 (tanda 4, pedido del PO): un mes de depósito y un garante.
-      // NOTA: el elenco no tiene el monto inicial (ya hubo ajustes): el depósito
-      // es `depositMonths` (1) × el precio de la publicación ($510.000).
+      // NOTA: el depósito es `depositMonths` (1) × el precio de la publicación ($510.000).
       deposit: 510000,
       guarantors: [{ key: 'garante-1', fullName: 'Inés Moyano', dni: '22876543', email: 'ines.moyano@rentar.test' }],
     },

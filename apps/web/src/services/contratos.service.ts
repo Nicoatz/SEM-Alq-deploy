@@ -35,13 +35,14 @@ import type {
   ContratosDePropiedad,
   EnlaceGarante,
   FirmanteContrato,
-  MiAlquiler,
   ParteContrato,
   PerfilUsuario,
   RolFirmante,
 } from '@rentar/shared-types'
 import dayjs from 'dayjs'
+import { calendarioAjustes } from '@/lib/contratos/ajustes'
 import { fechaFin, MESES_POR_PERIODO } from '@/lib/contratos/fechas'
+import type { AjusteDelCalendario, ContratoDetalleConAjustes, MiAlquilerConAjustes } from '@/lib/contratos/tipos'
 import { errorDeMotivoRechazo, normalizarMotivoRechazo } from '@/lib/contratos/firmas'
 import { ordenarAlquileres } from '@/lib/contratos/listado'
 import { getSupabaseBrowserClient } from '@/lib/auth/supabase/client'
@@ -553,14 +554,30 @@ function plazoDelElenco(contractId: string): number | null {
 }
 
 /**
- * Un vigente del elenco (`propiedad.rental`, anterior a RentAR) → detalle.
- * Solo con lo que el elenco tiene: sin firmas ni monto inicial
- * (se muestran vacíos, nunca inventados); el depósito y los garantes, solo
- * donde el elenco los cargó. El monto
- * actual y el próximo ajuste salen de `rental`; el plazo de pago, de
- * `periodos.mock.ts` (US-27, tanda 4).
+ * Rama mock del calendario que arma el back en `GET /contratos/:id/detalle`
+ * (COB-01): las fechas, con el monto inicial y el de cada ajuste que el elenco
+ * da por aplicado (`rental.appliedAdjustments`); el resto, `null` ("a definir").
+ * Sin índice o sin fechas, `null`, como el back con un contrato "Sin ajuste".
  */
-function detalleDeAlquilerMock(propiedad: PropiedadMock): ContratoDetalle | null {
+function calendarioDelElencoMock(propiedad: PropiedadMock): AjusteDelCalendario[] | null {
+  const { rental } = propiedad
+  if (!rental || !propiedad.adjustmentIndex) return null
+  const aplicados = new Map((rental.appliedAdjustments ?? []).map(({ date, amount }) => [date, amount]))
+  return calendarioAjustes(rental.startDate, rental.endDate, propiedad.adjustmentEveryMonths).map(({ fecha, tipo }) => ({
+    fecha,
+    tipo,
+    monto: tipo === 'inicio' ? (rental.initialAmount ?? null) : (aplicados.get(fecha) ?? null),
+  }))
+}
+
+/**
+ * Un vigente del elenco (`propiedad.rental`, anterior a RentAR) → detalle.
+ * Solo con lo que el elenco tiene: sin firmas (se muestran vacías, nunca
+ * inventadas); el monto inicial, el depósito, los garantes y los ajustes
+ * aplicados, solo donde el elenco los cargó. El monto actual y el próximo
+ * ajuste salen de `rental`; el plazo de pago, de `periodos.mock.ts` (US-27, tanda 4).
+ */
+function detalleDeAlquilerMock(propiedad: PropiedadMock): ContratoDetalleConAjustes | null {
   const { rental } = propiedad
   if (!rental) return null
   const meses = dayjs(rental.endDate).add(1, 'day').diff(dayjs(rental.startDate), 'month')
@@ -580,8 +597,8 @@ function detalleDeAlquilerMock(propiedad: PropiedadMock): ContratoDetalle | null
     condiciones: {
       startDate: rental.startDate,
       durationMonths: meses,
-      // NOTA: `rental` guarda el monto ACTUAL (ya ajustado), no el inicial.
-      initialAmount: null,
+      // NOTA: `currentAmount` es el monto ACTUAL (ya ajustado); el inicial, solo si el elenco lo cargó.
+      initialAmount: rental.initialAmount ?? null,
       deposit: rental.deposit ?? null,
       paymentTermDays: plazoDelElenco(rental.contractId),
       adjustmentIndex: indice,
@@ -601,9 +618,10 @@ function detalleDeAlquilerMock(propiedad: PropiedadMock): ContratoDetalle | null
     firmantes: [],
     puedoFirmar: false,
     montoActual: rental.currentAmount,
-    // El elenco ajusta cada 4 o 12 meses (la periodicidad del contrato de RentAR no tiene 4).
+    // El elenco ajusta cada 3 (IPC) o 12 meses (ICL), como admite el back (COB-20).
     ajusteCadaMeses: indice === 'sin_ajuste' ? null : propiedad.adjustmentEveryMonths,
     datosApi: null,
+    calendarioAjustes: calendarioDelElencoMock(propiedad),
   }
 }
 
@@ -616,7 +634,7 @@ function detalleDeAlquilerMock(propiedad: PropiedadMock): ContratoDetalle | null
  *   - `conflict` `CONTRATO_BORRADOR`: es un borrador.
  * NOTA: el locatario no usa esta ruta: lee su contrato de `GET /alquileres-locatario/:idContrato`.
  */
-export async function getDetalleContrato(id: string): Promise<ContratoDetalle> {
+export async function getDetalleContrato(id: string): Promise<ContratoDetalleConAjustes> {
   if (USE_MOCKS) {
     await delay(400)
     aplicarFirmasDiferidasMock()
@@ -1047,11 +1065,20 @@ export async function contarMisAlquileres(): Promise<number> {
 
 /**
  * US-27 — En mock, la ficha del locatario sale del mismo armado que el detalle
- * del locador: se le aplica el descarte de real (`garanteParaLocatario`), así
- * ni el DNI ni el correo de los garantes llegan a la ficha.
+ * del locador, con lo que real no le manda al locatario: sin DNI ni correo de
+ * los garantes (`garanteParaLocatario`), sin monto inicial y, en vez del
+ * calendario con montos, solo el último ajuste aplicado (COB-01, como
+ * `GET /alquileres-locatario/:id`).
  */
-function fichaDeLocatarioMock(detalle: ContratoDetalle): ContratoDetalle {
-  return { ...detalle, garantes: detalle.garantes.map(garanteParaLocatario) }
+function fichaDeLocatarioMock(detalle: ContratoDetalleConAjustes): ContratoDetalleConAjustes {
+  const ultimo = (detalle.calendarioAjustes ?? []).filter((fila) => fila.tipo === 'ajuste' && fila.monto !== null).at(-1)
+  return {
+    ...detalle,
+    garantes: detalle.garantes.map(garanteParaLocatario),
+    condiciones: { ...detalle.condiciones, initialAmount: null },
+    calendarioAjustes: undefined,
+    ultimoAjusteAplicado: ultimo && ultimo.monto !== null ? { fecha: ultimo.fecha, monto: ultimo.monto } : null,
+  }
 }
 
 /**
@@ -1066,7 +1093,7 @@ function fichaDeLocatarioMock(detalle: ContratoDetalle): ContratoDetalle {
  * @backend GET /api/v1/alquileres-locatario/:idContrato   (existe) → AlquilerLocatarioDetalleResponse
  * @throws {ServiceError} `not_found` "No encontramos este alquiler." si el contrato no existe, el usuario no es su locatario o el id no es válido (US-27: "sin distinguir si el contrato existe").
  */
-export async function getMiAlquiler(contratoId?: string): Promise<MiAlquiler> {
+export async function getMiAlquiler(contratoId?: string): Promise<MiAlquilerConAjustes> {
   if (USE_MOCKS) {
     await delay(400)
     aplicarFirmasDiferidasMock()

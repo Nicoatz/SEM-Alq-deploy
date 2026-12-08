@@ -18,7 +18,6 @@ import type {
   CambiosBorrador,
   ContratoBorrador,
   ContratoDePropiedad,
-  ContratoDetalle,
   ContratoEnviado,
   ContratosDePropiedad,
   FirmanteContrato,
@@ -31,6 +30,7 @@ import type {
   SignatureStatus,
 } from '@rentar/shared-types'
 import { separarContratos } from '@/lib/contratos/propiedad'
+import type { ContratoDetalleConAjustes } from '@/lib/contratos/tipos'
 import { telefonoDelBack } from '@/lib/perfil/formato'
 import type {
   AlquilerLocatarioDetalleResponse,
@@ -73,6 +73,11 @@ export const YA_FIRMO_MESSAGE = 'Ya firmaste este contrato: una parte no puede f
 /** US-07: quien ya firmó no puede rechazar (409 `YA_FIRMO` de `/rechazar`). */
 export const YA_FIRMO_NO_RECHAZA_MESSAGE = 'Ya firmaste este contrato: no podés rechazarlo.'
 export const SOBRE_NO_DISPONIBLE_MESSAGE = 'La firma todavía no está lista. Probá de nuevo en unos minutos.'
+/**
+ * US-06 y US-07: 502 `FIRMAS_NO_VERIFICADAS` de `/rechazar` y `/reabrir`. Antes de
+ * actuar, el back consulta las firmas en DocuSign; si no responde, no cambia nada (CON-09).
+ */
+export const FIRMAS_NO_VERIFICADAS_MESSAGE = 'No pudimos verificar las firmas en DocuSign, así que no cambiamos nada. Probá de nuevo en unos minutos.'
 export const CONTRATO_NO_BORRADOR_MESSAGE = 'Este contrato ya no es un borrador: ya se envió a firmar.'
 export const CONTRATO_FIRMADO_POR_LOCATARIO_MESSAGE = 'No se puede modificar un contrato que el locatario ya firmó.'
 export const SOLO_LOCADOR_MESSAGE = 'Solo el locador del contrato puede hacer esto.'
@@ -162,8 +167,20 @@ export function indiceDeApi(indice: number | string | { descripcion: string } | 
   return indiceDeDescripcion(typeof indice === 'string' ? indice : (indice?.descripcion ?? null))
 }
 
-/** `garantias_ofrecidas` del back: nombres de `tipo_garantia`, no códigos. */
-const GARANTIA_DE_NOMBRE: Record<string, GarantiaOfrecida> = { 'garantía propietaria': 'propietaria', 'seguro de caución': 'caucion', otra: 'otra' }
+/**
+ * `garantias_ofrecidas` del back: nombres de `tipo_garantia`, no códigos (en
+ * solicitudes el back ya manda el código). Las claves van sin tildes ni
+ * mayúsculas: `garantiaDeNombre` normaliza el nombre antes de buscarlo, así un
+ * cambio de tilde o de mayúscula en el catálogo no hace desaparecer una garantía.
+ * TODO(backend): mandar el código también acá y borrar este mapa (SOL-12).
+ */
+const GARANTIA_DE_NOMBRE: Record<string, GarantiaOfrecida> = { 'garantia propietaria': 'propietaria', 'seguro de caucion': 'caucion', otra: 'otra' }
+
+/** Nombre de `tipo_garantia` → código, sin importar tildes, mayúsculas ni espacios de más; `null` si no lo conoce. */
+function garantiaDeNombre(nombre: string): GarantiaOfrecida | null {
+  const clave = nombre.normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase().replace(/\s+/g, ' ')
+  return GARANTIA_DE_NOMBRE[clave] ?? null
+}
 
 /** PDF del back → vista. */
 function pdfDeApi(dto: ContratoPdfDto | null): PdfContrato | null {
@@ -195,7 +212,7 @@ export function borradorDeApi(dto: ContratoBorradorApiResponse): ContratoBorrado
     },
     locador: parteDeApi(dto.locador),
     locatario: parteDeApi(dto.locatario),
-    garantiasOfrecidas: dto.garantias_ofrecidas.flatMap((nombre) => GARANTIA_DE_NOMBRE[nombre.trim().toLowerCase()] ?? []),
+    garantiasOfrecidas: dto.garantias_ofrecidas.flatMap((nombre) => garantiaDeNombre(nombre) ?? []),
     garantes: dto.garantes.map((garante, posicion) => ({ key: `garante-${posicion + 1}`, fullName: nombreCompleto(garante), dni: garante.dni, email: garante.email })),
     condiciones: {
       startDate: condiciones.fecha_inicio_contrato,
@@ -259,8 +276,12 @@ function parteDeApi(dto: ParteApiDto | null): ParteContrato {
  * - `puedoFirmar` = `acciones.firmar` (pendiente de firma y el locador sin firmar).
  * - `pdf`: con el contrato vigente es el documento firmado (`<codigo>-firmado.pdf`,
  *   con el certificado de DocuSign); mientras no se guarde, el original.
+ * - `calendarioAjustes`: el `calendario_ajustes` del back tal cual, con el monto
+ *   de cada ajuste que ya aplicó (US-11, Argly desde 2a08a3d) y `null` en los que
+ *   faltan (COB-01). Sus fechas son las del back, que encadena cada ajuste desde
+ *   el anterior (COB-02): la pantalla las usa en vez de calcularlas.
  */
-export function detalleDeLocadorDeDto(dto: ContratoDetalleApiResponse): ContratoDetalle {
+export function detalleDeLocadorDeDto(dto: ContratoDetalleApiResponse): ContratoDetalleConAjustes {
   const { condiciones } = dto
   const indice = indiceDeDescripcion(condiciones.indice?.descripcion ?? null)
   const firmantes = firmantesDeApi(dto.firmas, dto.garantes)
@@ -307,6 +328,7 @@ export function detalleDeLocadorDeDto(dto: ContratoDetalleApiResponse): Contrato
     puedoFirmar: dto.acciones.firmar,
     endDate: condiciones.fecha_fin_contrato,
     montoActual: condiciones.monto_actual,
+    calendarioAjustes: dto.calendario_ajustes?.map(({ fecha, tipo, monto }) => ({ fecha, tipo, monto })) ?? null,
     ajusteCadaMeses: indice === 'sin_ajuste' ? null : mesesDeFrecuencia(condiciones.frecuencia_ajuste),
     datosApi: {
       pdfUrl: dto.pdf?.url ?? null,
@@ -462,8 +484,12 @@ export function garanteParaLocatario({ key, fullName }: Pick<GaranteContrato, 'k
  * - `puedoFirmar` = `puede_firmar` del back (US-07: pendiente, con sobre y sin su firma).
  * - `pdfUrl`: con el contrato vigente o finalizado, el documento firmado. Es una
  *   URL firmada de 60 s: la pantalla la vuelve a pedir al hacer clic (S4-13).
+ * - `ultimoAjusteAplicado`: `fecha_ultimo_ajuste` con `monto_actual`, que desde
+ *   2a08a3d es el monto de ese ajuste (COB-01). Esta ruta no manda el
+ *   calendario: los demás ajustes van "a definir".
+ *   TODO(backend): sumar `calendario_ajustes`, como en `GET /contratos/:id/detalle`.
  */
-export function miAlquilerDeDetalle(dto: AlquilerLocatarioDetalleResponse): ContratoDetalle {
+export function miAlquilerDeDetalle(dto: AlquilerLocatarioDetalleResponse): ContratoDetalleConAjustes {
   const indice = indiceDeDescripcion(dto.indice_ajuste)
   const firmantes = firmantesDeDetalle(dto)
   const fechasDeFirma = firmantes.map((firmante) => firmante.firmadoEl).filter((fecha): fecha is string => fecha !== null)
@@ -516,6 +542,7 @@ export function miAlquilerDeDetalle(dto: AlquilerLocatarioDetalleResponse): Cont
     puedoFirmar: dto.puede_firmar,
     endDate: dto.fecha_fin_contrato,
     montoActual: dto.monto_actual,
+    ultimoAjusteAplicado: dto.fecha_ultimo_ajuste ? { fecha: dto.fecha_ultimo_ajuste, monto: dto.monto_actual } : null,
     ajusteCadaMeses: indice === 'sin_ajuste' ? null : mesesDeFrecuencia(dto.frecuencia_ajuste),
     datosApi: {
       pdfUrl: dto.pdf_url,
@@ -586,6 +613,8 @@ const MENSAJE_DE_CODIGO: Record<CodigoErrorContrato, string> = {
   CONTRATO_NO_PENDIENTE: CONTRATO_NO_PENDIENTE_MESSAGE,
   YA_FIRMO: YA_FIRMO_MESSAGE,
   SOBRE_NO_DISPONIBLE: SOBRE_NO_DISPONIBLE_MESSAGE,
+  // No es un 409 (es un 502): se resuelve antes, en `errorDeContrato`. Va acá porque el Record es completo.
+  FIRMAS_NO_VERIFICADAS: FIRMAS_NO_VERIFICADAS_MESSAGE,
 }
 
 /**
@@ -617,6 +646,9 @@ const TEXTOS_TECNICOS = [
  *   que cancela el envío), y se dice por qué.
  * - `mensajesPorCodigo`: la ruta cambia el texto de un 409 (US-07: `YA_FIRMO`
  *   no dice lo mismo al rechazar que al firmar).
+ * - 502 con `codigo` `FIRMAS_NO_VERIFICADAS` (rechazar o reabrir): no se pudo
+ *   consultar DocuSign y no se cambió nada → {@link FIRMAS_NO_VERIFICADAS_MESSAGE},
+ *   en cualquier ruta (CON-09).
  * - 502 con `docusign`: DocuSign no respondió (US-07); se puede reintentar.
  * - 400 → `validation` con el texto del back (repite las reglas del front).
  *   Con `idInvalidoEsNoEncontrado`, en una ruta sin cuerpo el único 400 es un
@@ -644,6 +676,7 @@ export function errorDeContrato(
     const mensaje = opciones.mensajesPorCodigo?.[codigo] ?? MENSAJE_DE_CODIGO[codigo] ?? MENSAJE_DE_CODIGO[opciones.porDefecto409]
     return new ServiceError('conflict', mensaje, codigo)
   }
+  if (error.code === 'server' && error.apiCode === 'FIRMAS_NO_VERIFICADAS') return new ServiceError('server', FIRMAS_NO_VERIFICADAS_MESSAGE, error.apiCode, error.status)
   if (error.code === 'server' && opciones.docusign && error.status === 502) return new ServiceError('server', opciones.docusign)
   if (error.code === 'forbidden' && opciones.prohibido) return new ServiceError('forbidden', opciones.prohibido)
   if (error.code === 'validation' && opciones.idInvalidoEsNoEncontrado) return new ServiceError('not_found', opciones.noEncontrado ?? CONTRATO_NO_ENCONTRADO_MESSAGE)

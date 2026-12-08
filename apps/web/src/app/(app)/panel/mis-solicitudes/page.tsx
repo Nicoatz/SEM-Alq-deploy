@@ -1,7 +1,6 @@
 /**
  * /panel/mis-solicitudes — Mis solicitudes (US-36 Consultar solicitudes de
- * alquiler, numeración de Jira; cancelar una pendiente: sin US en Sprint 0,
- * mapa US-39).
+ * alquiler; cancelar una pendiente: US-38 Cancelar solicitud de alquiler).
  *
  * Qué es: las solicitudes que envió el usuario en sesión. La pantalla vive
  * en `components/mis-solicitudes/MisSolicitudes.tsx`; acá solo se monta.

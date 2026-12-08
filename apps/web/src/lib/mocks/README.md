@@ -16,9 +16,10 @@ documentada, también el catálogo `/design-system` (no es una pantalla del prod
 | `usr-matias` | Matías Quiroga | locatario | **No está en el mapa** (Sprint 2, OK del PO). Postulante de Rondeau 480 y Fructuoso Rivera 785. No es inquilino de nada. |
 | `usr-diego` | Diego Ferreyra | locatario | **No está en el mapa** (Sprint 2, OK del PO). Postulante; su solicitud de Fructuoso Rivera 785 está aceptada. No es inquilino de nada. **Sin teléfono** (Sprint 3): el caso "Sin cargar" de US-20. Por eso el detalle de un contrato con Diego como locatario muestra "Teléfono: Sin dato": el teléfono sale del perfil, y el que carga en una solicitud es otro dato. |
 | `usr-camila` | Camila Ríos | locatario | Inquilina de Mariano Moreno 285 (de Sofía). **Cuenta desde la tanda 4 del Sprint 3** (OK del PO; en el mapa ya estaba, sin cuenta): `camila.rios@rentar.test`. Tiene un vigente (CT-2026-0133) y un finalizado (CT-2023-0041): el caso de "Mis alquileres" (US-27). |
+| `usr-admin` | Equipo RentAR | administrador | **Desde el 08/12** (US-29, USR-03): `admin@rentar.test`. Solo tiene el rol administrador, como la cuenta admin de la base real: no es locatario (USR-07) y `/panel` lo lleva a "Uso de la plataforma" (`/panel/admin/reportes`). |
 
-Contraseña de las seis en modo mock: `Rentar2026` (`MOCK_PASSWORD`). La cuenta admin del mapa no
-está: el panel de administración no es de este sprint.
+Contraseña de todas en modo mock: `Rentar2026` (`MOCK_PASSWORD`). Desde el 08/12 está también la
+cuenta admin del mapa (`usr-admin`), para el panel de administración (US-29).
 
 ## El perfil (US-20 y US-21)
 
@@ -52,11 +53,11 @@ alquileres") y el resto, de `contratos.mock.ts` más los borradores del navegado
 
 | Código | Propiedad | Locatario | Estado | Vigencia | Monto | Ajuste | De dónde sale |
 |---|---|---|---|---|---|---|---|
-| CT-2026-0102 | Laprida 340 | Tomás Bianchi | vigente | 01/03/2025 → 29/02/2028 | $520.000 | ver "Los alquileres" | `rental` |
+| CT-2026-0102 | Laprida 340 | Tomás Bianchi | vigente | 01/03/2025 → 29/02/2028 | $520.000 (arrancó en $380.000) | ICL anual, **ajuste del 01/03/2026 aplicado** (COB-01) | `rental` |
 | CT-2026-0115 | Belgrano 1120 | Julián Ferreyra | vigente | 01/07/2025 → 30/06/2028 | $460.000 | ver "Los alquileres" | `rental` |
 | CT-2026-0121 | Colón 2450 | Martín Cabrera | vigente | 01/10/2025 → 30/09/2028 | $440.000 | ver "Los alquileres" | `rental` |
 | CT-2026-0148 | Obispo Trejo 1250, 7° B | Sofía Ledesma | vigente | 01/04/2026 → 31/03/2029 | $470.000 | ver "Los alquileres" | `rental` |
-| CT-2026-0133 | Mariano Moreno 285 (de **Sofía**) | Camila Ríos | vigente | 01/12/2025 → 30/11/2028 | $510.000 | ver "Los alquileres" | `rental` |
+| CT-2026-0133 | Mariano Moreno 285 (de **Sofía**) | Camila Ríos | vigente | 01/12/2025 → 30/11/2028 | $510.000 (arrancó en $360.000) | IPC trimestral, **ajustes del 01/03 ($400.000), 01/06 ($450.000) y 01/09/2026 ($510.000) aplicados** (COB-01) | `rental` |
 | **CT-2026-0207** | Rondeau 480, PB | Julieta Peralta | **pendiente de firma** | 01/10/2026 → 30/09/2029 | $385.000 | ICL semestral (5 ajustes, el primero el 01/04/2027) | `contratos.mock.ts`, desde SOL-2026-0031 |
 | **BOR-2026-0001** | Chacabuco 690 | Matías Quiroga | **borrador**, sin código | 01/10/2026, 24 meses | $445.000 | Sin ajuste | `contratos.mock.ts` |
 | **CT-2024-0031** | Chacabuco 690 | Valentina Ríos | **finalizado** | 01/03/2024 → 29/02/2026 (24 meses) | $415.000 | Sin ajuste | `contratos.mock.ts` |
@@ -246,9 +247,9 @@ y los reclamos de `reclamos.mock.ts`, así el listado (US-02), el panel y cobros
 |---|---|---|---|---|---|
 | Obispo Trejo 1250, 7° B | Sofía Ledesma | CT-2026-0148 | $470.000, pagado el 03/09 (al día) | 2 | ICL anual, 01/04/2027 |
 | Laprida 340 | Tomás Bianchi | CT-2026-0102 | $520.000, vencido el 04/09 (retrasada) | 0 | ICL anual, 01/03/2027 |
-| Belgrano 1120 | Julián Ferreyra | CT-2026-0115 | $460.000, vencido el 16/09 (retrasada) | 0 | IPC cada 4 meses, 01/11/2026 |
+| Belgrano 1120 | Julián Ferreyra | CT-2026-0115 | $460.000, vencido el 16/09 (retrasada) | 0 | IPC trimestral, 01/10/2026 |
 | Av. Colón 2450, 3° A | Martín Cabrera | CT-2026-0121 | $440.000, vence el 28/09 (con pago pendiente) | 0 | ICL anual, 01/10/2026 |
-| Mariano Moreno 285 (de Sofía) | Camila Ríos | CT-2026-0133 | $510.000, vencido el 05/09 (retrasada) | 2 | IPC cada 4 meses, 01/12/2026 |
+| Mariano Moreno 285 (de Sofía) | Camila Ríos | CT-2026-0133 | $510.000, vencido el 05/09 (retrasada) | 2 | IPC trimestral, 01/12/2026 |
 
 "Reclamos abiertos" cuenta los abiertos y los en proceso (los "N abiertos" de US-02).
 
@@ -372,10 +373,19 @@ otros valores, ganan ellos.
 | Fechas de contrato | Laprida 01/03/2025–29/02/2028, Belgrano 01/07/2025–30/06/2028, Av. Colón 01/10/2025–30/09/2028, Mariano Moreno 01/12/2025–30/11/2028 (36 meses, a partir de su `publishedAt`) | `rental.startDate` / `endDate` |
 | Vencimiento del cobro de septiembre | Laprida 04/09, Belgrano 16/09, Av. Colón 28/09, Obispo Trejo 11/09, Mariano Moreno 05/09. Elegidos para que, al 23/09, den los 19 y 7 días de atraso y el "vence este mes" pedidos. | `periodos.mock.ts` |
 | Fecha de pago de Obispo Trejo | 03/09 (al día) | `cobrosDePeriodos` en `periodos.mock.ts` |
-| Próximos ajustes | Belgrano 01/11/2026 (IPC cada 4 meses), Av. Colón 01/10/2026 (ICL anual), Mariano Moreno 01/12/2026 (IPC cada 4 meses). Laprida (01/03/2027) y Obispo Trejo (01/04/2027) sí vinieron de producto y del mapa. | `rental.nextAdjustmentDate` |
+| Próximos ajustes | Belgrano 01/10/2026 (IPC trimestral), Av. Colón 01/10/2026 (ICL anual), Mariano Moreno 01/12/2026 (IPC trimestral). El IPC del elenco era cada 4 meses hasta el 08/12 (COB-20: el back solo admite trimestral, semestral o anual). Laprida (01/03/2027) y Obispo Trejo (01/04/2027) sí vinieron de producto y del mapa. | `rental.nextAdjustmentDate` |
 | Reclamos | Ver "Los reclamos" más abajo: los de Nicolás son los de Claude Design ("Reclamos" · 02), con las fechas antes del 23/09. | `reclamos.mock.ts` |
 | Solicitud de Julieta | SOL-2026-0031, del 20/09/2026 | `solicitudes.mock.ts` |
 | Solicitudes de la tanda 2 (Sprint 2) | SOL-2026-0032 a 0038: postulantes, estados, fechas y los dos mensajes, elegidos para cubrir los cuatro estados y la regla de una sola aceptada | `solicitudes.mock.ts` |
 | Postulantes nuevos (Sprint 2) | Matías Quiroga y Diego Ferreyra, con su email, DNI, teléfono y fecha de nacimiento | `usuarios.mock.ts` |
 | Contacto y legajo de SOL-2026-0031 a 0038 (Sprint 2, tanda 4) | Ocupación, ingresos, personas, mascotas y garantías de cada postulante (ver "Las solicitudes") | `solicitudes.mock.ts` |
 | Garantías que exige Rondeau 480 (Sprint 2, tanda 4) | Propietaria o caución | `requiredGuarantees` en `propiedades.mock.ts` |
+
+## El reporte de uso (`reporteUso.mock.ts`)
+
+Lo que ve el administrador en `/panel/admin/reportes` (US-29). Es un agregado fijo, de abril a
+septiembre de 2026 (septiembre en curso: 23 de 30 días), y **no se calcula del elenco**: las cuentas y
+las propiedades del elenco no tienen fecha de alta ni de publicación, y el embudo cuenta visitantes
+sin cuenta. Los números son del tamaño del piloto y coherentes entre sí: las altas del período suman
+9 (las del embudo) y los contratos firmados, 4. Las búsquedas (`busqueda_exitosa`) figuran como fuente
+sin datos completos, para ver el aviso de cobertura (en real hoy pasa con las seis fuentes).
