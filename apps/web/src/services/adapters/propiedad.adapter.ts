@@ -1003,6 +1003,16 @@ export const MI_PROPIEDAD_NO_ENCONTRADA_MESSAGE = 'No encontramos esta propiedad
 export const PROPIEDAD_CON_CONTRATO_MESSAGE = 'No podés eliminar una propiedad con contrato vigente.'
 
 /**
+ * 409 de eliminar: tiene un contrato enviado a firmar (`contrato.estado = 4`,
+ * migración `20261207000000_us04_baja_rechaza_solicitudes.sql`). PROP-08.
+ */
+export const PROPIEDAD_CON_CONTRATO_PENDIENTE_FIRMA_MESSAGE =
+  'No podés eliminar una propiedad con un contrato pendiente de firma. Mientras se firma, la propiedad se conserva.'
+
+/** 409 de eliminar en otro estado que el back no deja dar de baja (respaldo: hoy no hay otro). */
+export const PROPIEDAD_NO_ELIMINABLE_MESSAGE = 'En el estado en que está, esta propiedad no se puede eliminar.'
+
+/**
  * Error de `DELETE /api/v1/inmuebles/:id` → el error que muestra el modal de
  * eliminar (US-04), con el mensaje en español del front en vez del texto del back.
  *
@@ -1011,11 +1021,15 @@ export const PROPIEDAD_CON_CONTRATO_MESSAGE = 'No podés eliminar una propiedad 
  *   usuario no tiene el rol locador) y 404 si no existe o ya estaba dado de
  *   baja. Se muestran igual para no revelar que una propiedad ajena existe
  *   (mismo criterio que el detalle del locador).
- * - 409 → `conflict` con {@link PROPIEDAD_CON_CONTRATO_MESSAGE}. El back lo
- *   responde si el inmueble está `alquilado` o `publicado/alquilado`
- *   ("No se puede eliminar un inmueble que está alquilado."), o en un estado
- *   que no permite eliminarlo. Es la misma regla con la que el front deduce el
- *   contrato vigente, así que solo llega si la pantalla quedó vieja.
+ * - 409 → `conflict`, con un texto por caso (PROP-08). La función SQL
+ *   `eliminar_inmueble_logico` no manda `codigo`, así que se distingue por el texto:
+ *   - "…un contrato pendiente de firma." → {@link PROPIEDAD_CON_CONTRATO_PENDIENTE_FIRMA_MESSAGE}.
+ *     El modal ya lo bloquea antes (`prepararBajaDePropiedad`); esto cubre una pantalla vieja.
+ *   - "…que está alquilado." (`alquilado` o `publicado/alquilado`) →
+ *     {@link PROPIEDAD_CON_CONTRATO_MESSAGE}: es la misma regla con la que el
+ *     front deduce el contrato vigente, así que solo llega si la pantalla quedó vieja.
+ *   - "El estado del inmueble no permite eliminarlo." → {@link PROPIEDAD_NO_ELIMINABLE_MESSAGE}.
+ *   TODO(backend): mandar un `codigo` por caso y compararlo en vez del texto.
  * - El resto pasa sin cambios. NOTA: el 400 NO se traduce a "no encontrada":
  *   un error de la base también sale como 400 (HANDOFF §10.4) y quedaría
  *   disfrazado. Lo mismo `unauthorized`, `network` y `server`.
@@ -1023,6 +1037,10 @@ export const PROPIEDAD_CON_CONTRATO_MESSAGE = 'No podés eliminar una propiedad 
 export function errorDeEliminarPropiedad(error: unknown): unknown {
   if (!(error instanceof ServiceError)) return error
   if (error.code === 'forbidden' || error.code === 'not_found') return new ServiceError('not_found', MI_PROPIEDAD_NO_ENCONTRADA_MESSAGE)
-  if (error.code === 'conflict') return new ServiceError('conflict', PROPIEDAD_CON_CONTRATO_MESSAGE)
+  if (error.code === 'conflict') {
+    if (error.message.includes('pendiente de firma')) return new ServiceError('conflict', PROPIEDAD_CON_CONTRATO_PENDIENTE_FIRMA_MESSAGE)
+    if (error.message.includes('no permite eliminarlo')) return new ServiceError('conflict', PROPIEDAD_NO_ELIMINABLE_MESSAGE)
+    return new ServiceError('conflict', PROPIEDAD_CON_CONTRATO_MESSAGE)
+  }
   return error
 }

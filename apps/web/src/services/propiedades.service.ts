@@ -37,7 +37,7 @@ import type {
 import { buscarEnLista, FILTROS_INICIALES, ordenar, ubicacionesDe } from '@/lib/search/busqueda'
 import { propiedades as propiedadesElenco, solicitudes as solicitudesElenco, type PropiedadMock, type SolicitudMock } from '@/lib/mocks'
 import { ahoraIso, esDelMesActual, hoy } from '@/lib/utils/fechas'
-import { DESCRIPCION_MAXIMO, MENSAJES_ALTA } from '@/lib/validation/propiedad.rules'
+import { DESCRIPCION_MAXIMO, MENSAJES_ALTA, seRechazaAlEliminar } from '@/lib/validation/propiedad.rules'
 import {
   aplicarCambiosMock,
   isSearchable,
@@ -64,12 +64,20 @@ import {
   MI_PROPIEDAD_NO_ENCONTRADA_MESSAGE,
   PROPIEDAD_ALQUILADA_NO_EDITABLE_MESSAGE,
   PROPIEDAD_CON_CONTRATO_MESSAGE,
+  PROPIEDAD_CON_CONTRATO_PENDIENTE_FIRMA_MESSAGE,
 } from './adapters/propiedad.adapter'
+import { readContratosMock } from './adapters/contrato-mock.adapter'
 import { filasDeLocadorMock } from './adapters/cobro-mock.adapter'
 import { apiRequest } from './shared/apiClient'
 import { esReclamoAbiertoMock, readReclamosMock } from './adapters/reclamo-mock.adapter'
 import { borrarFotosDeBucket, subirFotoABucket, subirFotosABucket, type FotoEnStorage } from './shared/fotosStorage'
-import type { DisponiblesQuery, InmuebleDetalleResponse, InmueblesDisponiblesResponse } from './shared/backend-dtos'
+import type {
+  ContratosInmuebleResponse,
+  DisponiblesQuery,
+  InmuebleDetalleResponse,
+  InmueblesDisponiblesResponse,
+  SolicitudResponse,
+} from './shared/backend-dtos'
 import { USE_MOCKS } from './shared/config'
 import { delay } from './shared/delay'
 import { ServiceError } from './shared/errors'
@@ -717,18 +725,95 @@ export async function actualizarPropiedad(
 }
 
 /**
- * Rama mock de US-04: las solicitudes `pendiente` y `aceptada` de la
- * propiedad pasan a `cancelada` (decisión del PO). Devuelve cuántas.
+ * Motivo con el que el back rechaza las solicitudes al dar de baja la
+ * propiedad (`mensaje_rechazo` de `eliminar_inmueble_logico`). El mock usa el mismo.
+ */
+const MOTIVO_RECHAZO_POR_BAJA = 'La propiedad fue dada de baja.'
+
+/** Rama mock: `true` si la propiedad tiene un contrato enviado a firmar (del elenco o hecho en RentAR). */
+function tieneContratoPendienteDeFirmaMock(propiedad: PropiedadMock): boolean {
+  if (propiedad.rental?.contractStatus === 'pendiente_firma') return true
+  return readContratosMock().some((contrato) => contrato.propertyId === propiedad.id && contrato.status === 'pendiente_firma')
+}
+
+/** Rama mock: las solicitudes de la propiedad que se rechazan al darla de baja (`seRechazaAlEliminar`). */
+function solicitudesQueSeRechazanMock(propertyId: string): SolicitudMock[] {
+  const contratos = readContratosMock()
+  return readMockCollection<SolicitudMock>('solicitudes', solicitudesElenco).filter((item) => {
+    if (item.propertyId !== propertyId) return false
+    const contrato = contratos.find((candidato) => candidato.solicitudId === item.id)
+    return seRechazaAlEliminar(item.status, contrato?.status ?? null)
+  })
+}
+
+/**
+ * Rama mock de US-04: las solicitudes que el back rechaza al dar de baja la
+ * propiedad pasan a `rechazada`, con el mismo motivo (SOL-03). Devuelve cuántas.
  * NOTA: se escribe sobre la colección de solicitudes acá, y no con
  * `solicitudes.service`, para no armar un import circular entre services.
  */
-function cancelarSolicitudesDePropiedadMock(propertyId: string): number {
-  const activas = readMockCollection<SolicitudMock>('solicitudes', solicitudesElenco).filter(
-    (item) => item.propertyId === propertyId && (item.status === 'pendiente' || item.status === 'aceptada'),
-  )
+function rechazarSolicitudesDePropiedadMock(propertyId: string): number {
+  const rechazadas = solicitudesQueSeRechazanMock(propertyId)
   const respondedAt = ahoraMock()
-  activas.forEach((item) => saveMockRecord('solicitudes', { ...item, status: 'cancelada', respondedAt }))
-  return activas.length
+  rechazadas.forEach((item) =>
+    saveMockRecord('solicitudes', { ...item, status: 'rechazada', rejectionMessage: MOTIVO_RECHAZO_POR_BAJA, respondedAt }),
+  )
+  return rechazadas.length
+}
+
+/**
+ * Lo que el modal de eliminar necesita saber antes de confirmar (US-04).
+ * Vive acá y no en `shared-types`: es un dato de esta pantalla, no del back.
+ */
+export interface PrevisionBaja {
+  /** Cuántas solicitudes se van a rechazar (SOL-03). */
+  solicitudesQueSeRechazan: number
+  /** `true` si hay un contrato pendiente de firma: el back no deja dar de baja (PROP-08). */
+  contratoPendienteDeFirma: boolean
+}
+
+/**
+ * US-04 Eliminar mis propiedades — qué pasa si el locador da de baja la
+ * propiedad: cuántas solicitudes se rechazan y si un contrato pendiente de
+ * firma lo impide. El modal lo pide al abrirse.
+ * @backend GET /api/v1/solicitudes/recibidas?inmueble=:id   (existe · rol locador) → SolicitudResponse[]
+ *          GET /api/v1/inmuebles/:id/contratos               (existe · rol locador) → ContratosInmuebleResponse
+ *          Con los dos se aplica la regla de la baja (`seRechazaAlEliminar`):
+ *          el contrato de cada aceptada se busca por `id_solicitud`.
+ * @returns PrevisionBaja
+ * @throws {ServiceError} el error de cualquiera de los dos pedidos, sin traducir:
+ *   si falla, el modal no avisa nada y deja confirmar (el back igual decide).
+ *
+ * NOTA: la regla es la de `eliminar_inmueble_logico` (migración
+ * `20261207000000_us04_baja_rechaza_solicitudes.sql`): las pendientes y las
+ * aceptadas sin contrato vigente ni finalizado pasan a **rechazada** con el
+ * motivo "La propiedad fue dada de baja." y un aviso en las notificaciones de
+ * cada postulante. No hay mail (ninguna US lo pide hoy).
+ */
+export async function prepararBajaDePropiedad(propiedadId: string): Promise<PrevisionBaja> {
+  if (USE_MOCKS) {
+    await delay()
+    const propiedad = miPropiedadMock(propiedadId)
+    return {
+      solicitudesQueSeRechazan: solicitudesQueSeRechazanMock(propiedadId).length,
+      contratoPendienteDeFirma: tieneContratoPendienteDeFirmaMock(propiedad),
+    }
+  }
+  const [solicitudes, contratos] = await Promise.all([
+    apiRequest<SolicitudResponse[]>('/solicitudes/recibidas', { query: { inmueble: propiedadId } }),
+    apiRequest<ContratosInmuebleResponse>(`/inmuebles/${encodeURIComponent(propiedadId)}/contratos`),
+  ])
+  const seRechazan = solicitudes.filter((item) => {
+    if (item.estado !== 'pendiente' && item.estado !== 'aceptada') return false
+    // Una aceptada se conserva si alguno de sus contratos está vigente o finalizado.
+    const deLaSolicitud = contratos.contratos.filter((contrato) => contrato.id_solicitud === item.id)
+    const firmado = deLaSolicitud.find((contrato) => contrato.estado === 'vigente' || contrato.estado === 'finalizado')
+    return seRechazaAlEliminar(item.estado, firmado?.estado ?? deLaSolicitud[0]?.estado ?? null)
+  })
+  return {
+    solicitudesQueSeRechazan: seRechazan.length,
+    contratoPendienteDeFirma: contratos.contratos.some((contrato) => contrato.estado === 'pendiente_firma'),
+  }
 }
 
 /**
@@ -739,23 +824,24 @@ function cancelarSolicitudesDePropiedadMock(propertyId: string): number {
  * @backend DELETE /api/v1/inmuebles/:id   (existe · `develop` b7ebf48, 09/10 · token + rol
  *          locador; el dueño se valida en la función SQL `eliminar_inmueble_logico`)
  *          Baja LÓGICA: `inmueble.activo = false` y sus contratos `estado = 3`,
- *          `activo = false`. 200 sin `data`; 403 si no es suya; 404 si no existe
- *          o ya estaba dada de baja; 409 si está `alquilado` o `publicado/alquilado`.
+ *          `activo = false`. Desde el 07/12 (de99bd8) también **rechaza** las
+ *          solicitudes pendientes y las aceptadas sin contrato firmado, con un
+ *          aviso a cada postulante. 200 sin `data`; 403 si no es suya; 404 si no
+ *          existe o ya estaba dada de baja; 409 si está `alquilado` o
+ *          `publicado/alquilado`, o si tiene un contrato pendiente de firma.
  * @returns void
  * @throws {ServiceError} `not_found` con {@link MI_PROPIEDAD_NO_ENCONTRADA_MESSAGE}
  *   si no es suya o ya no existe; `conflict` con
- *   {@link PROPIEDAD_CON_CONTRATO_MESSAGE} si está alquilada (ver
- *   `propiedad.adapter.ts#errorDeEliminarPropiedad`); `unauthorized`,
+ *   {@link PROPIEDAD_CON_CONTRATO_MESSAGE} si está alquilada o
+ *   {@link PROPIEDAD_CON_CONTRATO_PENDIENTE_FIRMA_MESSAGE} si tiene un contrato
+ *   pendiente de firma (ver `propiedad.adapter.ts#errorDeEliminarPropiedad`); `unauthorized`,
  *   `validation`, `network` o `server` sin cambios.
  *
- * NOTA: en modo mock, al eliminar, las solicitudes `pendiente` y `aceptada`
- * de la propiedad pasan a `cancelada` (decisión del PO). En real no hay
- * solicitudes (el back no tiene el módulo).
+ * NOTA: en modo mock se aplica la misma regla que el back: se rechazan las
+ * solicitudes de `seRechazaAlEliminar`, con el mismo motivo (SOL-03).
  * TODO(backend): el 409 sale de `estado_alquiler`, no del contrato vigente
  * (`contrato.estado = 2`): una publicada o pausada con un contrato vigente se
  * eliminaría y su contrato quedaría finalizado (HANDOFF §10).
- * TODO(backend): cancelar las solicitudes activas y mandar un mail a cada
- * postulante, cuando exista el módulo de solicitudes.
  * TODO(backend): las fotos quedan en el bucket público (`fotos-propiedades`)
  * y sus URLs siguen abriendo; decidir si se borran o se mueven.
  */
@@ -764,8 +850,9 @@ export async function eliminarPropiedad(propiedadId: string): Promise<void> {
     await delay(800)
     const propiedad = miPropiedadMock(propiedadId)
     if (tieneContratoVigenteMock(propiedad)) throw new ServiceError('conflict', PROPIEDAD_CON_CONTRATO_MESSAGE)
+    if (tieneContratoPendienteDeFirmaMock(propiedad)) throw new ServiceError('conflict', PROPIEDAD_CON_CONTRATO_PENDIENTE_FIRMA_MESSAGE)
     if (!saveMockRecord('propiedades', { ...propiedad, deletedAt: ahoraMock() })) throw new ServiceError('server', MOCK_STORAGE_FULL_MESSAGE)
-    cancelarSolicitudesDePropiedadMock(propiedadId)
+    rechazarSolicitudesDePropiedadMock(propiedadId)
     return
   }
   try {

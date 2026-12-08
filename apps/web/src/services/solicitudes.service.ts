@@ -20,8 +20,8 @@
  *
  * Quién lo usa: el detalle público de la propiedad (`/propiedad/[id]`),
  * `/panel/mis-solicitudes`, `/panel/solicitudes`, `panel.service.ts`
- * (solicitudes pendientes del locador) y el modal de eliminar del detalle del
- * locador (US-04, `contarSolicitudesQueSeCancelan`).
+ * (solicitudes pendientes del locador). El modal de eliminar (US-04) cuenta
+ * las que se rechazan con `propiedades.service#prepararBajaDePropiedad`.
  */
 import type { EstadoSolicitud, PreparacionSolicitud, Solicitud, SolicitudNueva } from '@rentar/shared-types'
 import { solicitudes as solicitudesElenco, type PropiedadMock, type SolicitudMock } from '@/lib/mocks'
@@ -443,7 +443,7 @@ export async function listarSolicitudesRecibidas(filtros: { estado?: EstadoSolic
   if (USE_MOCKS) {
     await delay()
     const userId = requireSessionUserId()
-    // Con las eliminadas: el locador conserva el historial (canceladas al eliminar, US-04).
+    // Con las eliminadas: el locador conserva el historial (rechazadas al eliminar, US-04).
     const propias = new Set(readPropiedadesMockConBorradas().filter((item) => item.ownerId === userId).map((item) => item.id))
     return readSolicitudesMock()
       .filter((item) => propias.has(item.propertyId) && (!filtros.estado || item.status === filtros.estado))
@@ -506,31 +506,6 @@ export async function contarMisSolicitudesPendientes(excluirPropiedadId?: string
   }
   const items = await listarSolicitudesReales('/solicitudes/mias', { estado: 'pendiente' })
   return items.filter((item) => String(item.inmueble.id) !== excluirPropiedadId).length
-}
-
-// ─── Eliminar la propiedad (US-04) ──────────────────────────────────────
-
-/**
- * US-04 Eliminar mis propiedades — cuántas solicitudes `pendiente` o
- * `aceptada` de una propiedad del locador se cancelarían al eliminarla. El
- * modal de eliminar avisa "Las N solicitudes … se van a cancelar" (decisión
- * del PO) solo si hay alguna.
- * @backend ninguno: lo resuelve la rama mock. En real devuelve 0.
- * @returns la cantidad (0 si no hay)
- *
- * NOTA: en real es 0 porque `DELETE /inmuebles/:id` no cancela las
- * solicitudes de la propiedad (decisión del PO, tanda 5: queda así hasta que
- * el back lo haga). Así el modal no promete una cancelación ni un mail que
- * nadie hace.
- * TODO(backend): que el `DELETE` cancele las activas y avise a cada
- * postulante; esto pasa a pedirlas con `GET /solicitudes/recibidas?inmueble=:id`.
- */
-export async function contarSolicitudesQueSeCancelan(propiedadId: string): Promise<number> {
-  if (USE_MOCKS) {
-    const recibidas = await listarSolicitudesRecibidas()
-    return recibidas.filter((item) => item.property.id === propiedadId && esSolicitudActiva(item.status)).length
-  }
-  return 0
 }
 
 // ─── Aceptar o rechazar (US-37) ─────────────────────────────────────────

@@ -12,7 +12,16 @@
  */
 import type { FormRule } from 'antd'
 import dayjs from 'dayjs'
-import type { AdjustmentIndex, CharacteristicKey, EstadoPublicacionAlta, FotoNueva, MedioPagoConRecargo, PropertyType } from '@rentar/shared-types'
+import type {
+  AdjustmentIndex,
+  CharacteristicKey,
+  ContractStatus,
+  EstadoPublicacionAlta,
+  EstadoSolicitud,
+  FotoNueva,
+  MedioPagoConRecargo,
+  PropertyType,
+} from '@rentar/shared-types'
 import { RECARGO_MAXIMO_PCT } from '@/lib/catalogs/propiedad'
 import { hoy } from '@/lib/utils/fechas'
 
@@ -336,8 +345,24 @@ export function puedeEditar(detalle: { activeContract: unknown }): boolean {
  * `true` si la propiedad se puede eliminar (US-04): no tiene contrato
  * vigente (decisión del PO, tanda 3 del Sprint 2). El botón no se esconde:
  * con contrato, abre el aviso que explica por qué no se puede.
+ * NOTA: `activeContract` sale de `estado_alquiler` y no ve un contrato
+ * pendiente de firma (el back también lo bloquea, PROP-08). Ese caso lo
+ * resuelve el modal al abrirse, con `prepararBajaDePropiedad`.
  */
 export function puedeEliminar(detalle: { activeContract: unknown }): boolean {
   return detalle.activeContract === null
+}
+
+/**
+ * `true` si una solicitud se rechaza al dar de baja su propiedad (US-04). La
+ * misma regla que la función SQL `eliminar_inmueble_logico` (migración
+ * `20261207000000_us04_baja_rechaza_solicitudes.sql`): las pendientes, y las
+ * aceptadas cuyo contrato no está vigente ni finalizado (sin contrato, o con
+ * un borrador). Las demás se conservan como están.
+ * @param estadoContrato el del contrato que salió de esa solicitud; `null` si no hay.
+ */
+export function seRechazaAlEliminar(estadoSolicitud: EstadoSolicitud, estadoContrato: ContractStatus | null): boolean {
+  if (estadoSolicitud === 'pendiente') return true
+  return estadoSolicitud === 'aceptada' && estadoContrato !== 'vigente' && estadoContrato !== 'finalizado'
 }
 
