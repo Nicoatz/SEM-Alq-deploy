@@ -555,7 +555,8 @@ export async function aceptarSolicitud(solicitudId: string): Promise<Solicitud> 
       const propiedad = readPropiedadesMockConBorradas().find((item) => item.id === solicitud.propertyId)
       if (propiedad?.deletedAt) throw new ServiceError('conflict', PROPIEDAD_DADA_DE_BAJA_MESSAGE)
       const otras = readSolicitudesMock().filter((item) => item.propertyId === solicitud.propertyId && item.id !== solicitud.id)
-      if (aceptadaDeLaPropiedad(otras)) throw new ServiceError('conflict', PROPIEDAD_CON_SOLICITUD_ACEPTADA_MESSAGE)
+      // SOL-10: una aceptada con el contrato finalizado no bloquea, como en el back.
+      if (aceptadaDeLaPropiedad(otras, (item) => contratoDeSolicitudMock(item.id)?.status)) throw new ServiceError('conflict', PROPIEDAD_CON_SOLICITUD_ACEPTADA_MESSAGE)
     }
     return cambiarEstadoMock(solicitud, 'aceptar', 'locador')
   }

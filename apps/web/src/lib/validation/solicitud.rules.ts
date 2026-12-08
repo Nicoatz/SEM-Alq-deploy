@@ -15,7 +15,7 @@
  * `components/mis-solicitudes/*`.
  */
 import type { FormRule } from 'antd'
-import type { EstadoSolicitud, GarantiaOfrecida, OcupacionPostulante, SolicitudNueva } from '@rentar/shared-types'
+import type { ContractStatus, EstadoSolicitud, GarantiaOfrecida, OcupacionPostulante, SolicitudNueva } from '@rentar/shared-types'
 
 /**
  * Largo máximo del mensaje opcional al locador (US-35 actualizada: "se puede
@@ -131,14 +131,25 @@ export function puedeCancelar(estado: EstadoSolicitud, actor: ActorSolicitud): b
 }
 
 /**
- * La solicitud aceptada de una propiedad, si hay una. Regla del PO (tanda 2
- * del Sprint 2): **una sola aceptada por propiedad**. Mientras haya una, no
- * se puede aceptar otra (409); el locador primero la cancela (US-38) y
- * vuelve a poder elegir. Aceptar NO rechaza a las demás: siguen pendientes.
+ * La solicitud aceptada que bloquea aceptar otra en la propiedad, si hay una.
+ * Regla del PO (tanda 2 del Sprint 2): **una sola aceptada por propiedad**.
+ * Mientras haya una, no se puede aceptar otra (409). Aceptar NO rechaza a las
+ * demás: siguen pendientes.
+ * Como el back (`aceptar_solicitud`, `20261207000001_us35_solicitudes_sin_duplicados.sql`),
+ * una aceptada cuyo contrato ya está **finalizado** no bloquea (SOL-10): bloquean
+ * las que no tienen contrato o lo tienen en borrador, pendiente de firma o vigente.
  * Recibe las solicitudes de UNA propiedad (de cualquier forma: elenco o vista).
+ * @param estadoContrato el del contrato de cada solicitud; por defecto, `contrato`
+ *   de la vista. Sin dato (`undefined`), la aceptada bloquea.
+ * TODO(backend): `/solicitudes/recibidas` no manda el estado del contrato, así que en
+ * real la vista no lo tiene y el aviso del botón bloquea con cualquier aceptada
+ * (el back igual deja aceptar y la pantalla se actualiza).
  */
-export function aceptadaDeLaPropiedad<T extends { status: EstadoSolicitud }>(solicitudesDeLaPropiedad: readonly T[]): T | undefined {
-  return solicitudesDeLaPropiedad.find((item) => item.status === 'aceptada')
+export function aceptadaDeLaPropiedad<T extends { status: EstadoSolicitud; contrato?: { status: ContractStatus } | null }>(
+  solicitudesDeLaPropiedad: readonly T[],
+  estadoContrato: (item: T) => ContractStatus | null | undefined = (item) => item.contrato?.status,
+): T | undefined {
+  return solicitudesDeLaPropiedad.find((item) => item.status === 'aceptada' && estadoContrato(item) !== 'finalizado')
 }
 
 /**
