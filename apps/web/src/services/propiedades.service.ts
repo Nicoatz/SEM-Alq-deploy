@@ -34,7 +34,7 @@ import type {
   UbicacionOpciones,
   PropiedadLocadorDetalle,
 } from '@rentar/shared-types'
-import { buscarEnLista, FILTROS_INICIALES, ordenar, ubicacionesDe } from '@/lib/search/busqueda'
+import { buscarEnLista, FILTROS_INICIALES, ordenar, PAGE_SIZE, ubicacionesDe } from '@/lib/search/busqueda'
 import { propiedades as propiedadesElenco, solicitudes as solicitudesElenco, type PropiedadMock, type SolicitudMock } from '@/lib/mocks'
 import { ahoraIso, esDelMesActual, hoy } from '@/lib/utils/fechas'
 import { DESCRIPCION_MAXIMO, MENSAJES_ALTA, seRechazaAlEliminar } from '@/lib/validation/propiedad.rules'
@@ -49,8 +49,11 @@ import {
   estaAlquiladaMock,
 } from './adapters/propiedad-mock.adapter'
 import {
+  consultaDeDisponibles,
+  disponiblesToPaginado,
   estadoDePropiedadNueva,
   inmuebleDetalleToPropiedadDetalle,
+  nombresDeBarrio,
   inmuebleDisponibleToPropiedadResumen,
   misAlquileresItemToPropiedadLocador,
   propiedadNuevaToCreateInmueble,
@@ -135,23 +138,17 @@ export function misPropiedadesMock(ownerId: string): PropiedadLocador[] {
 // ─── Búsqueda pública (US-34) ───────────────────────────────────────────
 
 /**
- * Tope de propiedades que se traen al "traer todas" (`/buscar`, opciones de
- * ubicación y "Propiedades similares").
- * Es el máximo que devuelve el back en un pedido: la API no limita `limit`,
- * pero Supabase corta cada consulta en 1000 filas (el "Max rows" por defecto
- * de la API de datos).
- * NOTA: traer todas y filtrar en el cliente sirve para el piloto (hoy hay muy
- * pocas propiedades publicadas) y NO escala: con más de 1000 disponibles la
- * lista quedaría incompleta, y aun antes de eso el pedido se vuelve pesado.
- * Desde ce677a4 (29/09) el back ya resuelve filtros, orden y paginación: falta
- * mandarle la búsqueda (ver el TODO(backend) de {@link buscarPropiedades}).
+ * Cuántas propiedades devuelve el back por pedido, como máximo: desde
+ * c80e716 (08/12) corta `limit` en 10, que es también la página de `/buscar`
+ * (US-34: "paginar cuando haya más de 10 resultados").
  */
-const TOPE_DISPONIBLES_CLIENTE = 1000
+const LIMITE_POR_PEDIDO = PAGE_SIZE
 
 /**
  * Pide `/inmuebles/disponibles` con los params del back.
- * NOTA: desde ce677a4 (29/09) el back respeta `page` y `limit` (tope 1000) y
- * ordena por id descendente (probado contra la API real el 06/10/2026).
+ * NOTA: desde c80e716 y ae7de03 (08/12) el back filtra, ordena y pagina toda la
+ * búsqueda, con un máximo de 10 por pedido, y responde en ~0,3 s (antes, ~16 s).
+ * Sin `orden`, ordena por id descendente. Probado contra la API real el 08/12.
  */
 function pedirDisponibles(query: DisponiblesQuery): Promise<InmueblesDisponiblesResponse> {
   return apiRequest<InmueblesDisponiblesResponse>('/inmuebles/disponibles', { query: { ...query } })
@@ -161,30 +158,60 @@ function pedirDisponibles(query: DisponiblesQuery): Promise<InmueblesDisponibles
 let disponiblesEnCurso: Promise<PropiedadResumen[]> | null = null
 
 /**
- * Rama real: todas las disponibles en un solo pedido, hasta
- * {@link TOPE_DISPONIBLES_CLIENTE} (ver su NOTA: sirve para el piloto, no escala).
+ * Todas las páginas de `/disponibles`, sin filtros: la primera (que dice
+ * cuántas hay) y después las demás en paralelo.
+ * NOTA: si alguien publica entre un pedido y otro, una propiedad puede
+ * aparecer en dos páginas: se dejan una sola vez.
+ */
+async function pedirTodasLasPaginas(): Promise<PropiedadResumen[]> {
+  const primera = await pedirDisponibles({ page: '1', limit: String(LIMITE_POR_PEDIDO) })
+  const paginas = Array.from({ length: Math.max(0, primera.totalPages - 1) }, (_, indice) => indice + 2)
+  const resto = await Promise.all(paginas.map((pagina) => pedirDisponibles({ page: String(pagina), limit: String(LIMITE_POR_PEDIDO) })))
+  const porId = new Map<number, InmueblesDisponiblesResponse['items'][number]>()
+  for (const respuesta of [primera, ...resto]) for (const item of respuesta.items) porId.set(item.id, item)
+  return [...porId.values()].map(inmuebleDisponibleToPropiedadResumen)
+}
+
+/**
+ * Rama real: todas las disponibles, página por página. Solo para las opciones
+ * de ubicación (ver {@link listarUbicaciones}); la búsqueda la resuelve el back.
  *
- * NOTA: `/buscar` pide la lista dos veces a la vez, para los resultados
- * (`buscarPropiedades`) y para las opciones de ubicación (`listarUbicaciones`),
- * y el back tarda ~16 s en responderla. Mientras hay un pedido en curso, los
- * demás esperan esa misma respuesta en vez de hacer otro. No es un caché:
- * cuando termina (bien o mal), la próxima llamada vuelve a pedir. Cada quien
- * recibe su propia copia del arreglo.
- * TODO(backend): la demora es de `/disponibles` (ver pendientes, PROP-06).
+ * NOTA: `/buscar` puede pedir la lista más de una vez a la vez (las opciones de
+ * ubicación y los nombres de un barrio fuera del catálogo). Mientras hay un
+ * pedido en curso, los demás esperan esa misma respuesta en vez de hacer otro.
+ * No es un caché: cuando termina (bien o mal), la próxima llamada vuelve a
+ * pedir. Cada quien recibe su propia copia del arreglo.
+ * NOTA: con N publicadas son N/10 pedidos. Sirve para el piloto; con muchas
+ * propiedades conviene `GET /catalogos/ubicaciones` (ver {@link listarUbicaciones}).
  */
 async function todasLasDisponibles(): Promise<PropiedadResumen[]> {
-  disponiblesEnCurso ??= pedirDisponibles({ page: '1', limit: String(TOPE_DISPONIBLES_CLIENTE) })
-    .then((respuesta) => respuesta.items.map(inmuebleDisponibleToPropiedadResumen))
-    .finally(() => {
-      disponiblesEnCurso = null
-    })
+  disponiblesEnCurso ??= pedirTodasLasPaginas().finally(() => {
+    disponiblesEnCurso = null
+  })
   return [...(await disponiblesEnCurso)]
+}
+
+/**
+ * La query de `/disponibles` para una búsqueda de `/buscar`. Si eligieron un
+ * barrio que no está en el catálogo del piloto, su nombre sale de las
+ * ubicaciones con publicaciones (el back compara el nombre exacto).
+ * @returns `null` si la búsqueda no puede dar resultados (ver `consultaDeDisponibles`).
+ */
+async function consultaReal(filtros: BusquedaFiltros, orden: OrdenBusqueda, pagina: number, pageSize: number): Promise<DisponiblesQuery | null> {
+  const slugs = filtros.neighborhoodSlugs
+  let nombres = nombresDeBarrio(slugs, [])
+  if (nombres.size < slugs.length) {
+    const ubicaciones = await listarUbicaciones()
+    const barrios = ubicaciones.provinces.flatMap((provincia) => provincia.cities.flatMap((ciudad) => ciudad.neighborhoods))
+    nombres = nombresDeBarrio(slugs, barrios)
+  }
+  return consultaDeDisponibles(filtros, orden, pagina, pageSize, nombres)
 }
 
 /**
  * US-34 Consultar propiedades a alquilar — todas las buscables, sin filtros
  * ni paginación (de acá salen las opciones de ubicación, ver {@link listarUbicaciones}).
- * @backend GET /api/v1/inmuebles/disponibles?page=1&limit=1000   (existe · hasta 1000, ver TOPE_DISPONIBLES_CLIENTE)
+ * @backend GET /api/v1/inmuebles/disponibles?page=N&limit=10   (existe · todas las páginas, ver `todasLasDisponibles`)
  * @returns PropiedadResumen[]
  */
 export async function listarPropiedadesPublicadas(): Promise<PropiedadResumen[]> {
@@ -198,20 +225,14 @@ export async function listarPropiedadesPublicadas(): Promise<PropiedadResumen[]>
 /**
  * US-34 Consultar propiedades a alquilar — las `cantidad` publicaciones más
  * recientes, para "Recién publicadas" de la landing.
- * @backend GET /api/v1/inmuebles/disponibles?page=1&limit=<cantidad>   (existe · pagina y ordena por id descendente)
+ * @backend GET /api/v1/inmuebles/disponibles?page=1&limit=<cantidad>&orden=recientes   (existe · hasta 10)
  * @returns PropiedadResumen[]
  *
- * NOTA: "recientes" es el orden por id que devuelve el back (el último que
- * se cargó, primero). En modo mock, por `publishedAt`.
- * TODO(backend): la base ya guarda la fecha de publicación (`inmueble.publicado_en`,
- * desde la migración de US-29), pero `/disponibles` no la devuelve ni ordena por ella.
- * Probado contra la API real el 06/10/2026: `?page=1&limit=6` devuelve 6 de
- * 11, ordenadas por id descendente, con foto, precio, barrio y los datos de
- * la tarjeta de US-34 completos.
- * TODO(backend): `/disponibles` hace varias consultas por cada propiedad, una
- * atrás de otra (ver `HANDOFF-BACKEND.md` §7): aun con `limit=6` tarda entre
- * 7 y 10 s. La landing la muestra con `Suspense`, así el resto de la página
- * no la espera (el esqueleto llega en ~150 ms).
+ * NOTA: `orden=recientes` ordena por `inmueble.publicado_en` (y después por id
+ * descendente). En modo mock, por `publishedAt`.
+ * TODO(db): las publicadas antes de la migración de US-29 tienen `publicado_en`
+ * vacío (las 9 de la base real, al 08/12): entre ellas el orden es por id.
+ * La landing la muestra con `Suspense`, así el resto de la página no la espera.
  */
 export async function listarPropiedadesRecientes(cantidad: number): Promise<PropiedadResumen[]> {
   if (USE_MOCKS) {
@@ -219,30 +240,23 @@ export async function listarPropiedadesRecientes(cantidad: number): Promise<Prop
     const publicadas = readPropiedadesMock().filter(isSearchable).map(propiedadMockToResumen)
     return ordenar(publicadas, 'recientes').slice(0, cantidad)
   }
-  const respuesta = await pedirDisponibles({ page: '1', limit: String(cantidad) })
-  // NOTA: se corta igual a `cantidad` por si el back devuelve más (antes de
-  // ce677a4, del 29/09, ignoraba `limit` y devolvía todas).
+  const respuesta = await pedirDisponibles({ page: '1', limit: String(Math.min(cantidad, LIMITE_POR_PEDIDO)), orden: 'recientes' })
   return respuesta.items.slice(0, cantidad).map(inmuebleDisponibleToPropiedadResumen)
 }
 
 /**
  * US-34 Consultar propiedades a alquilar — la búsqueda de `/buscar`: filtros,
  * orden y una página de 10 resultados.
- * @backend GET /api/v1/inmuebles/disponibles   (existe · filtra, ordena y pagina desde ce677a4)
+ * @backend GET /api/v1/inmuebles/disponibles?<filtros>&orden=&direccion=&page=&limit=10   (existe · filtra, ordena y pagina desde c80e716 y ae7de03)
  * @returns Paginado<PropiedadResumen>
+ * @throws {ServiceError} `network`, `server` o `validation` si falla el pedido.
  *
- * NOTA: por ahora se traen todas las disponibles y se filtra, ordena y pagina
- * en el cliente, con las mismas reglas que el modo mock (`lib/search/busqueda.ts`),
- * aunque el back ya lo resuelve (ce677a4): falta pasarlo, ver el TODO de abajo.
- * TODO(backend): desde ce677a4 (29/09) `/disponibles` respeta precio,
- * dormitorios, ambientes, superficie, tags, índice, orden y `page`/`limit`
- * (probado el 06/10/2026). `barrio` es por nombre exacto ("General Paz", no
- * el slug) y `dormitorios`/`ambientes` son igual exacto (el front usa "4 o
- * más"). Falta volver a mandar la búsqueda al servidor (en `feature/vistas`):
- * el mapeo de la URL a sus params estaba en `propiedad.adapter.ts`
- * (`consultaDeDisponibles`, commit 60f8c63). Ver `HANDOFF-BACKEND.md` §7.
- * NOTA: al mandar el orden, el back lo pide en dos params: `orden=precio|dormitorios|m2`
- * y `direccion=asc|desc` (`dormitorios_asc` → `orden=dormitorios&direccion=asc`).
+ * NOTA: el back resuelve la búsqueda completa con las mismas reglas que el modo
+ * mock (`lib/search/busqueda.ts`); la traducción de los filtros está en
+ * `propiedad.adapter.ts#consultaDeDisponibles`.
+ * NOTA: una página que no existe (un link viejo con `pagina=5` después de que
+ * se despublicó algo) es un 400 en el back. Como en el mock (`paginar`), se
+ * muestra la última que hay: se pide la 1 para saber cuántas son.
  */
 export async function buscarPropiedades(filtros: BusquedaFiltros, orden: OrdenBusqueda, pagina: number): Promise<Paginado<PropiedadResumen>> {
   if (USE_MOCKS) {
@@ -250,19 +264,34 @@ export async function buscarPropiedades(filtros: BusquedaFiltros, orden: OrdenBu
     const publicadas = readPropiedadesMock().filter(isSearchable).map(propiedadMockToResumen)
     return buscarEnLista(publicadas, filtros, orden, pagina)
   }
-  return buscarEnLista(await todasLasDisponibles(), filtros, orden, pagina)
+  const query = await consultaReal(filtros, orden, pagina, PAGE_SIZE)
+  if (!query) return { items: [], page: 1, pageSize: PAGE_SIZE, total: 0 }
+  try {
+    return disponiblesToPaginado(await pedirDisponibles(query))
+  } catch (error) {
+    if (!(error instanceof ServiceError) || error.code !== 'validation' || pagina <= 1) throw error
+    const primera = await pedirDisponibles({ ...query, page: '1' })
+    const ultima = Math.max(1, primera.totalPages)
+    return disponiblesToPaginado(ultima === 1 ? primera : await pedirDisponibles({ ...query, page: String(ultima) }))
+  }
 }
 
 /**
  * US-34 — cuántas propiedades da una combinación de filtros, sin mostrarlas
  * (el "Ver N propiedades" del Drawer de filtros en móvil, que se calcula
  * mientras se eligen los filtros, antes de aplicarlos).
- * @backend GET /api/v1/inmuebles/disponibles   (existe · se cuenta en el cliente, ver `buscarPropiedades`)
+ * @backend GET /api/v1/inmuebles/disponibles?<filtros>&page=1&limit=1   (existe · se usa solo `total`)
  * @returns number
  */
 export async function contarPropiedades(filtros: BusquedaFiltros): Promise<number> {
-  const resultado = await buscarPropiedades(filtros, 'predeterminado', 1)
-  return resultado.total
+  if (USE_MOCKS) {
+    const resultado = await buscarPropiedades(filtros, 'predeterminado', 1)
+    return resultado.total
+  }
+  const query = await consultaReal(filtros, 'predeterminado', 1, 1)
+  if (!query) return 0
+  const respuesta = await pedirDisponibles(query)
+  return respuesta.total
 }
 
 /**
@@ -335,14 +364,11 @@ export async function getPropiedad(id: string, opciones: { conSesion?: boolean }
 /**
  * US-41 — "Propiedades similares": otras publicadas del mismo barrio (hasta
  * {@link CANTIDAD_SIMILARES}), sin la que se está mirando.
- * @backend GET /api/v1/inmuebles/disponibles   (existe · se filtra en el cliente, ver `buscarPropiedades`)
+ * @backend GET /api/v1/inmuebles/disponibles?barrio=<nombre>&page=1&limit=10   (existe · ver `buscarPropiedades`)
  * @returns PropiedadResumen[] (vacío si no hay o la propiedad no tiene barrio)
  *
  * NOTA: reutiliza la búsqueda de `/buscar` (mismo filtro por barrio, orden
- * predeterminado). Con el back real trae todas las disponibles (~2,7 s): la
- * pantalla la pide aparte, sin frenar el detalle.
- * TODO(backend): cuando `/disponibles` respete `barrio` y `limit`, pedir solo
- * las del barrio.
+ * predeterminado, primera página). La pantalla la pide aparte, sin frenar el detalle.
  */
 export async function listarSimilares(propiedad: Pick<PropiedadDetalle, 'id' | 'neighborhoodSlug'>): Promise<PropiedadResumen[]> {
   if (!propiedad.neighborhoodSlug) return []

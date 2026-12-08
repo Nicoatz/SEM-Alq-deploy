@@ -10,8 +10,8 @@
  * Datos: `propiedades.service#listarSimilares`.
  * Quién lo usa: `DetallePropiedad`.
  *
- * NOTA: se cargan aparte y no frenan el detalle: con el back real
- * `/disponibles` tarda ~2,7 s. Mientras cargan, skeleton propio; si fallan o
+ * NOTA: se cargan aparte y no frenan el detalle (es otro pedido a
+ * `/disponibles`, filtrado por barrio). Mientras cargan, skeleton propio; si fallan o
  * vuelven vacías, la sección no se muestra (sin mensaje de error: no es lo
  * que la persona vino a ver).
  */

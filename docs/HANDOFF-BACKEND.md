@@ -177,7 +177,7 @@ faltan datos o una parte (ver sección 7); **pendiente** = no existe o el front 
 | Supabase Auth `signInWithPassword` / `signOut` | `/login`, UserMenu | **Conectado** |
 | `GET /usuarios/me` | Sesión (login y recarga) | **Conectado** |
 | `POST /registrar-usuario` | `/registro` | **Conectado** (sin `rol`: el back registra locatario) |
-| `GET /inmuebles/disponibles` | `/buscar`, landing | **Conectado**: desde ce677a4 (29/09) filtra, ordena y pagina (probado el 06/10). La landing pide `limit=6`; `/buscar` todavía trae todas y filtra en el cliente (sección 7). Tarda 7–10 s |
+| `GET /inmuebles/disponibles` | `/buscar`, landing | **Conectado**: desde el 08/12 `/buscar` le manda la búsqueda completa (c80e716 y ae7de03: filtros, orden y página, de a 10 como máximo). Responde en ~0,3 s. La landing pide `orden=recientes&limit=6` (sección 7) |
 | `GET /inmuebles/disponibles/:id` | `/propiedad/[id]` (US-41) | **Conectado** (09/10, revisado contra la base real): la usa `getPropiedad`, con `Authorization` si hay sesión (la ruta lo ignora). Todavía le faltan dueño, estado, condiciones, medios de pago y si el usuario ya la solicitó: esas secciones no se muestran (sección 7, US-41) |
 | `GET /mis-alquileres` | `/panel/propiedades`, filtro "Propiedad" de `/panel/reportes`; **puente** del detalle y la edición del locador (US-03, US-04) | **Parcial**: desde el 29/09 trae locatario, próximo ajuste y si tiene reclamos sin resolver (el front los suma en el próximo PR); siguen faltando pagos y fecha de alta |
 | `POST /inmuebles` | Alta | **Conectado** (29/09): alta real de punta a punta desde la pantalla, con fotos en Storage; cualquier rol, y suma el rol locador |
@@ -969,27 +969,33 @@ sesión abierta puede cambiar el correo de login; el equipo lo aceptó para las 
 
 ### US-34 Consultar propiedades a alquilar
 
-Desde ce677a4 (29/09) `/disponibles` vuelve a aplicar los filtros, el orden y la paginación
-(`page`/`limit`, tope 1000), con el id descendente como orden de base. Probado contra la API real el
-06/10/2026 con 11 disponibles: precio, dormitorios, ambientes, superficie, tags, índice, barrio,
-tipo, `orden=m2` y `page=2&limit=4` responden lo esperado. La landing ya lo usa ("Recién publicadas"
-pide `?page=1&limit=6`). `/buscar` todavía trae todas y filtra, ordena y pagina en el cliente
-(`propiedades.service.ts#buscarPropiedades`, con `TODO(backend)`); pasarla al back queda para
-`feature/vistas`, con el mapeo de la URL a los params (`consultaDeDisponibles`, commit 60f8c63).
+**Desde el 08/12, la búsqueda se resuelve en el servidor.** c80e716 (Thiago) suma varios valores por
+filtro, "4 o más", tags con todas las elegidas, provincia, ciudad y `orden=recientes`, trae todo en
+una consulta (~0,3 s; antes ~16 s, PROP-06) y corta `limit` en **10**. ae7de03 ordena por precio con
+`inmueble.precio_publicado` y responde **400** a una página que no existe; 52d9b93 pone un tope de
+999.999.999 a los números. Probado contra la API real el 08/12 (solo GET, 9 disponibles): todos los
+filtros, el orden por precio en las dos direcciones y entre páginas, y el 400.
+
+El front (`propiedades.service.ts#buscarPropiedades`) manda la búsqueda con los params del back
+(`propiedad.adapter.ts#consultaDeDisponibles`): el barrio va por nombre (catálogo del piloto o, si no
+está, el nombre que vino en las ubicaciones), "Córdoba Capital" va como "Córdoba", los números se
+recortan al tope y una página que no existe muestra la última. El "Ver N propiedades" pide
+`limit=1` y usa `total`. Las opciones de ubicación todavía piden todas las páginas, de a 10.
 
 | Brecha | Dueño |
 |---|---|
 | ~~**`/disponibles` ignora los filtros**~~ **Resuelto (ce677a4, 29/09; probado el 06/10).** | — |
-| **`barrio` filtra por nombre exacto** (`General Paz`); con el slug que usa el front (`general-paz`) da 0. Propuesta: cuando `/buscar` filtre en el back, el front traduce el slug al nombre (el catálogo de barrios es del front). | front |
-| **Un solo valor por filtro, y `tipo` por id** (probado el 17/11/2026 con las 11 de la demo). El front permite elegir varios barrios, varias tipologías y varias cantidades de dormitorios/ambientes; el back acepta uno de cada uno. `barrio=Nueva Córdoba&barrio=Güemes` da 0 (en vez de 4). `tipo` es el id de `tipo_inmueble` (`tipo=1` = Departamento): `tipo=departamento` (lo que usa la URL del front) o `tipo=1&tipo=2` responden 400 con `invalid input syntax for type integer: "NaN"`. Con un valor anda: `barrio=Nueva Córdoba&tipo=1` devuelve 1, lo mismo que filtra el front. Propuesta: aceptar listas (param repetido o separado por comas) y, para `tipo`, aceptar también el nombre o publicar el catálogo de ids. **Por eso, hoy `/buscar` no le manda ningún filtro al back:** pide `/disponibles?page=1&limit=1000` (`TOPE_DISPONIBLES_CLIENTE`) y filtra, ordena y pagina en el navegador (`propiedades.service.ts#buscarPropiedades` → `lib/search/busqueda.ts#buscarEnLista`). Funciona con las 11 de la demo, pero no escala, y cada búsqueda tarda lo que tarda traer todas (~13 s, ver "Consultas por item"). | backend |
-| **"4 o más" dormitorios o ambientes:** `dormitorios` y `ambientes` son igual exacto. Sumar un filtro de mínimo (por ejemplo `dormitoriosMin` y `ambientesMin`). | backend |
-| **Consultas por item:** `getInmueblesDisponibles` (y `/mis-alquileres`) hacen, por cada inmueble y una atrás de otra, consultas de tipo, contrato, índice, tags y fotos. Medido el 06/10: con `limit=6` tarda 7–10 s, y con las 11 disponibles, ~13 s. Traerlo en una consulta con los embebidos (como el repositorio del 26/09). | backend |
+| ~~**`barrio` filtra por nombre exacto**~~ **Resuelto en el front (08/12):** el front traduce el slug al nombre (`nombresDeBarrio`). Sigue dependiendo de que el texto de la base coincida (ver "texto libre" abajo). | — |
+| ~~**Un solo valor por filtro, y `tipo` por id**~~ **Resuelto (c80e716, 08/12): acepta listas separadas por coma; `/buscar` ya filtra en el back.** Lo que sigue es el registro del 17/11/2026 (con las 11 de la demo). El front permite elegir varios barrios, varias tipologías y varias cantidades de dormitorios/ambientes; el back acepta uno de cada uno. `barrio=Nueva Córdoba&barrio=Güemes` da 0 (en vez de 4). `tipo` es el id de `tipo_inmueble` (`tipo=1` = Departamento): `tipo=departamento` (lo que usa la URL del front) o `tipo=1&tipo=2` responden 400 con `invalid input syntax for type integer: "NaN"`. Con un valor anda: `barrio=Nueva Córdoba&tipo=1` devuelve 1, lo mismo que filtra el front. Propuesta: aceptar listas (param repetido o separado por comas) y, para `tipo`, aceptar también el nombre o publicar el catálogo de ids. **Por eso, hoy `/buscar` no le manda ningún filtro al back:** pide `/disponibles?page=1&limit=1000` (`TOPE_DISPONIBLES_CLIENTE`) y filtra, ordena y pagina en el navegador (`propiedades.service.ts#buscarPropiedades` → `lib/search/busqueda.ts#buscarEnLista`). Funciona con las 11 de la demo, pero no escala, y cada búsqueda tarda lo que tarda traer todas (~13 s, ver "Consultas por item"). | — |
+| **`tipo` con varios valores da 400** (desde 52d9b93, 08/12). El controlador valida `tipo` como un solo número (`numeroOpcionalQuery`): `tipo=1,2` responde "tipo debe ser un valor entero…" y `tipo=1&tipo=2`, "tipo debe enviarse una sola vez." Con c80e716 andaba. `dormitorios` y `ambientes` usan `numeroOpcionalSimpleQuery` y aceptan listas: usar lo mismo para `tipo`. Mientras tanto, `/buscar` con dos tipologías muestra "No pudimos cargar las propiedades". | backend |
+| ~~**"4 o más" dormitorios o ambientes**~~ **Resuelto (c80e716, 08/12):** en la lista, el 4 vale "4 o más" (y existen `dormitoriosMin` y `ambientesMin`). | — |
+| ~~**Consultas por item**~~ **Resuelto en `/disponibles` (c80e716, 08/12):** una consulta con los embebidos, ~0,3 s por página (PROP-06). `/mis-alquileres` no se midió de nuevo. | — |
 | ~~Expensas sin contrato~~ **Resuelto (29/09, `develop` 8f9bf8c y ce677a4):** el detalle manda `null` sin contrato y el listado vuelve a pedir contrato, así que su `0` es real. El front muestra `0` como "Sin expensas" y `null` (o un `-1` viejo) vacío, nunca "$0". | — |
 | ~~Nombre del estado "alquilada con fecha"~~ **Resuelto (29/09, `develop` 2264372):** el back normalizó todo a `'publicado/alquilado'` (validación, `EstadoAlquiler`, `/disponibles`, `/mis-alquileres`, con migración). El alta manda `publicado/alquilado` para una alquilada con fecha y `alquilado` sin fecha; la lectura también acepta `alquilado` + fecha, por las viejas. | — |
 | El item no trae `estado_alquiler`: el front muestra "Disponible desde" si tiene `fecha_disponible`. | backend |
-| No filtra por provincia ni ciudad (hoy solo hay Córdoba Capital). | backend |
-| No hay fecha de publicación: "Más recientes" queda en el orden por id que devuelve el back. | db |
-| Ciudades y barrios son texto libre ("Córdoba" vs. "Córdoba Capital"; "Alberdi" no está en el catálogo del front). Hace falta un catálogo de ubicaciones. | db |
+| ~~No filtra por provincia ni ciudad~~ **Resuelto (c80e716, 08/12):** `provincia` y `ciudad`, por texto exacto. | — |
+| `orden=recientes` existe (c80e716) y ordena por `publicado_en`, pero las 9 publicadas de la base real lo tienen vacío (al 08/12): entre ellas el orden es por id. Cargarles la fecha. Tampoco se devuelve en el item (PROP-16). | db |
+| Ciudades y barrios son texto libre ("Córdoba" vs. "Córdoba Capital"; "Alberdi" no está en el catálogo del front). El filtro compara el texto exacto, así que un barrio cargado distinto ("alta cordoba") no aparece al filtrar por "Alta Córdoba". Hace falta un catálogo de ubicaciones; sin él, las opciones de ubicación se arman pidiendo todas las páginas de `/disponibles`. | db |
 | El tag "Apto profesional" del front no existe en `tags_inmueble`. | db |
 | El índice CAC de la base no está en el front (US-01 habla solo de ICL e IPC): se muestra sin índice. | front / PO |
 

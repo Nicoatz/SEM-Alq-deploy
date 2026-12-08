@@ -16,12 +16,15 @@
  */
 import type {
   AdjustmentIndex,
+  BusquedaFiltros,
   CharacteristicKey,
   CreateFotoPayload,
   CreateInmuebleCompletoPayload,
   EstadoAlquiler,
   MedioPagoPreferido,
   MisAlquileresItem,
+  OrdenBusqueda,
+  Paginado,
   PropertyStatus,
   PropertyType,
   PropiedadLocador,
@@ -34,7 +37,14 @@ import type {
 } from '@rentar/shared-types'
 import { neighborhoods } from '@/lib/catalogs/neighborhoods'
 import { PLACEHOLDER_PHOTO_SRC } from '@/lib/imagenes/fotoConRespaldo'
-import type { InmuebleDetalleResponse, InmuebleDisponibleResponse, MisAlquileresDetalleResponse, UpdateInmueblePayload } from '../shared/backend-dtos'
+import type {
+  DisponiblesQuery,
+  InmuebleDetalleResponse,
+  InmuebleDisponibleResponse,
+  InmueblesDisponiblesResponse,
+  MisAlquileresDetalleResponse,
+  UpdateInmueblePayload,
+} from '../shared/backend-dtos'
 import { ServiceError } from '../shared/errors'
 import { formatApproxAddress, formatExactAddress, formatFloorUnit, separarPisoDepto } from './direccion'
 import { tituloDePublicacion } from './titulo'
@@ -333,6 +343,126 @@ export function inmuebleDisponibleToPropiedadResumen(item: InmuebleDisponibleRes
     publishedAt: '',
     status: item.fecha_disponible ? 'alquilada_publicada' : 'publicada',
   }
+}
+
+/** Una página de `/inmuebles/disponibles` → `Paginado<PropiedadResumen>` de `/buscar`. */
+export function disponiblesToPaginado(respuesta: InmueblesDisponiblesResponse): Paginado<PropiedadResumen> {
+  return {
+    items: respuesta.items.map(inmuebleDisponibleToPropiedadResumen),
+    page: respuesta.page,
+    pageSize: respuesta.limit,
+    total: respuesta.total,
+  }
+}
+
+// ─── Filtros de /buscar → query de /inmuebles/disponibles (US-34) ───────
+
+/**
+ * Tope de cualquier número que recibe el back (52d9b93): con más, responde 400.
+ * Los campos de precio y superficie de `/buscar` son de `@rentar/ui` y no lo
+ * limitan, así que el valor se recorta al armar el pedido. Recortar no cambia
+ * el resultado: ninguna propiedad pasa de ese precio ni de esa superficie.
+ */
+export const TOPE_NUMERO_BACK = 999_999_999
+
+/** Número de un filtro → texto del param, dentro del tope del back. */
+function numeroParaBack(valor: number): string {
+  return String(Math.min(Math.max(0, valor), TOPE_NUMERO_BACK))
+}
+
+/** Orden del front → `orden` y `direccion` del back. `predeterminado` no manda nada (id descendente). */
+const ORDEN_PARA_BACK: Record<OrdenBusqueda, Pick<DisponiblesQuery, 'orden' | 'direccion'>> = {
+  predeterminado: {},
+  precio_asc: { orden: 'precio', direccion: 'asc' },
+  precio_desc: { orden: 'precio', direccion: 'desc' },
+  dormitorios_asc: { orden: 'dormitorios', direccion: 'asc' },
+  dormitorios_desc: { orden: 'dormitorios', direccion: 'desc' },
+  m2_asc: { orden: 'm2', direccion: 'asc' },
+  m2_desc: { orden: 'm2', direccion: 'desc' },
+  recientes: { orden: 'recientes' },
+}
+
+/**
+ * Traduce los filtros, el orden y la página de `/buscar` a los query params
+ * de `GET /inmuebles/disponibles`. Es el ÚNICO lugar donde se mapean los
+ * nombres de la URL del front (`lib/search/busquedaParams.ts`) a los del back.
+ * Desde c80e716 y ae7de03 (08/12) el back resuelve la búsqueda completa de
+ * US-34, con las mismas reglas que el modo mock (`lib/search/busqueda.ts`).
+ *
+ * | Front (`BusquedaFiltros` / orden) | Back                                                  |
+ * |-----------------------------------|-------------------------------------------------------|
+ * | `province` / `city`               | `provincia` / `ciudad` ("Córdoba Capital" → "Córdoba") |
+ * | `neighborhoodSlugs`               | `barrio` (nombres, ver {@link nombresDeBarrio})       |
+ * | `minPrice` / `maxPrice`           | `precioMin` / `precioMax`                             |
+ * | `types`                           | `tipo` (ids)                                          |
+ * | `bedrooms` / `rooms`              | `dormitorios` / `ambientes` (4 = "4 o más")           |
+ * | `minAreaM2` / `maxAreaM2`         | `superficieMin` / `superficieMax`                     |
+ * | `characteristics`                 | `tags` (ids; las que tengan todos)                    |
+ * | `adjustmentIndex`                 | `indiceAjuste` (id)                                   |
+ * | orden                             | `orden` + `direccion` (ver {@link ORDEN_PARA_BACK})   |
+ *
+ * @param nombres slug → nombre del barrio como lo guarda la base: el back
+ *   compara el texto exacto y el front solo tiene el slug.
+ * @returns la query, o `null` si la búsqueda no puede dar resultados en el
+ *   back: una característica que el back no tiene (`apto-profesional`) o
+ *   barrios sin ninguna publicación.
+ */
+export function consultaDeDisponibles(
+  filtros: BusquedaFiltros,
+  orden: OrdenBusqueda,
+  pagina: number,
+  pageSize: number,
+  nombres: ReadonlyMap<string, string>,
+): DisponiblesQuery | null {
+  const query: DisponiblesQuery = { page: String(Math.max(1, pagina)), limit: String(pageSize), ...ORDEN_PARA_BACK[orden] }
+
+  if (filtros.province) query.provincia = filtros.province
+  if (filtros.city) query.ciudad = ciudadParaBack(filtros.city)
+
+  if (filtros.neighborhoodSlugs.length > 0) {
+    // NOTA: un barrio sin nombre conocido no tiene publicaciones (las opciones
+    // salen de las disponibles): se saca. Si no queda ninguno, no hay resultados.
+    const barrios = filtros.neighborhoodSlugs.map((slug) => nombres.get(slug)).filter((nombre): nombre is string => Boolean(nombre))
+    if (barrios.length === 0) return null
+    query.barrio = barrios.join(',')
+  }
+
+  if (filtros.minPrice !== null) query.precioMin = numeroParaBack(filtros.minPrice)
+  if (filtros.maxPrice !== null) query.precioMax = numeroParaBack(filtros.maxPrice)
+  if (filtros.types.length > 0) query.tipo = filtros.types.map(tipoIdFromPropertyType).join(',')
+  if (filtros.bedrooms.length > 0) query.dormitorios = filtros.bedrooms.join(',')
+  if (filtros.rooms.length > 0) query.ambientes = filtros.rooms.join(',')
+  if (filtros.minAreaM2 !== null) query.superficieMin = numeroParaBack(filtros.minAreaM2)
+  if (filtros.maxAreaM2 !== null) query.superficieMax = numeroParaBack(filtros.maxAreaM2)
+
+  if (filtros.characteristics.length > 0) {
+    const tags = filtros.characteristics.map(tagIdFromCharacteristic)
+    // TODO(db): `apto-profesional` no existe en `tags_inmueble` (ver CHARACTERISTIC_BY_TAG_ID):
+    // ninguna propiedad real la tiene, así que pedirla da cero resultados.
+    if (tags.some((id) => id === null)) return null
+    query.tags = tags.join(',')
+  }
+
+  if (filtros.adjustmentIndex !== null) query.indiceAjuste = String(INDICE_ID[filtros.adjustmentIndex])
+
+  return query
+}
+
+/**
+ * Slug → nombre de cada barrio elegido, con lo que el front ya conoce: el
+ * catálogo del piloto (`lib/catalogs/neighborhoods.ts`) y las ubicaciones con
+ * publicaciones (`propiedades.service.ts#listarUbicaciones`). El back filtra
+ * por el texto exacto de `inmueble.barrio`.
+ * TODO(db): acordar un catálogo de barrios (id + nombre): con texto libre, un
+ * barrio cargado distinto ("alta cordoba") no coincide con el del catálogo.
+ */
+export function nombresDeBarrio(slugs: string[], ubicaciones: { slug: string; name: string }[]): Map<string, string> {
+  const nombres = new Map<string, string>()
+  for (const slug of slugs) {
+    const nombre = neighborhoods.find((item) => item.slug === slug)?.name ?? ubicaciones.find((item) => item.slug === slug)?.name
+    if (nombre) nombres.set(slug, nombre)
+  }
+  return nombres
 }
 
 // ─── Detalle → PropiedadDetalle (US-41) ─────────────────────────────────
