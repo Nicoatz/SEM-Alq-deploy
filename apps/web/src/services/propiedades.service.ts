@@ -37,6 +37,7 @@ import type {
 import { buscarEnLista, FILTROS_INICIALES, ordenar, ubicacionesDe } from '@/lib/search/busqueda'
 import { propiedades as propiedadesElenco, solicitudes as solicitudesElenco, type PropiedadMock, type SolicitudMock } from '@/lib/mocks'
 import { ahoraIso, esDelMesActual, hoy } from '@/lib/utils/fechas'
+import { DESCRIPCION_MAXIMO, MENSAJES_ALTA } from '@/lib/validation/propiedad.rules'
 import {
   aplicarCambiosMock,
   isSearchable,
@@ -487,6 +488,20 @@ function sumarRolLocadorMock(userId: string): void {
 }
 
 /**
+ * Corta antes de llamar al back si la descripción supera el tope de la base
+ * (`VARCHAR(500)`, PROP-04). Se aplica en las dos ramas para que el mock se
+ * comporte igual que el real.
+ * NOTA: el formulario ya lo impide (`reglasDescripcion`); esto es el respaldo
+ * para que en real no viaje un alta o una edición que la base rechazaría con un 500.
+ * TODO(backend): validar el largo en `POST` y `PUT /inmuebles` y responder 400.
+ */
+function validarDescripcion(propiedad: PropiedadNueva): void {
+  if (propiedad.description.trim().length > DESCRIPCION_MAXIMO) {
+    throw new ServiceError('validation', MENSAJES_ALTA.descripcionLarga)
+  }
+}
+
+/**
  * US-01 Registrar mis propiedades — da de alta una propiedad del usuario en
  * sesión, locatario o locador, con sus condiciones de contrato y sus fotos
  * (publicada, pausada o alquilada; alquilada con fecha de disponibilidad →
@@ -499,7 +514,8 @@ function sumarRolLocadorMock(userId: string): void {
  * @throws {ServiceError} `unauthorized` sin sesión (US-01: "se debe haber
  *   iniciado sesión"); `forbidden` con {@link PUBLICAR_SIN_ROL_MESSAGE} si el
  *   back vuelve a exigir el rol locador (respaldo); `validation` si el back rechaza un
- *   dato o una foto no es válida; `server` si las fotos no se pueden subir.
+ *   dato o una foto no es válida (o si la descripción supera los 500 caracteres,
+ *   ver `validarDescripcion`); `server` si las fotos no se pueden subir.
  *
  * NOTA: primero se suben las fotos a Storage y después se manda el alta con
  * sus URLs. Si falla la subida, no se crea nada en la base; si falla el alta,
@@ -508,6 +524,7 @@ function sumarRolLocadorMock(userId: string): void {
  * relee los roles con `useAuth().refrescarUsuario` (ver `AltaPropiedad`).
  */
 export async function registrarPropiedad(nueva: PropiedadNueva): Promise<PropiedadRegistrada> {
+  validarDescripcion(nueva)
   if (USE_MOCKS) {
     await delay(900)
     const ownerId = requireSessionUserId()
@@ -671,6 +688,8 @@ export async function actualizarPropiedad(
   guardada: PropiedadNueva,
   editada: PropiedadNueva,
 ): Promise<PropiedadLocadorDetalle | null> {
+  // Solo si la descripción cambió: si no, no viaja en el PUT.
+  if (editada.description !== guardada.description) validarDescripcion(editada)
   if (USE_MOCKS) {
     await delay(800)
     // Mismo orden que la rama real: sin cambios no hay "llamada"; después, las reglas del back.

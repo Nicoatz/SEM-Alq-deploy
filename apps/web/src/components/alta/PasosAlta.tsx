@@ -42,6 +42,7 @@ import {
   reglasBanos,
   reglasBarrio,
   reglasCalle,
+  reglasDescripcion,
   reglasDiasGracia,
   reglasDisponibleDesde,
   reglasDisponibleDesdeEdicion,
@@ -213,7 +214,7 @@ export function PasoCaracteristicas({ estadoSoloLectura = false, disponibleGuard
         title="Contala y decinos en qué estado está"
         description="La descripción es lo primero que lee el interesado. El estado define si la publicación se ve en la búsqueda."
       >
-        <Form.Item name="description" label={<Opcional>Descripción</Opcional>}>
+        <Form.Item name="description" label={<Opcional>Descripción</Opcional>} rules={reglasDescripcion}>
           <Input.TextArea
             rows={4}
             maxLength={DESCRIPCION_MAXIMO}

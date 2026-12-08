@@ -89,8 +89,12 @@ export const FOTO_TIPOS_ACEPTADOS = ['image/jpeg', 'image/png']
 export const M2_MINIMO = 10
 /** Tope de superficie (Alta · 06). */
 export const M2_MAXIMO = 2000
-/** Descripción: el contador del diseño. */
-export const DESCRIPCION_MAXIMO = 1200
+/**
+ * Descripción: tope de la columna `inmueble.descripcion` (`VARCHAR(500)`, migración init). El diseño
+ * mostraba 1200, pero con más de 500 la base rechaza el alta o la edición (PROP-04).
+ * TODO(backend): el back no valida el largo y el exceso sale como 500 "error inesperado".
+ */
+export const DESCRIPCION_MAXIMO = 500
 /** Interés diario de mora: tope razonable para evitar un tipeo de más. */
 export const INTERES_DIARIO_MAXIMO = 5
 
@@ -121,6 +125,7 @@ export const MENSAJES_ALTA = {
   diasGracia: 'Si cobrás interés por día, indicá los días de gracia.',
   mediosPago: 'Habilitá al menos un medio de pago.',
   recargo: `El recargo va de 0 a ${RECARGO_MAXIMO_PCT} %.`,
+  descripcionLarga: `La descripción puede tener hasta ${DESCRIPCION_MAXIMO} caracteres.`,
 } as const
 
 // ─── Reglas por campo (antd Form) ───────────────────────────────────────
@@ -162,6 +167,12 @@ export function reglasDormitorios(tipo: PropertyType | undefined, ambientes: num
     { type: 'number', max: Math.max(1, ambientes - 1), message: MENSAJES_ALTA.dormitoriosMaximo },
   ]
 }
+
+/**
+ * Descripción opcional, con el tope de la base (PROP-04). El `maxLength` del campo ya corta lo que se
+ * escribe; la regla cubre un texto guardado antes con más de 500 caracteres (por ejemplo, en el mock).
+ */
+export const reglasDescripcion: FormRule[] = [{ max: DESCRIPCION_MAXIMO, message: MENSAJES_ALTA.descripcionLarga }]
 
 /** US-01: "Se debe indicar la cantidad de baños" y "0 o menos baños (falla)". */
 export const reglasBanos: FormRule[] = [{ type: 'number', min: 1, message: MENSAJES_ALTA.banos }]
