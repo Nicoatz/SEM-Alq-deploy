@@ -46,7 +46,7 @@ import {
   propiedadMockToLocador,
   propiedadMockToResumen,
   propiedadNuevaToMock,
-  tieneContratoVigenteMock,
+  estaAlquiladaMock,
 } from './adapters/propiedad-mock.adapter'
 import {
   estadoDePropiedadNueva,
@@ -285,15 +285,18 @@ const CANTIDAD_SIMILARES = 3
  * el back mande la dirección exacta solo con token. Mientras tanto la manda
  * siempre, y la aproximada sin sesión la arma el adaptador (`opciones.conSesion`).
  *
- * NOTA: en modo mock también se abre una alquilada sin fecha o pausada (con
- * `availability: 'no_disponible'`, "Ya no está disponible"); el back real
- * responde 404 para esas.
+ * NOTA (PROP-14): como el back (`GET /inmuebles/disponibles/:id` solo trae
+ * `publicado` y `publicado/alquilado`), en mock una pausada o una alquilada sin
+ * fecha de disponibilidad también da `not_found`. Antes el mock la abría con
+ * "Ya no está disponible".
  */
 export async function getPropiedad(id: string, opciones: { conSesion?: boolean } = {}): Promise<PropiedadDetalle> {
   if (USE_MOCKS) {
     await delay()
     const propiedad = readPropiedadesMock().find((item) => item.id === id)
-    if (!propiedad) throw new ServiceError('not_found', PROPIEDAD_NO_ENCONTRADA_MESSAGE)
+    if (!propiedad || (propiedad.status !== 'publicada' && propiedad.status !== 'alquilada_publicada')) {
+      throw new ServiceError('not_found', PROPIEDAD_NO_ENCONTRADA_MESSAGE)
+    }
     // Dueño: nombre solo si está en el elenco de cuentas (Nicolás, Sofía); si no, "el dueño".
     const cuenta = readUsuariosMock().find((usuario) => usuario.id === propiedad.ownerId)
     const fullName = cuenta ? `${cuenta.nombre} ${cuenta.apellido}` : null
@@ -704,8 +707,8 @@ export async function actualizarPropiedad(
     // Mismo orden que la rama real: sin cambios no hay "llamada"; después, las reglas del back.
     if (!hayCambiosEnElInmueble(guardada, editada)) return null
     const propiedad = miPropiedadMock(propiedadId)
-    // Una alquilada no se edita (el 409 del back).
-    if (propiedadMockToDetalleLocador(propiedad).activeContract) throw new ServiceError('conflict', PROPIEDAD_ALQUILADA_NO_EDITABLE_MESSAGE)
+    // Una alquilada no se edita (el 409 del back), tenga o no contrato (PROP-14).
+    if (estaAlquiladaMock(propiedad)) throw new ServiceError('conflict', PROPIEDAD_ALQUILADA_NO_EDITABLE_MESSAGE)
     const actualizada = aplicarCambiosMock(propiedad, guardada, editada)
     if (!saveMockRecord('propiedades', actualizada)) throw new ServiceError('server', MOCK_STORAGE_FULL_MESSAGE)
     return propiedadMockToDetalleLocador(actualizada)
@@ -850,7 +853,8 @@ export async function eliminarPropiedad(propiedadId: string): Promise<void> {
   if (USE_MOCKS) {
     await delay(800)
     const propiedad = miPropiedadMock(propiedadId)
-    if (tieneContratoVigenteMock(propiedad)) throw new ServiceError('conflict', PROPIEDAD_CON_CONTRATO_MESSAGE)
+    // Como el back: por el estado, no por el contrato (PROP-14).
+    if (estaAlquiladaMock(propiedad)) throw new ServiceError('conflict', PROPIEDAD_CON_CONTRATO_MESSAGE)
     if (tieneContratoPendienteDeFirmaMock(propiedad)) throw new ServiceError('conflict', PROPIEDAD_CON_CONTRATO_PENDIENTE_FIRMA_MESSAGE)
     if (!saveMockRecord('propiedades', { ...propiedad, deletedAt: ahoraMock() })) throw new ServiceError('server', MOCK_STORAGE_FULL_MESSAGE)
     rechazarSolicitudesDePropiedadMock(propiedadId)
