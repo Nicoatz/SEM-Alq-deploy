@@ -20,6 +20,7 @@ describe('CsvReportExporter', () => {
 
     expect(result.filename).toBe(document.filename);
     expect(csv.startsWith('\ufeff')).toBe(true);
+    expect(csv).toContain('\ufeffsep=;');
     expect(csv).toContain('2026-12;"Tiene; separador ""y comillas"""');
   });
 
