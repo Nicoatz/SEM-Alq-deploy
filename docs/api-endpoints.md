@@ -768,7 +768,7 @@ probar en real. Rutas en `apps/api/src/routes/v1/reportes-cobros.routes.ts`. Req
 
 | Método y ruta | Auth | Estado | US | Query | Respuesta (`data`) |
 |---|---|---|---|---|---|
-| `GET /reportes/cobros` | Bearer + rol `locador` | conectado (`obtenerReporteCobros`) | US-28 | `rango=ultimos_12\|ultimos_6\|anio_actual\|personalizado` (por defecto `ultimos_12`); `desde` y `hasta` (`AAAA-MM`, solo con `personalizado`); `id_inmueble` | `{ rango: { tipo, desde, hasta }, id_inmueble, resumen: { cobrado_en_periodo, no_cobrado, promedio_mensual, cobrabilidad, variacion_cobrado }, mensual[], por_propiedad[], cantidad_propiedades, sin_datos }`. 400 filtros inválidos o propiedad ajena |
+| `GET /reportes/cobros` | Bearer + rol `locador` | conectado (`obtenerReporteCobros`) | US-28 | `rango=ultimos_12\|ultimos_6\|anio_actual\|personalizado` (por defecto `ultimos_12`); `desde` y `hasta` (`AAAA-MM`, solo con `personalizado`); `id_inmueble` | `{ rango: { tipo, desde, hasta }, id_inmueble, resumen: { cobrado_en_periodo, no_cobrado, promedio_mensual, cobrabilidad, variacion_cobrado, periodos_inconsistentes_omitidos }, mensual[], por_propiedad[], cantidad_propiedades, sin_datos, aclaracion_meses_futuros }`. Los dos avisos se muestran en la pantalla desde el 07/12 (COB-08). 400 filtros inválidos o propiedad ajena |
 | `GET /reportes/cobros/csv` | Bearer + rol `locador` | conectado (`exportarReporteCobrosCsv`) | US-28 | Los mismos | `text/csv` (sin sobre), separado por `;`, con BOM |
 | `GET /reportes/cobros/pdf` | — | **no existe** (el front imprime la hoja) | US-28 | Los mismos | — |
 

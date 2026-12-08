@@ -1226,9 +1226,16 @@ export interface ReporteCobrosResponse {
     cobrabilidad: number
     /** Porcentaje contra el rango anterior del mismo largo; `null` si antes no se cobró nada. */
     variacion_cobrado: number | null
+    /**
+     * Períodos que el back dejó afuera por datos incoherentes (estado y cobro que no
+     * cierran, o una fecha de cobro inválida), del rango y del anterior. Normalmente 0.
+     */
+    periodos_inconsistentes_omitidos: number
   }
   mensual: MesReporteCobrosResponse[]
   por_propiedad: PropiedadReporteCobrosResponse[]
   cantidad_propiedades: number
   sin_datos: boolean
+  /** Texto para los meses posteriores al actual; `null` si el rango no llega más allá del mes en curso. */
+  aclaracion_meses_futuros: string | null
 }

@@ -6,7 +6,8 @@
  * De dónde saca los datos: `GET /reportes/cobros`.
  * Quién lo usa: la rama real de `services/reportes.service.ts`.
  */
-import type { EstadoMesReporte, MesReporte, PropiedadReporte, ReporteCobros } from '@rentar/shared-types'
+import type { EstadoMesReporte, MesReporte, PropiedadReporte } from '@rentar/shared-types'
+import type { ReporteCobrosConAvisos } from '@/lib/reportes/tipos'
 import type { MesReporteCobrosResponse, PropiedadReporteCobrosResponse, ReporteCobrosResponse } from '../shared/backend-dtos'
 import { ServiceError } from '../shared/errors'
 import { formatExactAddress } from './direccion'
@@ -64,8 +65,12 @@ function propiedadDeDto(dto: PropiedadReporteCobrosResponse): PropiedadReporte {
   }
 }
 
-/** `GET /reportes/cobros` → lo que muestra `/panel/reportes` (US-28). */
-export function reporteDeDto(dto: ReporteCobrosResponse): ReporteCobros {
+/**
+ * `GET /reportes/cobros` → lo que muestra `/panel/reportes` (US-28).
+ * Suma los dos avisos del back que antes se descartaban (COB-08):
+ * `aclaracion_meses_futuros` y `resumen.periodos_inconsistentes_omitidos`.
+ */
+export function reporteDeDto(dto: ReporteCobrosResponse): ReporteCobrosConAvisos {
   return {
     rango: dto.rango.tipo,
     desde: dto.rango.desde,
@@ -82,6 +87,8 @@ export function reporteDeDto(dto: ReporteCobrosResponse): ReporteCobros {
     // El back las devuelve en el orden de los períodos: acá van de la que más cobró a la que menos.
     propiedades: dto.por_propiedad.map(propiedadDeDto).sort((a, b) => b.cobrado - a.cobrado),
     sinDatos: dto.sin_datos,
+    aclaracionMesesFuturos: dto.aclaracion_meses_futuros,
+    periodosOmitidos: dto.resumen.periodos_inconsistentes_omitidos,
   }
 }
 
