@@ -196,7 +196,7 @@ faltan datos o una parte (ver sección 7); **pendiente** = no existe o el front 
 | `GET /mis-alquileres/:id` | Detalle y edición del locador (US-03, US-04) | **Pendiente** (propuesto, tanda 3 del Sprint 2). Desde el 09/10 el detalle y la precarga de la edición **cargan en modo real con un puente**: `getMiPropiedad` pide `GET /mis-alquileres` y busca el id (sección 7, US-03 y US-04) |
 | `DELETE /inmuebles/:id` (baja lógica, 09/10) | Detalle del locador (US-04) | **Conectado** (09/10, `develop` b7ebf48): baja lógica (`activo = false`) del inmueble y de sus contratos; valida el dueño; 409 si está alquilado. Errores traducidos en `propiedad.adapter.ts#errorDeEliminarPropiedad` (§7, US-04) |
 | `PUT /inmuebles/:id` | `/panel/propiedades/[id]/editar` (US-03) | **Conectado** (11/10, `develop` b5acfa7; probado en real y en mock, §7 US-03): cuerpo PARCIAL, solo con lo que cambió y solo datos del inmueble (más `fotos` y `tags`, que reemplazan la lista). Las condiciones del alquiler y el estado son de solo lectura en `/editar`. Errores traducidos en `propiedad.adapter.ts#errorDeActualizarPropiedad` |
-| `PATCH /inmuebles/:id/publicacion` | Detalle de la propiedad (publicar/pausar) | **Implementado en API**: Bearer + rol locador; alterna `publicado`/`pausado` en una función SQL atómica; 404 para inmueble ajeno/inexistente y 409 si está alquilado. Falta aplicar `20261207235605_us03_cambiar_estado_publicacion.sql` en la base |
+| `PATCH /inmuebles/:id/publicacion` | Detalle de la propiedad (publicar/pausar) | **Implementado en API**: Bearer + rol locador; alterna `publicado`/`pausado` en una función SQL atómica; 404 para inmueble ajeno/inexistente y 409 si está alquilado. `20261207235605_us03_cambiar_estado_publicacion.sql` **aplicada** (verificado en la base el 08/12) |
 | `GET /usuarios/me`, `PATCH /usuarios/me` (perfil) | `/panel/perfil` (US-20, US-21, Sprint 3) | **Conectado** (`feature/conexion-perfil`): datos personales. Desde el 06/11 el back trae `bloqueo_identidad` en el GET, manda `codigo` en los 409 y acepta `email` en el PATCH. **El front lo usa desde el 09/11** (§7, "US-20 y US-21"). El legajo se sacó de US-20 y US-21, y del front |
 | `POST /contratos`, `GET /contratos/:id`, `PATCH /contratos/:id`, `POST /contratos/:id/pdf/url-subida`, `PUT /contratos/:id/pdf` | Alta (US-05) | **Conectado** (Sprint 4, Tanda 2; probado en real con el contrato 31): `PATCH` solo con lo que cambió; el PDF sube directo a Storage |
 | `GET /inmuebles/:id/contratos` | Pestaña Contratos de `/panel/propiedades/[id]` (US-43) | **Conectado** (Sprint 4, Tanda 1; probado en real): Bearer + rol locador; sin la oferta ni bajas lógicas; sin DNI ni contacto. Los garantes figuran como firmantes desde el 11/11 (§7, S4-3) |
@@ -1903,8 +1903,8 @@ Nuevos, sin equivalente anterior: `landing-buscador`, `landing-buscador-mas-filt
 - Subida de fotos al bucket y alta completa desde la pantalla (sección 8).
 - ~~Detalle de la propiedad del locador con editar (US-03) y eliminar (US-04)~~: hecho en el
   front (tanda 3). En real: el `DELETE` lógico está conectado desde el 09/10 y el `PUT` parcial desde
-  el 11/10 (§7); falta `GET /mis-alquileres/:id` (hoy, puente). Publicar/pausar ya tiene endpoint (`a4a973e`);
-  falta aplicar su migración y conectarlo en el front (la función sin usar `cambiarEstadoPublicacion` se
+  el 11/10 (§7); falta `GET /mis-alquileres/:id` (hoy, puente). Publicar/pausar ya tiene endpoint (`a4a973e`, con la migración
+  aplicada, verificado el 08/12); falta conectarlo en el front (la función sin usar `cambiarEstadoPublicacion` se
   borró el 08/12, TRANS-11).
 - ~~Detalle público (`/propiedad/[id]`) y solicitudes (US-35 a US-38)~~: hecho en el front (tandas 1
   y 2, modo mock; el back no tiene el módulo de solicitudes).
