@@ -397,9 +397,25 @@ async eliminarLogicamente(
     if (filtros?.indiceAjuste !== undefined) query = query.eq('contrato.indice_aumento', filtros.indiceAjuste);
     if (propertyIdsForTags) query = query.in('id', propertyIdsForTags);
 
+    const countQuery = query.limit(1);
+    const { count, error: countError } = await countQuery;
+
+    if (countError) throw countError;
+
+    const total = count ?? 0;
+    const totalPages = Math.ceil(total / limit);
+    if (page > Math.max(totalPages, 1)) {
+      throw Object.assign(
+        new Error('La página solicitada no existe.'),
+        { statusCode: 400 }
+      );
+    }
+
     const ascending = filtros?.direccion !== 'desc';
     if (filtros?.orden === 'precio') {
-      query = query.order('monto_alquiler', { foreignTable: 'contrato', ascending });
+      // precio_publicado se mantiene sincronizado con monto_alquiler de la oferta;
+      // se ordena en el padre para que el resultado complete la página correctamente.
+      query = query.order('precio_publicado', { ascending });
     } else if (filtros?.orden === 'dormitorios') {
       query = query.order('dormitorios', { ascending });
     } else if (filtros?.orden === 'm2') {
@@ -409,15 +425,27 @@ async eliminarLogicamente(
     }
 
     const from = (page - 1) * limit;
-    const { data, count, error } = await query
+    const { data, error } = await query
       .order('id', { ascending: false })
       .range(from, from + limit - 1);
 
-    if (error) throw error;
+    if (error) {
+      const detalle = error as { code?: string; message?: string };
+      if (
+        detalle.code === 'PGRST103'
+        || detalle.message?.toLowerCase().includes('range')
+      ) {
+        throw Object.assign(
+          new Error('La página solicitada no existe.'),
+          { statusCode: 400 }
+        );
+      }
+      throw error;
+    }
 
     return {
       items: (data ?? []) as InmuebleDisponibleRepositoryDTO[],
-      total: count ?? 0,
+      total,
       page,
       limit
     };

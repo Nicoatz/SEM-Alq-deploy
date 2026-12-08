@@ -24,6 +24,13 @@ describe('InmuebleService.getInmueblesDisponibles', () => {
     expect(buscarDisponibles).not.toHaveBeenCalled();
   });
 
+  it('rechaza una página fuera del total antes de procesar resultados', async () => {
+    buscarDisponibles.mockResolvedValueOnce({ items: [], total: 9, page: 4, limit: 4 });
+
+    await expect(service.getInmueblesDisponibles({ page: 4, limit: 4 }))
+      .rejects.toMatchObject({ statusCode: 400 });
+  });
+
   it('permite el máximo exacto', async () => {
     await service.getInmueblesDisponibles({ precioMax: 999_999_999, superficieMin: 999_999_999 });
     expect(buscarDisponibles).toHaveBeenCalled();
