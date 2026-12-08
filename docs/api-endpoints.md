@@ -38,11 +38,12 @@ conectados; enviar a firmar y la firma siguen propuestos. Las brechas están en
 | `POST /cobros-locador` | locador | **Conectado** (Tanda 4), sin probar en real; parcial | Multipart. Registra el total (no hay pago parcial, decisión del PO del 05/11). Un tipo de archivo inválido da 500: el adaptador lo traduce |
 | `GET /cobros-locador/historial` | locador | **Conectado** (Tanda 4), solo con 0 períodos; parcial | `cantidades` depende del filtro de estado y `resumen` no trae pendiente: el front pide todo sin filtros y lo calcula |
 | `GET /cobros-locatario` | sesión (`tipo_firmante = 2`) | **Conectado** (Tanda 5), solo sin datos; parcial | Un solo `proximo_periodo`; `anio` también lo filtra: el front pide sin `anio` y filtra (`lib/cobros/misPagos.ts`). Issue #27, punto 17 |
-| `GET /cobros/:id` (**id de período**) | sesión | **Conectado** (Tanda 4), **roto** | Da **500 siempre** por el filtro `.or()` (probado en real el 05/11). Después va a hacer falta aplicar `us09_consultar_cobro`. El front muestra lo que traen los listados del locador o del locatario; si el período no está ahí, un error con Reintentar. "No encontramos este cobro" queda para el 404 o el id inválido |
-| `GET /cobros/:id/comprobante` y `/comprobante/pdf` (**id de cobro**) | sesión | **Conectado** (Tanda 4), **roto** | Dan **500 siempre** por el mismo `.or()` (probado en real el 05/11). El front saca el id del cobro del detalle del período. No usa `total_en_letras`: lo arma `montoEnLetras.ts` |
-| `GET /cobros/:id/comprobante[/pdf]` (**id de cobro**) | sesión | Parcial, en riesgo | Mismo `.or()`, sin segundo control de dueño. Total en letras con errores |
-| Anular cobro, variación del monto (US-11) | — | **No existe** | Sin valores de índice por fecha |
-| `GET /alquileres-locatario[/:idContrato]` | sesión | Parcial | Garantes llegan `[]`, ajustes ignorados, `puede_firmar` siempre `false` |
+| `GET /cobros/:id` (**id de período**) | sesión | **Conectado** (Tanda 4); **responde desde 6ea2756** | Probado en real el 08/12: `GET /cobros/1` da 200 (antes, 500 siempre por el filtro `.or()`, S4-5). `periodo_cobro_evento` existe en la base (S4-6 aplicada). El respaldo con los listados (`cobros.service#getPeriodo`) sigue en el código y ya se puede sacar (COB-18) |
+| `GET /cobros/:id/comprobante` y `/comprobante/pdf` (**id de cobro**) | sesión | **Conectado** (Tanda 4); sin volver a probar | El `.or()` se sacó en 6ea2756, así que ya no deberían dar 500; no se probó en real el 08/12 (no había un cobro registrado a mano). El front saca el id del cobro del detalle del período |
+| `GET /cobros/:id/comprobante[/pdf]` (**id de cobro**) | sesión | Parcial | Sin el `.or()` desde 6ea2756. Sin segundo control de dueño y con errores en el total en letras (sin volver a probar el 08/12) |
+| Anular cobro | — | **No existe** (decisión del PO: no hay cobros anulados) | — |
+| `GET /tareas/aplicar-ajustes-indices` (US-11, cron de Vercel) | `Bearer CRON_SECRET` (no es para el front) | **Existe** desde 2a08a3d (07/12) | Aplica los ajustes ICL/IPC con Argly todos los días a las 06:00 (Argentina): escribe `ajuste_contrato` y el monto de los períodos pendientes y vencidos. El front muestra los montos en el calendario de ajustes y en Mi alquiler (COB-01) |
+| `GET /alquileres-locatario[/:idContrato]` | sesión | Parcial | Garantes llegan `[]`, `puede_firmar` siempre `false`. Desde 2a08a3d `monto_actual` es el del último ajuste aplicado y viene `fecha_ultimo_ajuste`; **no trae `calendario_ajustes`** (pedido para backend, COB-01) |
 | `GET /mis-alquileres` | locador | **Conectado**; parcial | Puede devolver el id de la oferta. Tarda más de 30 segundos (S4-21) |
 | `GET` y `PATCH /usuarios/me` | sesión | Conectado | El GET y el PATCH traen `bloqueo_identidad` y los 409 llevan `codigo` (06/11). El legajo salió de US-20 y US-21 |
 
@@ -711,8 +712,8 @@ recurso dentro de la consulta y firma el adjunto original solo después de autor
 La tabla append-only `periodo_cobro_evento` se pobla desde triggers en las inserciones de período,
 cobro y transición a pagado; la migración incluye backfill idempotente para los registros existentes.
 El bucket privado `comprobantes-cobros` ya existe en Supabase y no requiere cambios en esta migración.
-Debe aplicarse `supabase/migrations/20261104000000_us09_consultar_cobro.sql` antes de usar estos GET.
-**Al 05/11 no está aplicada:** `periodo_cobro_evento` no existe en la base.
+`supabase/migrations/20261104000000_us09_consultar_cobro.sql` **está aplicada** (verificado el 08/12:
+`periodo_cobro_evento` existe y `GET /cobros/1` responde 200).
 
 ## Reclamos (Sprint 5, US-14 a US-18)
 
