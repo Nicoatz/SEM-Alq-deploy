@@ -87,6 +87,17 @@ export interface AlquilerMock {
   deposit?: number | null
   /** Garantes del contrato (US-27). Opcional, por lo mismo. Datos del elenco, solo mock. */
   guarantors?: GaranteContrato[]
+  /**
+   * Monto con el que arrancó el contrato, antes de los ajustes. Opcional: sin
+   * él, el detalle muestra "Sin dato" (no se inventa).
+   */
+  initialAmount?: number
+  /**
+   * Ajustes por índice que "el back" ya aplicó (US-11, el cron de Argly), del
+   * más viejo al más nuevo: la fecha desde la que rige y el monto nuevo. El
+   * último coincide con `currentAmount`. Para ver en mock el caso de COB-01.
+   */
+  appliedAdjustments?: { date: string; amount: number }[]
 }
 
 /**
@@ -291,6 +302,9 @@ const elenco: PropiedadMock[] = [
       tenantName: 'Tomás Bianchi',
       tenantUserId: null,
       startDate: '2025-03-01',
+      // COB-01: ICL anual, con el ajuste del 01/03/2026 ya aplicado ($380.000 → $520.000).
+      initialAmount: 380000,
+      appliedAdjustments: [{ date: '2026-03-01', amount: 520000 }],
       endDate: '2028-02-29',
       currentAmount: 520000,
       // ICL anual desde marzo de 2025.
@@ -615,9 +629,14 @@ const elenco: PropiedadMock[] = [
       currentAmount: 510000,
       // IPC cada 4 meses desde diciembre de 2025: abr-26, ago-26, dic-26.
       nextAdjustmentDate: '2026-12-01',
+      // COB-01: los dos ajustes de 2026 ya aplicados por "el back" (el de dic-26 todavía no).
+      initialAmount: 360000,
+      appliedAdjustments: [
+        { date: '2026-04-01', amount: 430000 },
+        { date: '2026-08-01', amount: 510000 },
+      ],
       // US-27 (tanda 4, pedido del PO): un mes de depósito y un garante.
-      // NOTA: el elenco no tiene el monto inicial (ya hubo ajustes): el depósito
-      // es `depositMonths` (1) × el precio de la publicación ($510.000).
+      // NOTA: el depósito es `depositMonths` (1) × el precio de la publicación ($510.000).
       deposit: 510000,
       guarantors: [{ key: 'garante-1', fullName: 'Inés Moyano', dni: '22876543', email: 'ines.moyano@rentar.test' }],
     },

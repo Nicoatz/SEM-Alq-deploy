@@ -33,6 +33,7 @@ import { DetailList, IndexBadge, MoneyAmount, StatusTag, formatARS } from '@rent
 import { MEDIO_PAGO_CORTO } from '@/lib/catalogs/propiedad'
 import { fechaCorta, textoPlazo } from '@/lib/contratos/fechas'
 import { fechaDesdeHoy, loQueViene, textoFaltan } from '@/lib/contratos/loQueViene'
+import type { ContratoDetalleConAjustes } from '@/lib/contratos/tipos'
 import { useFotoConRespaldo } from '@/lib/imagenes/fotoConRespaldo'
 import { dniParaMostrar, telefonoParaMostrar } from '@/lib/perfil/formato'
 import { hoy } from '@/lib/utils/fechas'
@@ -41,7 +42,7 @@ import { codigoContratoVisible } from '@/lib/contratos/codigo'
 
 /** Props comunes: el contrato cargado. */
 interface FichaProps {
-  contrato: ContratoDetalle
+  contrato: ContratoDetalleConAjustes
 }
 
 /** "Nombre Apellido" de una parte. */
@@ -130,9 +131,12 @@ export function LoQueVieneAlquiler({ contrato }: FichaProps) {
               <span className={styles.ajuste}>
                 <strong>{fechaCorta(ajuste.fecha)}</strong> · {textoFaltan(ajuste.dias)} · <IndexBadge index={condiciones.adjustmentIndex} />
                 {contrato.ajusteCadaMeses !== null && <span className={styles.valorSecundario}>cada {contrato.ajusteCadaMeses} meses</span>}
-                {/* US-11: sin valores del índice por fecha, el monto va "a definir" (issue #27, punto 15). */}
+                {/* US-11: el próximo monto no se sabe hasta que el back aplica el índice de esa fecha (Argly,
+                    cron diario), así que va "a definir". El actual ya viene ajustado y, si hubo un ajuste,
+                    se dice desde cuándo rige (COB-01). */}
                 <span className={styles.valorSecundario} data-testid="mi-alquiler-ajuste">
-                  Monto actual {contrato.montoActual === null ? 'sin dato' : formatARS(contrato.montoActual)}. Después del ajuste: a definir. Se confirma con el valor del índice a la fecha del ajuste.
+                  Monto actual {contrato.montoActual === null ? 'sin dato' : formatARS(contrato.montoActual)}
+                  {contrato.ultimoAjusteAplicado ? `, ajustado el ${fechaCorta(contrato.ultimoAjusteAplicado.fecha)}` : ''}. Después del ajuste: a definir. Se confirma con el valor del índice a la fecha del ajuste.
                 </span>
               </span>
             ) : (

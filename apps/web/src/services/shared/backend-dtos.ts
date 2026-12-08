@@ -691,7 +691,11 @@ export interface ContratoDetalleApiResponse {
     dias_gracia: number | null
     interes_por_dia: number | null
   }
-  /** NOTA: el front no lo usa: las fechas salen de `calendarioAjustes` y el monto es siempre "a definir" (decisión del PO). */
+  /**
+   * El calendario con el monto de cada ajuste ya aplicado (US-11, Argly desde 2a08a3d) y
+   * `null` en los que faltan. `null` entero si el contrato es "Sin ajuste". Lo usa
+   * `CalendarioAjustes` (COB-01).
+   */
   calendario_ajustes: { fecha: string; tipo: 'inicio' | 'ajuste'; monto: number | null }[] | null
   firmas: FirmasApiDto
   pdf: ContratoPdfDto | null

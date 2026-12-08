@@ -52,6 +52,7 @@ import { MEDIO_PAGO_CORTO } from '@/lib/catalogs/propiedad'
 import { fechaCorta, textoPlazo } from '@/lib/contratos/fechas'
 import { fechaYHora, firmasQueFaltan, NOMBRE_ROL, puedeModificar } from '@/lib/contratos/firmas'
 import { contratosDePropiedadHref, editarContratoHref, MIS_PROPIEDADES_HREF, solicitudesDePropiedadHref } from '@/lib/contratos/rutas'
+import type { ContratoDetalleConAjustes } from '@/lib/contratos/tipos'
 import { useAuth } from '@/lib/auth/AuthProvider'
 import { useRegresoDeFirma, useEventoDeFirma, type FaseRegreso } from '@/lib/hooks/useRegresoDeFirma'
 import { useServiceCall } from '@/lib/hooks/useServiceCall'
@@ -174,7 +175,7 @@ function AvisoRegreso({ fase, onActualizar }: { fase: FaseRegreso; onActualizar:
 
 /** Props de {@link VistaContrato}. */
 interface VistaContratoProps {
-  inicial: ContratoDetalle
+  inicial: ContratoDetalleConAjustes
   /** Rol de quien mira (`null` si no se pudo saber: no ve acciones). */
   miRol: RolFirmante | null
   /** Migas: las del locador (Contratos) o las del locatario (Mi alquiler). */
@@ -190,7 +191,7 @@ interface VistaContratoProps {
   /** El `?event=` con que se volvió de DocuSign (US-07), o `null`. */
   evento: EventoFirma | null
   /** Vuelve a pedir el contrato, para la espera después de firmar. */
-  recargar: () => Promise<ContratoDetalle>
+  recargar: () => Promise<ContratoDetalleConAjustes>
 }
 
 /**
@@ -202,7 +203,7 @@ export function VistaContrato({ inicial, miRol, miga, titulo: tituloPagina, vist
   const router = useRouter()
 
   // ─── Estado local ───────────────────────────────────────────────────
-  const [contrato, setContrato] = useState<ContratoDetalle>(inicial)
+  const [contrato, setContrato] = useState<ContratoDetalleConAjustes>(inicial)
   const [errorAccion, setErrorAccion] = useState<string | null>(null)
   const [confirmarModificar, setConfirmarModificar] = useState(false)
   const [reabriendo, setReabriendo] = useState(false)
@@ -507,7 +508,15 @@ export function VistaContrato({ inicial, miRol, miga, titulo: tituloPagina, vist
 
           {/* US-11: en la ficha del locatario, solo para contratos vigentes. */}
           {(!esFicha || contrato.status === 'vigente') && (
-            <CalendarioAjustes inicio={condiciones.startDate} fin={contrato.endDate} cadaMeses={contrato.ajusteCadaMeses} indice={condiciones.adjustmentIndex} montoInicial={condiciones.initialAmount} />
+            <CalendarioAjustes
+              inicio={condiciones.startDate}
+              fin={contrato.endDate}
+              cadaMeses={contrato.ajusteCadaMeses}
+              indice={condiciones.adjustmentIndex}
+              montoInicial={condiciones.initialAmount}
+              calendario={contrato.calendarioAjustes}
+              ultimoAjuste={contrato.ultimoAjusteAplicado}
+            />
           )}
         </div>
       </div>

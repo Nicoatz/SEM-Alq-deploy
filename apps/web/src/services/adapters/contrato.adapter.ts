@@ -18,7 +18,6 @@ import type {
   CambiosBorrador,
   ContratoBorrador,
   ContratoDePropiedad,
-  ContratoDetalle,
   ContratoEnviado,
   ContratosDePropiedad,
   FirmanteContrato,
@@ -31,6 +30,7 @@ import type {
   SignatureStatus,
 } from '@rentar/shared-types'
 import { separarContratos } from '@/lib/contratos/propiedad'
+import type { ContratoDetalleConAjustes } from '@/lib/contratos/tipos'
 import { telefonoDelBack } from '@/lib/perfil/formato'
 import type {
   AlquilerLocatarioDetalleResponse,
@@ -264,8 +264,12 @@ function parteDeApi(dto: ParteApiDto | null): ParteContrato {
  * - `puedoFirmar` = `acciones.firmar` (pendiente de firma y el locador sin firmar).
  * - `pdf`: con el contrato vigente es el documento firmado (`<codigo>-firmado.pdf`,
  *   con el certificado de DocuSign); mientras no se guarde, el original.
+ * - `calendarioAjustes`: el `calendario_ajustes` del back tal cual, con el monto
+ *   de cada ajuste que ya aplicó (US-11, Argly desde 2a08a3d) y `null` en los que
+ *   faltan (COB-01). Sus fechas son las del back, que encadena cada ajuste desde
+ *   el anterior (COB-02): la pantalla las usa en vez de calcularlas.
  */
-export function detalleDeLocadorDeDto(dto: ContratoDetalleApiResponse): ContratoDetalle {
+export function detalleDeLocadorDeDto(dto: ContratoDetalleApiResponse): ContratoDetalleConAjustes {
   const { condiciones } = dto
   const indice = indiceDeDescripcion(condiciones.indice?.descripcion ?? null)
   const firmantes = firmantesDeApi(dto.firmas, dto.garantes)
@@ -312,6 +316,7 @@ export function detalleDeLocadorDeDto(dto: ContratoDetalleApiResponse): Contrato
     puedoFirmar: dto.acciones.firmar,
     endDate: condiciones.fecha_fin_contrato,
     montoActual: condiciones.monto_actual,
+    calendarioAjustes: dto.calendario_ajustes?.map(({ fecha, tipo, monto }) => ({ fecha, tipo, monto })) ?? null,
     ajusteCadaMeses: indice === 'sin_ajuste' ? null : mesesDeFrecuencia(condiciones.frecuencia_ajuste),
     datosApi: {
       pdfUrl: dto.pdf?.url ?? null,
@@ -467,8 +472,12 @@ export function garanteParaLocatario({ key, fullName }: Pick<GaranteContrato, 'k
  * - `puedoFirmar` = `puede_firmar` del back (US-07: pendiente, con sobre y sin su firma).
  * - `pdfUrl`: con el contrato vigente o finalizado, el documento firmado. Es una
  *   URL firmada de 60 s: la pantalla la vuelve a pedir al hacer clic (S4-13).
+ * - `ultimoAjusteAplicado`: `fecha_ultimo_ajuste` con `monto_actual`, que desde
+ *   2a08a3d es el monto de ese ajuste (COB-01). Esta ruta no manda el
+ *   calendario: los demás ajustes van "a definir".
+ *   TODO(backend): sumar `calendario_ajustes`, como en `GET /contratos/:id/detalle`.
  */
-export function miAlquilerDeDetalle(dto: AlquilerLocatarioDetalleResponse): ContratoDetalle {
+export function miAlquilerDeDetalle(dto: AlquilerLocatarioDetalleResponse): ContratoDetalleConAjustes {
   const indice = indiceDeDescripcion(dto.indice_ajuste)
   const firmantes = firmantesDeDetalle(dto)
   const fechasDeFirma = firmantes.map((firmante) => firmante.firmadoEl).filter((fecha): fecha is string => fecha !== null)
@@ -521,6 +530,7 @@ export function miAlquilerDeDetalle(dto: AlquilerLocatarioDetalleResponse): Cont
     puedoFirmar: dto.puede_firmar,
     endDate: dto.fecha_fin_contrato,
     montoActual: dto.monto_actual,
+    ultimoAjusteAplicado: dto.fecha_ultimo_ajuste ? { fecha: dto.fecha_ultimo_ajuste, monto: dto.monto_actual } : null,
     ajusteCadaMeses: indice === 'sin_ajuste' ? null : mesesDeFrecuencia(dto.frecuencia_ajuste),
     datosApi: {
       pdfUrl: dto.pdf_url,

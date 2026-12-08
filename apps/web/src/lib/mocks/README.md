@@ -52,11 +52,11 @@ alquileres") y el resto, de `contratos.mock.ts` más los borradores del navegado
 
 | Código | Propiedad | Locatario | Estado | Vigencia | Monto | Ajuste | De dónde sale |
 |---|---|---|---|---|---|---|---|
-| CT-2026-0102 | Laprida 340 | Tomás Bianchi | vigente | 01/03/2025 → 29/02/2028 | $520.000 | ver "Los alquileres" | `rental` |
+| CT-2026-0102 | Laprida 340 | Tomás Bianchi | vigente | 01/03/2025 → 29/02/2028 | $520.000 (arrancó en $380.000) | ICL anual, **ajuste del 01/03/2026 aplicado** (COB-01) | `rental` |
 | CT-2026-0115 | Belgrano 1120 | Julián Ferreyra | vigente | 01/07/2025 → 30/06/2028 | $460.000 | ver "Los alquileres" | `rental` |
 | CT-2026-0121 | Colón 2450 | Martín Cabrera | vigente | 01/10/2025 → 30/09/2028 | $440.000 | ver "Los alquileres" | `rental` |
 | CT-2026-0148 | Obispo Trejo 1250, 7° B | Sofía Ledesma | vigente | 01/04/2026 → 31/03/2029 | $470.000 | ver "Los alquileres" | `rental` |
-| CT-2026-0133 | Mariano Moreno 285 (de **Sofía**) | Camila Ríos | vigente | 01/12/2025 → 30/11/2028 | $510.000 | ver "Los alquileres" | `rental` |
+| CT-2026-0133 | Mariano Moreno 285 (de **Sofía**) | Camila Ríos | vigente | 01/12/2025 → 30/11/2028 | $510.000 (arrancó en $360.000) | IPC cada 4 meses, **ajustes del 01/04 ($430.000) y del 01/08/2026 ($510.000) aplicados** (COB-01) | `rental` |
 | **CT-2026-0207** | Rondeau 480, PB | Julieta Peralta | **pendiente de firma** | 01/10/2026 → 30/09/2029 | $385.000 | ICL semestral (5 ajustes, el primero el 01/04/2027) | `contratos.mock.ts`, desde SOL-2026-0031 |
 | **BOR-2026-0001** | Chacabuco 690 | Matías Quiroga | **borrador**, sin código | 01/10/2026, 24 meses | $445.000 | Sin ajuste | `contratos.mock.ts` |
 | **CT-2024-0031** | Chacabuco 690 | Valentina Ríos | **finalizado** | 01/03/2024 → 29/02/2026 (24 meses) | $415.000 | Sin ajuste | `contratos.mock.ts` |

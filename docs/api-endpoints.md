@@ -515,6 +515,8 @@ locador. Es una ruta aparte de `GET /contratos/:id` (que sigue sirviendo el alta
 - **Calendario:** `null` si el contrato es "Sin ajuste" (el front no lo muestra). Si no, el primer ítem
   es el inicio y siguen las fechas de ajuste hasta `fecha_fin_contrato`, según `frecuencia_ajuste`.
   `monto: null` = "a definir" (ajuste futuro); un ajuste ya aplicado (`ajuste_contrato`) trae su monto.
+  **El front lo usa desde el 07/12 (COB-01):** `CalendarioAjustes` muestra las fechas y los montos del back
+  (`contrato.adapter.ts#detalleDeLocadorDeDto` → `calendarioAjustes`) y "a definir" solo donde `monto` es `null`.
 - **Monto:** `monto_actual` = `monto_nuevo` del último ajuste aplicado; si no hubo, `monto_inicial`.
 - **Acciones:** `modificar` y `firmar` solo con el contrato `pendiente_firma` (`firmar`, además, si el locador
   no firmó todavía); `descargar_pdf` si el contrato tiene archivo. Las acciones en sí son de US-06 y US-07.
@@ -652,8 +654,11 @@ y `GET /contratos/:id` ya no se usan para US-27 (siguen propuestas para US-05 y 
 - `locador.telefono`: mismo criterio que el perfil (con código de país, E.164; sin él, tal cual).
 - `inmueble.foto_principal`: directo al bucket, como las tarjetas.
 - `fecha_proximo_vencimiento_pago` y `fecha_proximo_ajuste`: "Lo que viene" usa esas fechas y cuenta
-  los días con el "hoy" del front. El monto del ajuste se muestra "a definir". Sin índice (`indice_ajuste`
+  los días con el "hoy" del front. El monto del próximo ajuste se muestra "a definir". Sin índice (`indice_ajuste`
   en `null`), no se muestra la fecha del ajuste.
+- `fecha_ultimo_ajuste` + `monto_actual` (07/12, COB-01): "Lo que viene" dice "ajustado el dd/mm" y el
+  calendario de la ficha muestra el monto en esa fila. **Esta ruta no manda `calendario_ajustes`:** los demás
+  ajustes van "a definir" (pedido para backend: sumarlo, como en `/contratos/:id/detalle`).
 - `dias_para_vencimiento`: en las condiciones, "Vence a los N días de cada período" (no hay "día de
   pago" fijo; ver HANDOFF §7, US-05).
 - `firmas[]`: se muestran el locador y el locatario. Los garantes se descartan de las firmas (se ven
