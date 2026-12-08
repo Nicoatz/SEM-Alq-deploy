@@ -44,6 +44,11 @@ export interface IInmuebleRepository {
     idLocador: number,
     data: UpdateInmuebleDTO
   ): Promise<InmuebleDTO | null>;
+  cambiarEstadoPublicacion(
+    id: number,
+    idLocador: number,
+    activa: boolean
+  ): Promise<{ success: boolean; statusCode: number; message: string }>;
   findMisAlquileresEnriched(locadorId: number, filtros?: FiltrosMisAlquileresDTO): Promise<MisAlquileresDTO[]>;
 }
 
@@ -401,6 +406,21 @@ async eliminarLogicamente(
     }
   
     return (resultado?.[0] ?? null) as InmuebleDTO | null;
+  }
+
+  async cambiarEstadoPublicacion(
+    id: number,
+    idLocador: number,
+    activa: boolean
+  ): Promise<{ success: boolean; statusCode: number; message: string }> {
+    const { data, error } = await getSupabaseAdmin().rpc('cambiar_estado_publicacion', {
+      p_id_inmueble: id,
+      p_id_locador: idLocador,
+      p_activa: activa
+    });
+
+    if (error) throw error;
+    return data as { success: boolean; statusCode: number; message: string };
   }
 
   async findMisAlquileresEnriched(locadorId: number, filtros?: FiltrosMisAlquileresDTO): Promise<MisAlquileresDTO[]> {

@@ -374,6 +374,54 @@ router.put(
 
 /**
  * @openapi
+ * /api/v1/inmuebles/{id}/publicacion:
+ *   patch:
+ *     summary: Publicar o pausar una propiedad
+ *     description: Permite alternar entre publicado y pausado. Las propiedades alquiladas no se pueden cambiar.
+ *     tags:
+ *       - Inmuebles
+ *     security:
+ *       - bearerAuth: []
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         schema:
+ *           type: integer
+ *           minimum: 1
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required: [activa]
+ *             properties:
+ *               activa:
+ *                 type: boolean
+ *     responses:
+ *       200:
+ *         description: Estado de publicación actualizado.
+ *       400:
+ *         description: ID o valor activa inválido.
+ *       401:
+ *         description: No autorizado.
+ *       403:
+ *         description: El usuario no tiene rol locador.
+ *       404:
+ *         description: La propiedad no existe o no pertenece al locador.
+ *       409:
+ *         description: No se puede cambiar una propiedad alquilada.
+ */
+router.patch(
+  "/:id/publicacion",
+  authenticateGateway,
+  requireRole("locador"),
+  inmuebleController.cambiarEstadoPublicacion.bind(inmuebleController)
+);
+
+/**
+ * @openapi
  * /api/v1/inmuebles/{id}/contratos:
  *   get:
  *     summary: Listar los contratos de una propiedad del locador (US-43)

@@ -193,6 +193,30 @@ export class InmuebleController {
     }
   }
 
+  async cambiarEstadoPublicacion(req: Request, res: Response<ApiResponse<null>>, next: NextFunction): Promise<void> {
+    try {
+      const id = Number.parseInt(req.params.id, 10);
+      if (!Number.isInteger(id) || id <= 0) {
+        res.status(400).json({ success: false, error: 'ID inválido.' });
+        return;
+      }
+
+      const user = (req as any).user;
+      if (!user) {
+        res.status(401).json({ success: false, error: 'No autorizado.' });
+        return;
+      }
+
+      await inmuebleService.cambiarEstadoPublicacion(id, user.id, req.body?.activa);
+      res.status(200).json({
+        success: true,
+        message: 'Estado de publicación actualizado.'
+      });
+    } catch (error) {
+      next(error);
+    }
+  }
+
   async delete(
     req: Request,
     res: Response<ApiResponse<null>>,

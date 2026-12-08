@@ -241,6 +241,25 @@ export class InmuebleService {
     );
   }
 
+  async cambiarEstadoPublicacion(
+    id: number,
+    idLocador: number,
+    activa: unknown
+  ): Promise<void> {
+    if (typeof activa !== 'boolean') {
+      const error = new Error('El campo activa debe ser booleano.');
+      Object.assign(error, { statusCode: 400 });
+      throw error;
+    }
+
+    const resultado = await this.inmRepo.cambiarEstadoPublicacion(id, idLocador, activa);
+    if (!resultado.success) {
+      const error = new Error(resultado.message);
+      Object.assign(error, { statusCode: resultado.statusCode });
+      throw error;
+    }
+  }
+
   async delete(id: number, idLocador: number): Promise<boolean> {
     const resultado = await this.inmRepo.eliminarLogicamente(id, idLocador);
 
