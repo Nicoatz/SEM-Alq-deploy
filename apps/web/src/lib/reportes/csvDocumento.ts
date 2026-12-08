@@ -8,7 +8,7 @@
  * con decimales van con coma (es-AR), `null` queda vacío y un texto que empieza
  * con `= + @ -` lleva un apóstrofo adelante, para que la planilla no lo tome como fórmula.
  * Cubre: US-29 (reporte de uso) y US-28 (reporte de cobros, COB-09).
- * Quién lo usa: `lib/admin/csv.ts` (y la exportación mock de cobros).
+ * Quién lo usa: `lib/admin/csv.ts` (reporte de uso) y `lib/reportes/csv.ts` (reporte de cobros).
  */
 
 /** Una celda: texto, número o vacía. */

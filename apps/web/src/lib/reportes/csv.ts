@@ -5,24 +5,21 @@
  * pantalla, con los filtros aplicados (US-28: "un archivo CSV válido que
  * contenga exactamente los datos filtrados visibles en pantalla").
  *
- * NOTA: en real el CSV lo arma el back (`GET /reportes/cobros/csv`,
- * `apps/api/src/services/reporte-cobro.csv.ts`). Este sigue su formato: `;`
- * como separador (Excel en español usa la coma para los decimales), BOM para
- * que Excel lea bien los acentos y fin de línea `\r\n`. A diferencia del back,
- * la fila "Propiedad" lleva el domicilio y no el id.
+ * NOTA (COB-09): en real el CSV lo arma el back (`GET /reportes/cobros/csv`,
+ * `apps/api/src/services/reportes/csv/reporte-cobros-csv.mapper.ts`). Este copia
+ * sus secciones, encabezados y filas, con el mismo formato (`lib/reportes/csvDocumento.ts`:
+ * BOM, `;`, CRLF, decimales con coma). Única diferencia: el domicilio de cada
+ * propiedad es el que muestra la pantalla; el back lo arma como
+ * "calle número, piso X, barrio, ciudad", y el mock no tiene esos datos por separado.
  *
  * Quién lo usa: la rama mock de `services/reportes.service.ts`.
  */
-import type { PropiedadOpcionReporte, ReporteCobros } from '@rentar/shared-types'
-
-/** Un valor del CSV, entre comillas si tiene `;`, comillas o saltos de línea. */
-function valor(dato: string | number): string {
-  const texto = String(dato)
-  return /[;"\r\n]/.test(texto) ? `"${texto.replace(/"/g, '""')}"` : texto
-}
+import type { PropiedadOpcionReporte } from '@rentar/shared-types'
+import { documentoCsv, type SeccionCsv } from './csvDocumento'
+import type { ReporteCobrosConAvisos } from './tipos'
 
 /** Texto del estado del mes, igual que el back. */
-const ESTADO: Record<ReporteCobros['meses'][number]['estado'], string> = {
+const ESTADO: Record<ReporteCobrosConAvisos['meses'][number]['estado'], string> = {
   pagado: 'Pagado',
   pendiente: 'Pendiente',
   vencido: 'Vencido',
@@ -30,40 +27,54 @@ const ESTADO: Record<ReporteCobros['meses'][number]['estado'], string> = {
 }
 
 /**
- * El CSV del reporte.
+ * El CSV del reporte, sección por sección como el back.
  * @param opciones Las propiedades del filtro, para poner el domicilio de la elegida.
  */
-export function reporteACsv(reporte: ReporteCobros, opciones: readonly PropiedadOpcionReporte[]): Blob {
-  const propiedad = reporte.propiedadId === null
-    ? 'Todas las propiedades'
-    : opciones.find((opcion) => opcion.id === reporte.propiedadId)?.nombre ?? reporte.propiedadId
+export function reporteACsv(reporte: ReporteCobrosConAvisos, opciones: readonly PropiedadOpcionReporte[]): Blob {
+  const propiedad =
+    reporte.propiedadId === null
+      ? 'Todas las propiedades'
+      : (reporte.propiedades.find((item) => item.id === reporte.propiedadId)?.nombre ??
+        opciones.find((opcion) => opcion.id === reporte.propiedadId)?.nombre ??
+        'Sin períodos en el rango')
 
-  const filas: (string | number)[][] = [
-    ['Reporte de cobros'],
-    ['Rango', reporte.desde, reporte.hasta],
-    ['Propiedad', propiedad],
-    ['Cobrado en el período', reporte.resumen.cobrado],
-    ['No cobrado', reporte.resumen.noCobrado],
-    ['Promedio mensual', reporte.resumen.promedioMensual],
-    ['Cobrabilidad', reporte.resumen.cobrabilidad],
-    [],
-    ['Mes', 'Cobrado', 'Pendiente', 'Vencido', 'Esperado', 'Estado', 'Cantidad períodos'],
-    ...reporte.meses.map((mes) => [mes.mes, mes.cobrado, mes.pendiente, mes.vencido, mes.esperado, ESTADO[mes.estado], mes.periodos]),
-    [],
-    ['Propiedad', 'Cobrado', 'Esperado', 'Porcentaje cobrado', 'Pagados', 'Totales', 'Vencidos', 'Con recargo'],
-    ...reporte.propiedades.map((item) => [
-      item.nombre,
-      item.cobrado,
-      item.esperado,
-      item.porcentajeCobrado,
-      item.periodosPagados,
-      item.periodosTotales,
-      item.periodosVencidos,
-      item.periodosConRecargo,
-    ]),
+  const secciones: SeccionCsv[] = [
+    {
+      titulo: 'Resumen',
+      encabezados: ['Indicador', 'Valor'],
+      filas: [
+        ['Rango', `${reporte.desde} a ${reporte.hasta}`],
+        ['Propiedad', propiedad],
+        ['Cobrado en el período', reporte.resumen.cobrado],
+        ['No cobrado', reporte.resumen.noCobrado],
+        ['Promedio mensual', reporte.resumen.promedioMensual],
+        ['Cobrabilidad (%)', reporte.resumen.cobrabilidad],
+        ['Períodos inconsistentes omitidos', reporte.periodosOmitidos],
+      ],
+    },
+    {
+      titulo: 'Actividad mensual',
+      encabezados: ['Mes', 'Cobrado', 'Pendiente', 'Vencido', 'Esperado', 'Estado', 'Cantidad períodos'],
+      filas: reporte.meses.map((mes) => [mes.mes, mes.cobrado, mes.pendiente, mes.vencido, mes.esperado, ESTADO[mes.estado], mes.periodos]),
+    },
+    {
+      titulo: 'Por propiedad',
+      encabezados: ['Propiedad', 'Cobrado', 'Esperado', 'Porcentaje cobrado (%)', 'Pagados', 'Totales', 'Vencidos', 'Pendientes', 'Recargados'],
+      filas: reporte.propiedades.map((item) => [
+        item.nombre,
+        item.cobrado,
+        item.esperado,
+        item.porcentajeCobrado,
+        item.periodosPagados,
+        item.periodosTotales,
+        item.periodosVencidos,
+        // Los períodos son pagados, pendientes o vencidos (US-08 no tiene anulados ni parciales).
+        item.periodosTotales - item.periodosPagados - item.periodosVencidos,
+        item.periodosConRecargo,
+      ]),
+    },
+    ...(reporte.aclaracionMesesFuturos ? [{ titulo: 'Aclaración', encabezados: ['Información'], filas: [[reporte.aclaracionMesesFuturos]] }] : []),
+    ...(reporte.sinDatos ? [{ titulo: 'Estado', encabezados: ['Información'], filas: [['No hay datos para mostrar en el período seleccionado']] }] : []),
   ]
-  if (reporte.sinDatos) filas.push([], ['No hay datos para mostrar en el período seleccionado'])
-
-  const contenido = '﻿' + filas.map((fila) => fila.map(valor).join(';')).join('\r\n')
-  return new Blob([contenido], { type: 'text/csv;charset=utf-8' })
+  return documentoCsv('Reporte de cobros', secciones)
 }

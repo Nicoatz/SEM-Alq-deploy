@@ -13,7 +13,7 @@
  * usa la impresión del navegador ("Guardar como PDF"), como el comprobante en
  * mock (US-10). Ver `components/reportes/ReporteCobros.tsx`.
  */
-import type { FiltrosReporteCobros, PropiedadOpcionReporte, ReporteCobros } from '@rentar/shared-types'
+import type { FiltrosReporteCobros, PropiedadOpcionReporte } from '@rentar/shared-types'
 import { armarReporte } from '@/lib/reportes/calculo'
 import { reporteACsv } from '@/lib/reportes/csv'
 import { errorDeRangoPersonalizado } from '@/lib/reportes/rango'
@@ -94,7 +94,7 @@ export async function obtenerReporteCobros(filtros: FiltrosReporteCobros): Promi
  */
 export async function exportarReporteCobrosCsv(
   filtros: FiltrosReporteCobros,
-  reporte: ReporteCobros,
+  reporte: ReporteCobrosConAvisos,
   opciones: readonly PropiedadOpcionReporte[],
 ): Promise<Blob> {
   validarFiltros(filtros)
