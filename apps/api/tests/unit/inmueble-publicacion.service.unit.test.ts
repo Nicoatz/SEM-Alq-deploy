@@ -1,6 +1,27 @@
+import type { CreateInmuebleCompletoDTO } from '../../src/dtos';
 import type { IContratoRepository } from '../../src/repositories/contrato.repository';
 import type { IInmuebleRepository } from '../../src/repositories/inmueble.repository';
 import { InmuebleService } from '../../src/services/inmueble.service';
+
+describe('InmuebleService.registrarPropiedadCompleta', () => {
+  const registrarPropiedadCompleta = jest.fn();
+  const inmuebleRepository = {
+    registrarPropiedadCompleta
+  } as unknown as IInmuebleRepository;
+  const service = new InmuebleService(inmuebleRepository, {} as IContratoRepository);
+
+  it.each(['alquilado', 'publicado/alquilado'] as const)(
+    'rechaza el estado inicial %s',
+    async estado_alquiler => {
+      const payload = { estado_alquiler } as CreateInmuebleCompletoDTO;
+
+      await expect(service.registrarPropiedadCompleta(payload, 3))
+        .rejects.toMatchObject({ statusCode: 400 });
+
+      expect(registrarPropiedadCompleta).not.toHaveBeenCalled();
+    }
+  );
+});
 
 describe('InmuebleService.getInmueblesDisponibles', () => {
   const buscarDisponibles = jest.fn();

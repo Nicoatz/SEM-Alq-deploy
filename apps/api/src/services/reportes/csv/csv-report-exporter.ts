@@ -13,7 +13,9 @@ export class CsvReportExporter implements ICsvReportExporter {
   exportar(document: CsvReportDocument): CsvReportFile {
     this.validarDocumento(document);
 
-    const lines: string[] = [this.serializarFila([document.title])];
+    // Microsoft Excel puede ignorar el punto y coma según la configuración regional.
+    // sep=; indica explícitamente el delimitador al abrir el archivo.
+    const lines: string[] = ['sep=;', this.serializarFila([document.title])];
     for (const section of document.sections) {
       lines.push('');
       if (section.title) lines.push(this.serializarFila([section.title]));
