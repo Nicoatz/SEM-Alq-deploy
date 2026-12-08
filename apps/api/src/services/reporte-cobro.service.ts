@@ -110,8 +110,8 @@ export class ReporteCobroService {
       if (filtros.desde > filtros.hasta) {
         throw validationError('El filtro desde no puede ser posterior a hasta.');
       }
-      if (countMonths(filtros.desde, filtros.hasta) > 60) {
-        throw validationError('El rango personalizado no puede superar 60 meses.');
+      if (filtros.desde > currentMonth || filtros.hasta > currentMonth) {
+        throw validationError('El rango personalizado no puede incluir fechas posteriores al mes actual.');
       }
       return { tipo: 'personalizado', desde: filtros.desde, hasta: filtros.hasta };
     }

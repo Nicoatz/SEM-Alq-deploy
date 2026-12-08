@@ -19,9 +19,11 @@ const router = Router();
  *       - in: query
  *         name: desde
  *         schema: { type: string, pattern: '^\\d{4}-(0[1-9]|1[0-2])$' }
+ *         description: Mes inicial del rango personalizado. No puede ser posterior al mes actual.
  *       - in: query
  *         name: hasta
  *         schema: { type: string, pattern: '^\\d{4}-(0[1-9]|1[0-2])$' }
+ *         description: Mes final del rango personalizado. No puede ser posterior al mes actual ni menor que el mes inicial.
  *       - in: query
  *         name: id_inmueble
  *         schema: { type: integer, minimum: 1 }
