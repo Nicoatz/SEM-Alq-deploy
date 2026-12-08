@@ -273,6 +273,14 @@ export class InmuebleService {
    * Validador exhaustivo de reglas de negocio US-01 (Registrar mis propiedades)
    */
   private async validarReglasUS01(data: CreateInmuebleCompletoDTO, idLocador: number): Promise<void> {
+    if (data.estado_alquiler === 'alquilado' || data.estado_alquiler === 'publicado/alquilado') {
+      const error = new Error(
+        'Una propiedad no se puede cargar como alquilada ni publicada/alquilada. Usá publicado o pausado.'
+      );
+      Object.assign(error, { statusCode: 400 });
+      throw error;
+    }
+
     if (!idLocador) {
       throw new Error('Se debe haber iniciado sesión.');
     }
@@ -332,8 +340,10 @@ export class InmuebleService {
       throw new Error('Se debe indicar la cantidad de baños (debe ser mayor a 0).');
     }
 
-    if (!data.estado_alquiler || !['publicado', 'pausado', 'alquilado', 'publicado/alquilado'].includes(data.estado_alquiler)) {
-      throw new Error('Se debe indicar un estado de alquiler válido.');
+    if (!data.estado_alquiler || !['publicado', 'pausado'].includes(data.estado_alquiler)) {
+      const error = new Error('Se debe indicar un estado inicial válido: publicado o pausado.');
+      Object.assign(error, { statusCode: 400 });
+      throw error;
     }
 
     if (data.precio_publicado === undefined || data.precio_publicado === null || data.precio_publicado <= 0) {
