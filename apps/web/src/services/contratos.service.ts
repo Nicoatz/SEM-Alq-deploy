@@ -618,7 +618,7 @@ function detalleDeAlquilerMock(propiedad: PropiedadMock): ContratoDetalleConAjus
     firmantes: [],
     puedoFirmar: false,
     montoActual: rental.currentAmount,
-    // El elenco ajusta cada 4 o 12 meses (la periodicidad del contrato de RentAR no tiene 4).
+    // El elenco ajusta cada 3 (IPC) o 12 meses (ICL), como admite el back (COB-20).
     ajusteCadaMeses: indice === 'sin_ajuste' ? null : propiedad.adjustmentEveryMonths,
     datosApi: null,
     calendarioAjustes: calendarioDelElencoMock(propiedad),
