@@ -13,6 +13,7 @@ import {
   solicitudRepository
 } from '../repositories/solicitud.repository';
 import { lookupRepository } from '../repositories/lookup.repository';
+import { MAX_NUMERO_ENDPOINT } from '../validation/numeros.validacion';
 
 export class SolicitudService {
   constructor(
@@ -171,8 +172,11 @@ export class SolicitudService {
 
     const ingresos = payload.ingresos === 0 ? null : payload.ingresos;
 
-    if (ingresos !== null && (!Number.isInteger(ingresos) || ingresos <= 0)) {
-      this.throwValidationError('Los ingresos aproximados deben ser un número entero mayor a 0 o nulo.', 400);
+    if (ingresos !== null && (!Number.isInteger(ingresos) || ingresos <= 0 || ingresos > MAX_NUMERO_ENDPOINT)) {
+      this.throwValidationError(
+        `Los ingresos aproximados deben ser un número entero mayor a 0 y hasta ${MAX_NUMERO_ENDPOINT} o nulo.`,
+        400
+      );
     }
 
     if (!Number.isInteger(payload.convivientes) || payload.convivientes < 1) {

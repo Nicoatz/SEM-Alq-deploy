@@ -2,6 +2,34 @@ import type { IContratoRepository } from '../../src/repositories/contrato.reposi
 import type { IInmuebleRepository } from '../../src/repositories/inmueble.repository';
 import { InmuebleService } from '../../src/services/inmueble.service';
 
+describe('InmuebleService.getInmueblesDisponibles', () => {
+  const buscarDisponibles = jest.fn();
+  const inmuebleRepository = {
+    buscarDisponibles
+  } as unknown as IInmuebleRepository;
+  const service = new InmuebleService(inmuebleRepository, {} as IContratoRepository);
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    buscarDisponibles.mockResolvedValue({ items: [], total: 0, page: 1, limit: 10 });
+  });
+
+  it.each([
+    ['precio máximo', { precioMax: 1_000_000_000 }],
+    ['precio mínimo', { precioMin: 1_000_000_000 }],
+    ['superficie máxima', { superficieMax: 1_000_000_000 }],
+    ['superficie mínima', { superficieMin: 1_000_000_000 }],
+  ])('rechaza %s fuera del máximo', async (_caso, filtros) => {
+    await expect(service.getInmueblesDisponibles(filtros)).rejects.toMatchObject({ statusCode: 400 });
+    expect(buscarDisponibles).not.toHaveBeenCalled();
+  });
+
+  it('permite el máximo exacto', async () => {
+    await service.getInmueblesDisponibles({ precioMax: 999_999_999, superficieMin: 999_999_999 });
+    expect(buscarDisponibles).toHaveBeenCalled();
+  });
+});
+
 describe('InmuebleService.cambiarEstadoPublicacion', () => {
   const cambiarEstadoPublicacion = jest.fn();
   const inmuebleRepository = {

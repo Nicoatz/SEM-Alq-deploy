@@ -2,6 +2,43 @@ import { Request, Response, NextFunction } from 'express';
 import { inmuebleService } from '../services/inmueble.service';
 import { ApiResponse, InmuebleDTO, InmuebleDetalleDTO, FiltrosInmueblesDisponiblesDTO,
   InmueblesDisponiblesResultadoDTO, } from '../dtos';
+import { validarNumeroEndpoint } from '../validation/numeros.validacion';
+
+function numeroOpcionalQuery(
+  valor: unknown,
+  nombre: string,
+  opciones: { entero?: boolean; minimo?: number } = {}
+): number | undefined {
+  if (valor === undefined || valor === null || valor === '') return undefined;
+  if (Array.isArray(valor)) {
+    if (valor.length === 1) return validarNumeroEndpoint(valor[0], nombre, opciones);
+    throw Object.assign(new Error(`${nombre} debe enviarse una sola vez.`), { statusCode: 400 });
+  }
+  return validarNumeroEndpoint(valor, nombre, opciones);
+}
+
+function numerosListaQuery(
+  valor: unknown,
+  nombre: string,
+  opciones: { entero?: boolean; minimo?: number } = {}
+): number[] | undefined {
+  if (valor === undefined || valor === null || valor === '') return undefined;
+  const partes = (Array.isArray(valor) ? valor.map(String) : [String(valor)])
+    .flatMap(item => item.split(','))
+    .filter(Boolean);
+  if (partes.length === 0) return undefined;
+  return [...new Set(partes.map(parte => validarNumeroEndpoint(parte, nombre, opciones)))];
+}
+
+function numeroOpcionalSimpleQuery(
+  valor: unknown,
+  nombre: string,
+  opciones: { entero?: boolean; minimo?: number } = {}
+): number | undefined {
+  if (typeof valor === 'string' && valor.includes(',')) return undefined;
+  if (Array.isArray(valor)) return undefined;
+  return numeroOpcionalQuery(valor, nombre, opciones);
+}
 
 export class InmuebleController {
   async getAll(req: Request, res: Response<ApiResponse<InmuebleDTO[]>>, next: NextFunction): Promise<void> {
@@ -62,44 +99,27 @@ export class InmuebleController {
         provincia: req.query.provincia ? String(req.query.provincia) : undefined,
         ciudad: req.query.ciudad ? String(req.query.ciudad) : undefined,
 
-        precioMin: req.query.precioMin ? Number(req.query.precioMin) : undefined,
-        precioMax: req.query.precioMax ? Number(req.query.precioMax) : undefined,
+        precioMin: numeroOpcionalQuery(req.query.precioMin, 'precioMin', { minimo: 0 }),
+        precioMax: numeroOpcionalQuery(req.query.precioMax, 'precioMax', { minimo: 0 }),
 
-        tipo: req.query.tipo ? Number(req.query.tipo) : undefined,
-        tipos: req.query.tipo
-          ? (Array.isArray(req.query.tipo)
-              ? req.query.tipo.map(Number).filter(Number.isInteger)
-              : String(req.query.tipo).split(',').map(Number).filter(Number.isInteger))
-          : undefined,
+        tipo: numeroOpcionalQuery(req.query.tipo, 'tipo', { entero: true, minimo: 1 }),
+        tipos: numerosListaQuery(req.query.tipo, 'tipo', { entero: true, minimo: 1 }),
 
-        dormitorios: req.query.dormitorios ? Number(req.query.dormitorios) : undefined,
-        dormitoriosMin: req.query.dormitoriosMin ? Number(req.query.dormitoriosMin) : undefined,
-        dormitoriosValores: req.query.dormitorios
-          ? (Array.isArray(req.query.dormitorios)
-              ? req.query.dormitorios.map(Number).filter(Number.isInteger)
-              : String(req.query.dormitorios).split(',').map(Number).filter(Number.isInteger))
-          : undefined,
+        dormitorios: numeroOpcionalSimpleQuery(req.query.dormitorios, 'dormitorios', { entero: true, minimo: 1 }),
+        dormitoriosMin: numeroOpcionalQuery(req.query.dormitoriosMin, 'dormitoriosMin', { entero: true, minimo: 1 }),
+        dormitoriosValores: numerosListaQuery(req.query.dormitorios, 'dormitorios', { entero: true, minimo: 1 }),
 
-        ambientes: req.query.ambientes ? Number(req.query.ambientes) : undefined,
-        ambientesMin: req.query.ambientesMin ? Number(req.query.ambientesMin) : undefined,
-        ambientesValores: req.query.ambientes
-          ? (Array.isArray(req.query.ambientes)
-              ? req.query.ambientes.map(Number).filter(Number.isInteger)
-              : String(req.query.ambientes).split(',').map(Number).filter(Number.isInteger))
-          : undefined,
+        ambientes: numeroOpcionalSimpleQuery(req.query.ambientes, 'ambientes', { entero: true, minimo: 1 }),
+        ambientesMin: numeroOpcionalQuery(req.query.ambientesMin, 'ambientesMin', { entero: true, minimo: 1 }),
+        ambientesValores: numerosListaQuery(req.query.ambientes, 'ambientes', { entero: true, minimo: 1 }),
 
-        superficieMin: req.query.superficieMin ? Number(req.query.superficieMin) : undefined,
-        superficieMax: req.query.superficieMax ? Number(req.query.superficieMax) : undefined,
+        superficieMin: numeroOpcionalQuery(req.query.superficieMin, 'superficieMin', { minimo: 0 }),
+        superficieMax: numeroOpcionalQuery(req.query.superficieMax, 'superficieMax', { minimo: 0 }),
 
-        tags: req.query.tags
-          ? (Array.isArray(req.query.tags)
-              ? req.query.tags.map(String).flatMap(valor => valor.split(',')).map(Number).filter(Number.isInteger)
-              : String(req.query.tags).split(',').map(Number).filter(Number.isInteger))
-          : undefined,
-
-        indiceAjuste: req.query.indiceAjuste ? Number(req.query.indiceAjuste) : undefined,
-        page: req.query.page ? Number(req.query.page) : undefined,
-        limit: req.query.limit ? Number(req.query.limit) : undefined,
+        tags: numerosListaQuery(req.query.tags, 'tags', { entero: true, minimo: 1 }),
+        indiceAjuste: numeroOpcionalQuery(req.query.indiceAjuste, 'indiceAjuste', { entero: true, minimo: 1 }),
+        page: numeroOpcionalQuery(req.query.page, 'page', { entero: true, minimo: 1 }),
+        limit: numeroOpcionalQuery(req.query.limit, 'limit', { entero: true, minimo: 1 }),
 
         orden: req.query.orden as 'precio' | 'dormitorios' | 'm2' | 'recientes' | undefined,
         direccion: req.query.direccion as 'asc' | 'desc' | undefined

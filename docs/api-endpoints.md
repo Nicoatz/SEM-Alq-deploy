@@ -178,7 +178,7 @@ diferencias con la propuesta original y lo que falta están en
 |---|---|---|---|---|---|---|---|---|
 | `GET /solicitudes/preparar` | Bearer | existe | US-35 | `#prepararSolicitud` | `?id_inmueble=` (entero) | `SolicitudPreparacionResponse`: `usuario` (nombre, apellido, DNI, teléfono sin "+", email), catálogos de ocupación y garantías, `garantias_exigidas` (hoy siempre `[]`) y `valores_iniciales` | 400 id inválido; 401; 403 propia; 404 no existe; 409 "ya no recibe solicitudes" (no está `publicado` ni `publicado/alquilado`). **No** detecta una duplicada | — |
 | `POST /solicitudes` | Bearer, cualquier rol | existe | US-35 (actualizada) | `#enviarSolicitud` | `CrearSolicitudRequest`: `{ id_inmueble, mensaje?, telefono, email, ocupacion, ingresos, convivientes, mascotas, detalle_mascotas, garantias, acepta_condiciones }`. `telefono` E.164 (el back lo guarda sin "+"); `ingresos` entero > 0 o **`null`** = no informa (un 0 lo pasa a `null`); `detalle_mascotas` ≤ 300; mensaje ≤ 600 | `SolicitudResponse` (201, `pendiente`) | 400 por dato inválido; 401; 403 propia; 404 no existe; **409 "Ya tenés una solicitud activa para esta propiedad"** (pendiente o aceptada) y, desde de99bd8, **409 "Esta propiedad ya no recibe solicitudes."** (alquilada o pausada), los dos sin `codigo`: el front los distingue por el texto (`solicitud.adapter.ts#errorDeEnviarSolicitud`, SOL-01). **No** valida las garantías exigidas | Al **locador** (US-35): **no se manda todavía** |
-| `GET /solicitudes/mias` | Bearer | existe | US-36 (y US-35: botón del detalle y "N pendientes en otras propiedades") | `#listarMisSolicitudes`; con `?inmueble=`, `#getMiSolicitudParaPropiedad`; con `?estado=pendiente`, `#contarMisSolicitudesPendientes` | `estado`, `inmueble` (opcionales) | `SolicitudResponse[]`, de la más nueva a la más vieja. **Sin canceladas** (`?estado=cancelada` da vacío). **Con** DNI, contacto y legajo propios (el adaptador los descarta) | 400 filtro inválido; 401 | — |
+| `GET /solicitudes/mias` | Bearer | existe | US-36 (y US-35: botón del detalle y "N pendientes en otras propiedades") | `#listarMisSolicitudes`; con `?inmueble=`, `#getMiSolicitudParaPropiedad`; con `?estado=pendiente`, `panel.service#getSolicitudesPendientes` | `estado`, `inmueble` (opcionales) | `SolicitudResponse[]`, de la más nueva a la más vieja. **Sin canceladas** (`?estado=cancelada` da vacío). **Con** DNI, contacto y legajo propios (el adaptador los descarta) | 400 filtro inválido; 401 | — |
 | `GET /solicitudes/recibidas` | Bearer + rol `locador` | existe | US-36 | `#listarSolicitudesRecibidas` (lista, sin datos sensibles); con `?inmueble=`, `#getSolicitudRecibida` (puente del detalle); con `?estado=pendiente`, `panel.service#getSolicitudesPendientes` | `estado`, `inmueble` (opcionales) | `SolicitudResponse[]` de los inmuebles del locador, con DNI, contacto y legajo. **Sin canceladas** | 400; 401; 403 sin rol | — |
 | `GET /solicitudes/:id` | Bearer (dueño o postulante) | **no existe — propuesto** | US-36 | `#getSolicitudRecibida` (hoy por el puente de arriba) | — | `SolicitudResponse` con DNI, contacto y legajo solo para el dueño del inmueble | 401; 404 si no es parte | — |
 | `PATCH /solicitudes/:id/aceptar` | Bearer + rol `locador` (dueño) | existe | US-37 | `#aceptarSolicitud` | — | `SolicitudResponse` (`aceptada`) | 400; 401; 403; 404 si no es suya; 409 si ya no está pendiente, o `PROPIEDAD_CON_SOLICITUD_ACEPTADA` si el inmueble ya tiene otra aceptada en curso, o "La propiedad fue dada de baja." (sin `codigo`). El front muestra un texto distinto para cada uno (`solicitud.adapter.ts#errorDeAccionSolicitud`, SOL-02). **No** cambia el estado del inmueble | Al **locatario** (US-37): **no se manda todavía** |
@@ -468,9 +468,9 @@ general de todos los contratos del locador. No trae la propiedad: es la de la ru
   **vigente**, `firmado_por_todos_el`. `null` en **borrador** y **finalizado**. De los garantes solo
   viene nombre y apellido. Si no hay registro de las firmas (contrato anterior a RentAR),
   `registradas: false` y nada inventado.
-- `pdf` (igual que en el detalle): URL firmada que **vence a los 5 minutos**. Solo en **pendiente de firma**
-  y **vigente** con archivo; `null` en borrador (no se descarga), en finalizado (se descarga desde
-  `GET /contratos/:id/detalle`) y si no hay archivo.
+- `pdf` (igual que en el detalle): URL firmada que **vence a los 5 minutos** del mismo archivo; sirve para
+  paginarlo en un visor y para descargarlo. No hay endpoint de descarga aparte; el front pide el detalle
+  de nuevo si la URL venció. Las cláusulas viven dentro del PDF (no hay tabla de cláusulas).
 - **Orden:** el más reciente primero por `fecha_inicio_contrato`; los borradores sin fecha van arriba.
 - **Nombres de campo:** `fecha_inicio_contrato` / `fecha_fin_contrato` (como `ContratoBorradorResponse`),
   distintos de `fecha_inicio` / `fecha_fin` de la propuesta anterior del front.
@@ -508,8 +508,7 @@ locador. Es una ruta aparte de `GET /contratos/:id` (que sigue sirviendo el alta
 ```
 
 - **Acceso:** un contrato ajeno, inexistente o dado de baja es **404** "No encontramos este contrato.",
-  sin distinguir. **Un borrador no tiene detalle:** responde **409** con `codigo: "CONTRATO_BORRADOR"` y el
-  front retoma el alta (US-06) con `GET /contratos/:id`. Nunca devuelve las ofertas (estado 1).
+  sin distinguir. **Un borrador no tiene detalle:** responde **409** con `codigo: "CONTRATO_BORRADOR"` y el front retoma el alta (US-06) con `GET /contratos/:id`. Nunca devuelve las ofertas (estado 1).
 - **"Sin dato":** todo lo que no está registrado (contratos anteriores a RentAR) viaja en `null` (o `[]`
   para `medios_pago`); el front muestra "Sin dato". Nunca se inventa.
 - **Firmas:** `firmantes` trae locador, locatario y garantes. `estado`: `pendiente`, `firmado`,
@@ -604,41 +603,6 @@ reason when a recipient declines to sign", que no la oculta). La única vía con
 en la cuenta y que, según foros, no siempre funciona: sin confirmar. Mientras tanto, el webhook trata un
 "declinado" como un rechazo (contrato a borrador).
 
-**Cierre verificado en Vercel (10/11, contrato 31):** con las 5 firmas, el contrato pasó a `vigente`, el inmueble a
-`alquilado`, se generaron 36 períodos de cobro y se borraron los tokens de los garantes. El PDF firmado se guardó con
-las páginas de DocuSign (`certificate=true` funciona: 11 páginas = contrato + hoja de firmas + 4 de certificado de
-finalización y divulgación legal). **Todo esto es el entorno demo de DocuSign: gratuito y sin validez legal**; pasar a
-producción requiere un plan pago y la revisión de la integración (ver `Seminario/INTEGRACION-DOCUSIGN.md`, §9).
-`GET /contratos/:id/detalle` lo expone en `pdf` (`{ nombre, tamano_bytes, subido_en, url }`, con `url` temporal) y
-`GET /alquileres-locatario/:id`, en `pdf_url`.
-
-**Sin verificar en real:** que las solicitudes pendientes del inmueble pasen a `rechazada` al cerrar (el inmueble de
-prueba no tenía otras; lo cubren los tests).
-
-**Qué hace el front** (conectado el 11/11/2026, Tanda A del Sprint 5; detalle en HANDOFF §7, "US-07"):
-
-- "Enviar a firmar" llama a `POST /contratos/:id/enviar` con `{ confirma_revision: true }`.
-- Firmar: lectura hasta la última página, casilla y confirmación, y recién entonces `/firmar` y
-  `window.location.assign(url)`. La URL no se guarda.
-- Rechazar: locador y locatario, mientras no hayan firmado. Después, el locador sigue en el alta
-  (`/editar?envio=rechazado`) y el locatario ve "ya no está disponible".
-- Se sacó "Reenviar invitación". Los garantes figuran como firmantes (se sacó el filtro de S4-3).
-- `puede_firmar` (locatario) y `acciones.firmar` (locador) deciden si se ve "Firmar".
-- **El estado tarda en reflejarse:** al volver con `?event=signing_complete`, el front muestra "Estamos
-  registrando tu firma" y vuelve a pedir el detalle **cada 2,5 s, hasta 45 s** (la guía del back dice
-  "hasta unos 45 segundos"; medido, el aviso llega entre 3 y 30 s). Después: "Todavía estamos
-  registrando tu firma" con "Actualizar". Con `decline`, espera el paso a borrador. `?event=` se lee una
-  vez y se saca de la URL. (Mejora posible del back: una ruta que sincronice al volver.)
-- **Garante (12/11, Tanda B):** el locador genera el enlace desde el detalle (`POST .../enlace-firma`);
-  la URL se muestra una sola vez, con "Copiar" y el vencimiento, y no se guarda. La página pública
-  `/firma-garante/[token]` usa las dos rutas sin Bearer: muestra solo lo del `GET`, pide la casilla y la
-  confirmación (sin la lectura de la última página: el contrato se lee en DocuSign) y redirige. El
-  garante vuelve a `/firma-garante/<token>?event=...`: con `signing_complete` ("Listo, tu firma quedó
-  registrada") y con `decline` **no se vuelve a llamar al `GET`**, porque el enlace puede no servir más.
-  Cualquier 404 es el mismo mensaje; el 429 tiene el suyo. La página sale con `Referrer-Policy:
-  no-referrer`. Probado solo en mock: la cuenta de DocuSign está bloqueada (`RECIPIENT_LIMIT_EXCEEDED`,
-  HANDOFF §7).
-
 ## Alquileres del locatario (Sprint 3, US-27)
 
 `GET /alquileres-locatario` y `GET /alquileres-locatario/:idContrato` están implementados en el
@@ -649,10 +613,10 @@ sigue listando propiedades del locador. **El front está conectado** (27/10, `fe
 DTO en `backend-dtos.ts` ("Alquileres del locatario"). Las rutas propuestas `GET /contratos?rol=locatario`
 y `GET /contratos/:id` ya no se usan para US-27 (siguen propuestas para US-05 y US-07, del lado del locador).
 
-| Método y ruta | Estado | Service (back) | Service (front) | Respuesta (`data`) | Errores |
-|---|---|---|---|---|---|
-| `GET /alquileres-locatario?estado=` | **conectado** | `AlquilerLocatarioService#listar` | `#listarMisAlquileres`, `#contarMisAlquileres` (el menú) y `#getMiAlquiler` sin id (¿ninguno, uno o varios?). Siempre sin filtro | `AlquilerLocatarioItemDTO[]`; filtro opcional `pendiente_firma`, `vigente` o `finalizado`; orden pendiente → vigente → finalizado | 400 filtro inválido (el front lo muestra como error genérico); 401 |
-| `GET /alquileres-locatario/:idContrato` | **conectado** | `AlquilerLocatarioService#obtenerDetalle` | `#getMiAlquiler(id)` | `DetalleAlquilerLocatarioDTO`: contrato, inmueble, locador, condiciones, fechas, medios de pago, garantes, estado de firmas y `puede_firmar`; el PDF se devuelve como URL firmada temporal si está almacenado | 400 ID inválido y 404 → el front muestra el mismo "No encontramos este alquiler"; 401 |
+| Método y ruta | Auth / alcance | Respuesta (`data`) | Errores |
+|---|---|---|---|
+| `GET /alquileres-locatario?estado=` | Bearer | `AlquilerLocatarioItemDTO[]` | 400, 401 |
+| `GET /alquileres-locatario/:idContrato` | Bearer | `DetalleAlquilerLocatarioDTO`: contrato, inmueble, locador, condiciones, fechas, medios de pago, garantes, estado de firmas y `puede_firmar`; el PDF se devuelve como URL firmada temporal si está almacenado | 400 ID inválido y 404 → el front muestra el mismo "No encontramos este alquiler"; 401 |
 
 **Cómo usa el front cada campo** (decisiones del PO para la conexión):
 
@@ -735,65 +699,6 @@ probaron en real ese día. Service: `apps/web/src/services/reclamos.service.ts`;
 | `DELETE /mensajes/:id` | Bearer (quien lo mandó) | conectado (Tanda B) | US-24 | `mensajes.service#eliminarMensaje` | — | `{ id }`. 403 si es ajeno |
 | `GET /mensajes/conversaciones` | Bearer | conectado (Tanda C); parcial | US-24 | `mensajes.service#listarConversaciones` | — | `ConversacionResumen[]` → `conversacionDeDto`. Trae las de reclamo (R-3): las filtra el adaptador. Sin inmueble (R-6) |
 | `GET /mensajes/conversaciones/:id` | Bearer (participante) | conectado (Tanda C) | US-24 | `mensajes.service#getConversacion` | — | `ConversacionDetalle` (con la dirección, sin foto). Una de reclamo se muestra como no encontrada |
-| `POST /mensajes/conversaciones` | Bearer | conectado (Tanda C) | US-24 | `mensajes.service#iniciarConversacion` | `{ id_destinatario, asunto: 'Consulta por <dirección>', tipo_tema, id_inmueble?, primer_mensaje }`. `tipo_tema`: `'inmueble'` con propiedad y `'general'` sin ella (08/12, MSJ-06; antes iba siempre `'inmueble'`) | `ConversacionResponse`. 403 `REQUIERE_CONTRATO_VIGENTE` → "No podés iniciar una conversación con …". El back reusa la activa (UNIQUE, R-8 resuelta); el front igual busca antes una existente. Sin propiedad, el back no comprueba que el destinatario sea locador (MSJ-01) y el mock repite esa regla |
+| `POST /mensajes/conversaciones` | Bearer | conectado (Tanda C) | US-24 | `mensajes.service#iniciarConversacion` | `{ id_destinatario, asunto: 'Consulta por <dirección>', tipo_tema, id_inmueble?, primer_mensaje }`. `tipo_tema`: `'inmueble'` con propiedad y `'general'` sin ella (08/12, MSJ-06; antes iba siempre `'inmueble'`) | `ConversacionResponse`. 403 `REQUIERE_CONTRATO_VIGENTE` → "No podés iniciar una conversación con …". El back reusa la activa (UNIQUE, R-8 resuelta); el front igual busca antes una existente. |
 | `GET /mis-alquileres` (destinatarios del locador) | Bearer + rol `locador` | conectado (Tanda C) | US-24 | `mensajes.service#getDestinatarios('locador')` | — | Las alquiladas con `contrato.locatario`. Tarda 15 s (S4-21): se pide al abrir el modal y se guarda mientras la página esté abierta |
 | `GET /alquileres-locatario` (destinatarios del locatario) | Bearer | conectado (Tanda C) | US-24 | `mensajes.service#getDestinatarios('locatario')` | — | Los locadores de los contratos no finalizados |
-
-Propuestos (no existen):
-
-| Método y ruta | Para qué | Brecha |
-|---|---|---|
-| `GET /reclamos?estado=` que filtre de verdad (o por `id_estado_reclamo`) | Que el back filtre en vez del front | R-2 |
-| Fechas del cambio de estado en `ReclamoResponse` (`fecha_en_proceso`, `fecha_resuelto`, `fecha_cancelado`) | "En proceso desde…" en el detalle | R-9 |
-| `foto_perfil` en `locador` / `locatario` | US-15 | R-10 |
-
-## Notificaciones (US-22 y US-23) · conectadas en el front (01/12)
-
-En `develop` desde el 01/12 (7b34d77). Front: `services/notificaciones.service.ts` (probado en mock y en real el 01/12: ver `HANDOFF-BACKEND.md` §7). Rutas en `apps/api/src/routes/v1/notificaciones.routes.ts`.
-Requieren las migraciones `supabase/migrations/20261201000000_us22_notificaciones.sql` y
-`20261202000000_us22_textos_notificaciones.sql`. Qué genera cada
-aviso: [`HANDOFF-BACKEND.md`](HANDOFF-BACKEND.md) §7, "US-22 y US-23".
-
-| Método y ruta | Auth | Estado | US | Body / query | Respuesta (`data`) |
-|---|---|---|---|---|---|
-| `GET /notificaciones` | Bearer | conectado (`listarNotificaciones`; la campanita pide `limit=5`; `categoria` conectada el 02/12, probada en mock) | US-23 | `estado=todas\|no_leidas`, `categoria=cobros\|reclamos\|contratos\|mensajes\|solicitudes` (opcional; propiedad pausada o eliminada va en solicitudes), `page`, `limit` (20 por defecto, hasta 100) | `{ items, total, no_leidas, page, limit }` (`total` respeta estado y categoría; `no_leidas` es siempre el total del usuario). 400 parámetro inválido |
-| `GET /notificaciones/no-leidas/cantidad` | Bearer | sin uso (la lista ya trae `no_leidas`) | US-23 | — | `{ no_leidas }` |
-| `PATCH /notificaciones/:id/leida` | Bearer (dueño) | conectado (`marcarNotificacionLeida`) | US-23 | — | La notificación. Repetirlo no cambia nada. 404 si es ajena o no existe |
-| `PATCH /notificaciones/leidas` | Bearer | conectado (`marcarTodasLasNotificacionesLeidas`) | US-23 | — | `{ actualizadas }` |
-
-Cada item: `id`, `rol_destino`, `tipo`, `titulo`, `mensaje`, `id_inmueble`, `id_solicitud`,
-`id_reclamo`, `id_contrato`, `id_cobro`, `id_conversacion` (en `null` si no aplican), `cantidad`,
-`leida`, `fecha_lectura`, `fecha_creacion`, `fecha_actualizacion` (la lista se ordena por esta).
-
-## Reportes de cobros (US-28) · conectados en el front (02/12)
-
-En `develop` desde el 01/12 (6c09987). Front: `services/reportes.service.ts`, probado en mock; sin
-probar en real. Rutas en `apps/api/src/routes/v1/reportes-cobros.routes.ts`. Requieren la migración
-`supabase/migrations/20261201000003_us28_reportes_cobros.sql`. Observaciones para backend:
-[`HANDOFF-BACKEND.md`](HANDOFF-BACKEND.md) §7, "US-28".
-
-| Método y ruta | Auth | Estado | US | Query | Respuesta (`data`) |
-|---|---|---|---|---|---|
-| `GET /reportes/cobros` | Bearer + rol `locador` | conectado (`obtenerReporteCobros`) | US-28 | `rango=ultimos_12\|ultimos_6\|anio_actual\|personalizado` (por defecto `ultimos_12`); `desde` y `hasta` (`AAAA-MM`, solo con `personalizado`); `id_inmueble` | `{ rango: { tipo, desde, hasta }, id_inmueble, resumen: { cobrado_en_periodo, no_cobrado, promedio_mensual, cobrabilidad, variacion_cobrado, periodos_inconsistentes_omitidos }, mensual[], por_propiedad[], cantidad_propiedades, sin_datos, aclaracion_meses_futuros }`. Los dos avisos se muestran en la pantalla desde el 07/12 (COB-08). 400 filtros inválidos o propiedad ajena |
-| `GET /reportes/cobros/csv` | Bearer + rol `locador` | conectado (`exportarReporteCobrosCsv`) | US-28 | Los mismos | `text/csv` (sin sobre), separado por `;`, con BOM |
-| `GET /reportes/cobros/pdf` | — | **no existe** (el front imprime la hoja) | US-28 | Los mismos | — |
-
-## Panel del locador (`/panel`)
-
-Módulos de sprints futuros. En modo real, las funciones devuelven vacío (con `TODO(backend)`) y la
-pantalla muestra sus estados vacíos; los conteos de propiedades salen de `GET /mis-alquileres/resumen`.
-
-| Método y ruta | Auth | Estado | US del módulo | Service | Respuesta (`data`) |
-|---|---|---|---|---|---|
-| `GET /mis-alquileres/resumen` | Bearer + rol `locador` | conectado (01/12, `develop` 1571a41) | sin US en Sprint 0 (mapa A3) | `propiedades.service#obtenerResumenMisPropiedades` | `{ total, alquiladas, publicadas, nuevas_este_mes }` (`nuevas_este_mes` siempre `null` por ahora) |
-| `GET /panel/cobros` | Bearer | pendiente (propuesto) | US-08, US-09 | `panel.service#getResumenCobros` | `ResumenCobros` |
-| `GET /reclamos?rol=locador` | Bearer + rol `locador` | conectado (cierre del Sprint 5); reemplaza al `GET /panel/reclamos` propuesto | US-15 | `panel.service#getResumenReclamos` | `ReclamoResponse[]` → `ResumenReclamos` (abiertos, sin responder = abiertos, los más recientes) |
-| `GET /panel/contratos?dias=60` | Bearer | pendiente (propuesto) | US-05 a US-07 | `panel.service#getEventosContratos` | `EventoContratoPanel[]` |
-| `GET /solicitudes/recibidas?estado=pendiente` | Bearer + rol `locador` | pendiente (propuesto; ver "Solicitudes") | US-36 | `panel.service#getSolicitudesPendientes` | `SolicitudResponse[]` → `SolicitudPanel` |
-
-Cómo se calcula cada cifra (cobrado del mes, vencidos, días de atraso, reclamos sin responder,
-eventos de 60 días): encabezados de `apps/web/src/lib/mocks/periodos.mock.ts` y `reclamos.mock.ts`. El back puede devolver
-las cifras ya calculadas con esas mismas reglas.
-
-Todos los tipos de respuesta propuestos están en `packages/shared-types/src/` (`propiedad.ts`,
-`filters.ts`, `panel.ts`, `usuario-sesion.ts`).

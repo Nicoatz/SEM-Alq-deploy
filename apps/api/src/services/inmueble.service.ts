@@ -21,6 +21,7 @@ import {
   contratoRepository,
 } from '../repositories/contrato.repository';
 import { lookupRepository } from '../repositories/lookup.repository';
+import { validarNumeroEndpoint } from '../validation/numeros.validacion';
 
 export class InmuebleService {
   constructor(
@@ -104,6 +105,8 @@ export class InmuebleService {
   }
 
   async getInmueblesDisponibles(filtros: FiltrosInmueblesDisponiblesDTO): Promise<InmueblesDisponiblesResultadoDTO> {
+    validarFiltrosNumericos(filtros);
+
     const { items: inmuebles, total, page, limit } = await this.inmRepo.buscarDisponibles(filtros);
     const totalPages = Math.ceil(total / limit);
 
@@ -472,4 +475,38 @@ export class InmuebleService {
 }
 
 export const inmuebleService = new InmuebleService();
+
+function validarFiltrosNumericos(filtros: FiltrosInmueblesDisponiblesDTO): void {
+  const escala: Array<[unknown, string, { entero?: boolean; minimo?: number }]> = [
+    [filtros.precioMin, 'precioMin', { minimo: 0 }],
+    [filtros.precioMax, 'precioMax', { minimo: 0 }],
+    [filtros.tipo, 'tipo', { entero: true, minimo: 1 }],
+    [filtros.dormitorios, 'dormitorios', { entero: true, minimo: 1 }],
+    [filtros.dormitoriosMin, 'dormitoriosMin', { entero: true, minimo: 1 }],
+    [filtros.ambientes, 'ambientes', { entero: true, minimo: 1 }],
+    [filtros.ambientesMin, 'ambientesMin', { entero: true, minimo: 1 }],
+    [filtros.superficieMin, 'superficieMin', { minimo: 0 }],
+    [filtros.superficieMax, 'superficieMax', { minimo: 0 }],
+    [filtros.indiceAjuste, 'indiceAjuste', { entero: true, minimo: 1 }],
+    [filtros.page, 'page', { entero: true, minimo: 1 }],
+    [filtros.limit, 'limit', { entero: true, minimo: 1 }],
+  ];
+
+  for (const [valor, nombre, opciones] of escala) {
+    if (valor !== undefined) validarNumeroEndpoint(valor, nombre, opciones);
+  }
+
+  for (const [valores, nombre] of [
+    [filtros.tipos, 'tipo'],
+    [filtros.dormitoriosValores, 'dormitorios'],
+    [filtros.ambientesValores, 'ambientes'],
+    [filtros.tags, 'tags'],
+  ] as Array<[number[] | undefined, string]>) {
+    if (valores) {
+      for (const valor of valores) {
+        validarNumeroEndpoint(valor, nombre, { entero: true, minimo: 1 });
+      }
+    }
+  }
+}
 

@@ -25,43 +25,50 @@ router.get("/", inmuebleController.getAll.bind(inmuebleController));
  *         name: precioMin
  *         schema:
  *           type: number
- *         description: Precio mínimo del alquiler mensual.
+ *           maximum: 999999999
+ *         description: Precio mínimo del alquiler mensual. Máximo 999.999.999.
  *
  *       - in: query
  *         name: precioMax
  *         schema:
  *           type: number
- *         description: Precio máximo del alquiler mensual.
+ *           maximum: 999999999
+ *         description: Precio máximo del alquiler mensual. Máximo 999.999.999.
  *
  *       - in: query
  *         name: tipo
  *         schema:
  *           type: integer
- *         description: ID del tipo de inmueble.
+ *           maximum: 999999999
+ *         description: ID del tipo de inmueble. Máximo 999.999.999.
  *
  *       - in: query
  *         name: dormitorios
  *         schema:
  *           type: integer
- *         description: Cantidad de dormitorios.
+ *           maximum: 999999999
+ *         description: Cantidad de dormitorios. Máximo 999.999.999.
  *
  *       - in: query
  *         name: ambientes
  *         schema:
  *           type: integer
- *         description: Cantidad de ambientes.
+ *           maximum: 999999999
+ *         description: Cantidad de ambientes. Máximo 999.999.999.
  *
  *       - in: query
  *         name: superficieMin
  *         schema:
  *           type: number
- *         description: Superficie mínima en m².
+ *           maximum: 999999999
+ *         description: Superficie mínima en m². Máximo 999.999.999.
  *
  *       - in: query
  *         name: superficieMax
  *         schema:
  *           type: number
- *         description: Superficie máxima en m².
+ *           maximum: 999999999
+ *         description: Superficie máxima en m². Máximo 999.999.999.
  *
  *       - in: query
  *         name: tags

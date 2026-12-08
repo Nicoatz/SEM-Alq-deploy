@@ -303,6 +303,7 @@ describe('SolicitudService.create - US-35', () => {
     ['mensaje demasiado largo', { mensaje: 'a'.repeat(601) }],
     ['ingreso negativo', { ingresos: -1 }],
     ['ingreso decimal', { ingresos: 1.5 }],
+    ['ingreso fuera de rango', { ingresos: 1_000_000_000 }],
     ['sin convivientes', { convivientes: 0 }],
     ['sin aceptación', { acepta_condiciones: false }],
     ['email inválido', { email: 'email-invalido' }],
