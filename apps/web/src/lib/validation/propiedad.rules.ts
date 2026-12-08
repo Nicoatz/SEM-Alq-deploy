@@ -134,7 +134,8 @@ export const MENSAJES_ALTA = {
   diasGracia: 'Si cobrás interés por día, indicá los días de gracia.',
   mediosPago: 'Habilitá al menos un medio de pago.',
   recargo: `El recargo va de 0 a ${RECARGO_MAXIMO_PCT} %.`,
-  descripcionLarga: `La descripción puede tener hasta ${DESCRIPCION_MAXIMO} caracteres.`,
+  // Corto a propósito: va al lado del contador del campo y en 390 px un texto largo se le superpone.
+  descripcionLarga: `Usá hasta ${DESCRIPCION_MAXIMO} caracteres.`,
 } as const
 
 // ─── Reglas por campo (antd Form) ───────────────────────────────────────
