@@ -100,6 +100,7 @@ router.get("/", inmuebleController.getAll.bind(inmuebleController));
  *             - precio
  *             - dormitorios
  *             - m2
+ *             - recientes
  *         description: Criterio de ordenamiento.
  *
  *       - in: query

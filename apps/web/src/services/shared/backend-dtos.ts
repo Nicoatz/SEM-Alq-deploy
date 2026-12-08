@@ -316,7 +316,7 @@ export interface SolicitudPreparacionResponse {
    * TODO(db): el esquema no guarda las garantías exigidas: hoy llega siempre vacío.
    */
   garantias_exigidas: number[]
-  /** NOTA: el front no los usa: arma los suyos con `valoresIniciales` (mismos valores por defecto). */
+  /** NOTA: el front no lo usa: arma los suyos con `valoresIniciales` (mismos valores por defecto). */
   valores_iniciales: {
     telefono: string
     email: string

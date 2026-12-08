@@ -140,11 +140,19 @@ export interface FiltrosMisAlquileresDTO {
 
 export interface FiltrosInmueblesDisponiblesDTO {
   barrio?: string;
+  barrios?: string[];
+  provincia?: string;
+  ciudad?: string;
   precioMin?: number;
   precioMax?: number;
   tipo?: number;
+  tipos?: number[];
   dormitorios?: number;
+  dormitoriosMin?: number;
+  dormitoriosValores?: number[];
   ambientes?: number;
+  ambientesMin?: number;
+  ambientesValores?: number[];
   superficieMin?: number;
   superficieMax?: number;
   tags?: number[];
@@ -153,7 +161,7 @@ export interface FiltrosInmueblesDisponiblesDTO {
   page?: number;
   limit?: number;
 
-  orden?: 'precio' | 'dormitorios' | 'm2';
+  orden?: 'precio' | 'dormitorios' | 'm2' | 'recientes';
   direccion?: 'asc' | 'desc';
 }
 

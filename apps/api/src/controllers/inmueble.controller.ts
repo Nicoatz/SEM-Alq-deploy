@@ -53,66 +53,56 @@ export class InmuebleController {
   ): Promise<void> {
     try {
       const filtros: FiltrosInmueblesDisponiblesDTO = {
-        barrio: req.query.barrio
-          ? String(req.query.barrio)
+        barrio: req.query.barrio ? String(req.query.barrio) : undefined,
+        barrios: req.query.barrio
+          ? (Array.isArray(req.query.barrio)
+              ? req.query.barrio.map(String)
+              : String(req.query.barrio).split(','))
           : undefined,
-  
-        precioMin: req.query.precioMin
-          ? Number(req.query.precioMin)
+        provincia: req.query.provincia ? String(req.query.provincia) : undefined,
+        ciudad: req.query.ciudad ? String(req.query.ciudad) : undefined,
+
+        precioMin: req.query.precioMin ? Number(req.query.precioMin) : undefined,
+        precioMax: req.query.precioMax ? Number(req.query.precioMax) : undefined,
+
+        tipo: req.query.tipo ? Number(req.query.tipo) : undefined,
+        tipos: req.query.tipo
+          ? (Array.isArray(req.query.tipo)
+              ? req.query.tipo.map(Number).filter(Number.isInteger)
+              : String(req.query.tipo).split(',').map(Number).filter(Number.isInteger))
           : undefined,
-  
-        precioMax: req.query.precioMax
-          ? Number(req.query.precioMax)
+
+        dormitorios: req.query.dormitorios ? Number(req.query.dormitorios) : undefined,
+        dormitoriosMin: req.query.dormitoriosMin ? Number(req.query.dormitoriosMin) : undefined,
+        dormitoriosValores: req.query.dormitorios
+          ? (Array.isArray(req.query.dormitorios)
+              ? req.query.dormitorios.map(Number).filter(Number.isInteger)
+              : String(req.query.dormitorios).split(',').map(Number).filter(Number.isInteger))
           : undefined,
-  
-        tipo: req.query.tipo
-          ? Number(req.query.tipo)
+
+        ambientes: req.query.ambientes ? Number(req.query.ambientes) : undefined,
+        ambientesMin: req.query.ambientesMin ? Number(req.query.ambientesMin) : undefined,
+        ambientesValores: req.query.ambientes
+          ? (Array.isArray(req.query.ambientes)
+              ? req.query.ambientes.map(Number).filter(Number.isInteger)
+              : String(req.query.ambientes).split(',').map(Number).filter(Number.isInteger))
           : undefined,
-  
-        dormitorios: req.query.dormitorios
-          ? Number(req.query.dormitorios)
-          : undefined,
-  
-        ambientes: req.query.ambientes
-          ? Number(req.query.ambientes)
-          : undefined,
-  
-        superficieMin: req.query.superficieMin
-          ? Number(req.query.superficieMin)
-          : undefined,
-  
-        superficieMax: req.query.superficieMax
-          ? Number(req.query.superficieMax)
-          : undefined,
-  
+
+        superficieMin: req.query.superficieMin ? Number(req.query.superficieMin) : undefined,
+        superficieMax: req.query.superficieMax ? Number(req.query.superficieMax) : undefined,
+
         tags: req.query.tags
-          ? String(req.query.tags)
-              .split(',')
-              .map(Number)
+          ? (Array.isArray(req.query.tags)
+              ? req.query.tags.map(String).flatMap(valor => valor.split(',')).map(Number).filter(Number.isInteger)
+              : String(req.query.tags).split(',').map(Number).filter(Number.isInteger))
           : undefined,
-  
-        indiceAjuste: req.query.indiceAjuste
-          ? Number(req.query.indiceAjuste)
-          : undefined,
-  
-        page: req.query.page
-          ? Number(req.query.page)
-          : undefined,
-  
-        limit: req.query.limit
-          ? Number(req.query.limit)
-          : undefined,
-  
-        orden: req.query.orden as
-          | 'precio'
-          | 'dormitorios'
-          | 'm2'
-          | undefined,
-  
-        direccion: req.query.direccion as
-          | 'asc'
-          | 'desc'
-          | undefined
+
+        indiceAjuste: req.query.indiceAjuste ? Number(req.query.indiceAjuste) : undefined,
+        page: req.query.page ? Number(req.query.page) : undefined,
+        limit: req.query.limit ? Number(req.query.limit) : undefined,
+
+        orden: req.query.orden as 'precio' | 'dormitorios' | 'm2' | 'recientes' | undefined,
+        direccion: req.query.direccion as 'asc' | 'desc' | undefined
       };
   
       const resultado =

@@ -15,6 +15,18 @@ import {
 import { getSupabaseAdmin } from '../config/supabase';
 import { lookupRepository } from './lookup.repository';
 
+export interface InmuebleDisponibleRepositoryDTO extends InmuebleDTO {
+  tipo_inmueble?: { id: number; descripcion: string } | null;
+  contrato?: {
+    monto_alquiler: number;
+    expensas: number;
+    indice_aumento: number | null;
+    tipo_indice?: { id: number; descripcion: string } | null;
+  }[];
+  foto_inmueble?: { url: string; es_principal: boolean; orden: number }[];
+  inmueble_x_tag?: { tags_inmueble: { id: number; descripcion: string } | null }[];
+}
+
 export interface IInmuebleRepository {
   findAll(): Promise<InmuebleDTO[]>     ;
   findById(id: number): Promise<InmuebleDTO | null>;
@@ -33,7 +45,7 @@ export interface IInmuebleRepository {
   poseeReclamosNoResueltos(idInmueble: number): Promise<boolean>;
   findDisponibleById(id: number): Promise<InmuebleDTO | null>;
   buscarDisponibles(filtros?: FiltrosInmueblesDisponiblesDTO): Promise<{
-    items: InmuebleDTO[];
+    items: InmuebleDisponibleRepositoryDTO[];
     total: number;
     page: number;
     limit: number;
@@ -283,7 +295,7 @@ async eliminarLogicamente(
   }
 
   async buscarDisponibles(filtros?: FiltrosInmueblesDisponiblesDTO): Promise<{
-    items: InmuebleDTO[];
+    items: InmuebleDisponibleRepositoryDTO[];
     total: number;
     page: number;
     limit: number;
@@ -293,77 +305,107 @@ async eliminarLogicamente(
       : 1;
     const requestedLimit = filtros?.limit && Number.isSafeInteger(filtros.limit) && filtros.limit > 0
       ? filtros.limit
-      : 1000;
-    const limit = Math.min(requestedLimit, 1000);
+      : 10;
+    const limit = Math.min(requestedLimit, 10);
     const supabase = getSupabaseAdmin();
 
     let propertyIdsForTags: number[] | undefined;
     if (filtros?.tags?.length) {
       const { data: taggedProperties, error: tagsError } = await supabase
         .from('inmueble_x_tag')
-        .select('id_inmueble')
-        .in('id_tag', filtros.tags);
+        .select('id_inmueble, id_tag')
+        .in('id_tag', [...new Set(filtros.tags)]);
 
       if (tagsError) throw tagsError;
 
-      propertyIdsForTags = [...new Set((taggedProperties ?? []).map(row => row.id_inmueble))];
+      const counts = new Map<number, Set<number>>();
+      for (const row of taggedProperties ?? []) {
+        const ids = counts.get(row.id_inmueble) ?? new Set<number>();
+        ids.add(row.id_tag);
+        counts.set(row.id_inmueble, ids);
+      }
+
+      const requiredTags = new Set(filtros.tags);
+      propertyIdsForTags = [...counts.entries()]
+        .filter(([, ids]) => [...requiredTags].every(id => ids.has(id)))
+        .map(([id]) => id);
+
       if (propertyIdsForTags.length === 0) {
         return { items: [], total: 0, page, limit };
       }
     }
 
-    
-    
     let query = supabase
       .from('inmueble')
-      .select('*, contrato!inner(monto_alquiler, indice_aumento)', { count: 'exact' })
+      .select(`*,
+        tipo_inmueble(id, descripcion),
+        contrato!inner(monto_alquiler, expensas, indice_aumento, tipo_indice(id, descripcion)),
+        foto_inmueble(url, es_principal, orden),
+        inmueble_x_tag(tags_inmueble(id, descripcion))`, { count: 'exact' })
       .eq('activo', true)
       .eq('contrato.activo', true)
-      // NOTA: solo la oferta (estado 1) alimenta el listado y sus filtros de precio e índice;
-      // el contrato en curso (negociado o firmado) no debe influir en la publicación.
+      // NOTA: solo la oferta (estado 1) alimenta el listado y sus filtros;
+      // los contratos vigentes o negociados no deben influir en la publicación.
       .eq('contrato.estado', 1)
-      .in('estado_alquiler', [
-        'publicado',
-        'publicado/alquilado'
-      ]);
+      .in('estado_alquiler', ['publicado', 'publicado/alquilado']);
 
-    if (filtros?.barrio) {
-      query = query.eq('barrio', filtros.barrio);
+    const barrios = filtros?.barrios?.filter(Boolean) ?? (filtros?.barrio ? [filtros.barrio] : []);
+    if (barrios.length > 0) query = query.in('barrio', barrios);
+    if (filtros?.provincia) query = query.eq('provincia', filtros.provincia);
+    if (filtros?.ciudad) query = query.eq('ciudad', filtros.ciudad);
+
+    const tipos = filtros?.tipos?.filter(Number.isInteger) ?? (filtros?.tipo !== undefined ? [filtros.tipo] : []);
+    if (tipos.length > 0) query = query.in('tipo', tipos);
+
+    if (filtros?.precioMin !== undefined) query = query.gte('contrato.monto_alquiler', filtros.precioMin);
+    if (filtros?.precioMax !== undefined) query = query.lte('contrato.monto_alquiler', filtros.precioMax);
+
+    const dormitorios = filtros?.dormitoriosValores?.filter(Number.isInteger)
+      ?? (filtros?.dormitorios !== undefined ? [filtros.dormitorios] : []);
+    if (dormitorios.length > 0) {
+      const exactos = dormitorios.filter(valor => valor < 4);
+      const tieneCuatroOMas = dormitorios.includes(4);
+      if (exactos.length > 0 && tieneCuatroOMas) {
+        query = query.or(`dormitorios.in.(${exactos.join(',')}),dormitorios.gte.4`);
+      } else if (tieneCuatroOMas) {
+        query = query.gte('dormitorios', 4);
+      } else {
+        query = query.in('dormitorios', exactos);
+      }
+    } else if (filtros?.dormitoriosMin !== undefined) {
+      query = query.gte('dormitorios', filtros.dormitoriosMin);
     }
 
-    if (filtros?.tipo !== undefined) {
-      query = query.eq('tipo', filtros.tipo);
+    const ambientes = filtros?.ambientesValores?.filter(Number.isInteger)
+      ?? (filtros?.ambientes !== undefined ? [filtros.ambientes] : []);
+    if (ambientes.length > 0) {
+      const exactos = ambientes.filter(valor => valor < 4);
+      const tieneCuatroOMas = ambientes.includes(4);
+      if (exactos.length > 0 && tieneCuatroOMas) {
+        query = query.or(`ambientes.in.(${exactos.join(',')}),ambientes.gte.4`);
+      } else if (tieneCuatroOMas) {
+        query = query.gte('ambientes', 4);
+      } else {
+        query = query.in('ambientes', exactos);
+      }
+    } else if (filtros?.ambientesMin !== undefined) {
+      query = query.gte('ambientes', filtros.ambientesMin);
     }
-    if (filtros?.precioMin !== undefined) {
-      query = query.gte('contrato.monto_alquiler', filtros.precioMin);
-    }
-    if (filtros?.precioMax !== undefined) {
-      query = query.lte('contrato.monto_alquiler', filtros.precioMax);
-    }
-    if (filtros?.dormitorios !== undefined) {
-      query = query.eq('dormitorios', filtros.dormitorios);
-    }
-    if (filtros?.ambientes !== undefined) {
-      query = query.eq('ambientes', filtros.ambientes);
-    }
-    if (filtros?.superficieMin !== undefined) {
-      query = query.gte('m2_totales', filtros.superficieMin);
-    }
-    if (filtros?.superficieMax !== undefined) {
-      query = query.lte('m2_totales', filtros.superficieMax);
-    }
-    if (filtros?.indiceAjuste !== undefined) {
-      query = query.eq('contrato.indice_aumento', filtros.indiceAjuste);
-    }
-    if (propertyIdsForTags) {
-      query = query.in('id', propertyIdsForTags);
-    }
+
+    if (filtros?.superficieMin !== undefined) query = query.gte('m2_totales', filtros.superficieMin);
+    if (filtros?.superficieMax !== undefined) query = query.lte('m2_totales', filtros.superficieMax);
+    if (filtros?.indiceAjuste !== undefined) query = query.eq('contrato.indice_aumento', filtros.indiceAjuste);
+    if (propertyIdsForTags) query = query.in('id', propertyIdsForTags);
 
     const ascending = filtros?.direccion !== 'desc';
-    if (filtros?.orden === 'dormitorios') {
+    if (filtros?.orden === 'precio') {
+      query = query.order('monto_alquiler', { foreignTable: 'contrato', ascending });
+    } else if (filtros?.orden === 'dormitorios') {
       query = query.order('dormitorios', { ascending });
     } else if (filtros?.orden === 'm2') {
       query = query.order('m2_totales', { ascending });
+    } else if (filtros?.orden === 'recientes') {
+      query = query.order('publicado_en', { ascending: false });
     }
 
     const from = (page - 1) * limit;
@@ -371,12 +413,10 @@ async eliminarLogicamente(
       .order('id', { ascending: false })
       .range(from, from + limit - 1);
 
-    if (error) {
-      throw error;
-    }
+    if (error) throw error;
 
     return {
-      items: (data ?? []) as InmuebleDTO[],
+      items: (data ?? []) as InmuebleDisponibleRepositoryDTO[],
       total: count ?? 0,
       page,
       limit

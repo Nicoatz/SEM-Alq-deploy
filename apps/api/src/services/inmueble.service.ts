@@ -10,7 +10,11 @@ import {
   FiltrosInmueblesDisponiblesDTO,
   InmueblesDisponiblesResultadoDTO,
 } from '../dtos';
-import { IInmuebleRepository, inmuebleRepository } from '../repositories/inmueble.repository';
+import {
+  IInmuebleRepository,
+  inmuebleRepository,
+  InmuebleDisponibleRepositoryDTO,
+} from '../repositories/inmueble.repository';
 import {
   ESTADO_CONTRATO,
   IContratoRepository,
@@ -111,40 +115,28 @@ export class InmuebleService {
 
     const items: InmuebleDisponibleDTO[] = [];
 
-    for (const inmueble of inmuebles) {
-      const tipoObj = await lookupRepository.getTipoById(
-        inmueble.tipo
-      );
+    for (const inmueble of inmuebles as InmuebleDisponibleRepositoryDTO[]) {
+      const contrato = inmueble.contrato?.[0] ?? null;
+      const tipoObj = inmueble.tipo_inmueble ?? null;
 
-      // NOTA: el listado público lee la oferta (estado 1), nunca el contrato en curso.
-      const contrato = await this.contRepo.findOfertaByInmuebleId(
-        inmueble.id
-      );
-
-      const indiceAjuste = contrato?.indice_aumento
-        ? await lookupRepository.getTipoIndiceById(
-            contrato.indice_aumento
-          )
-        : null;
-
-      const tags = await this.inmRepo.getTagsByInmuebleId(
-        inmueble.id
-      );
-
-      const fotos = await this.inmRepo.getFotosByInmuebleId(
-        inmueble.id
-      );
-
+      const fotos = [...(inmueble.foto_inmueble ?? [])]
+        .sort((a, b) => (a.orden ?? 0) - (b.orden ?? 0));
       const fotoPrincipal =
-        fotos.find(f => f.es_principal)?.url ??
+        fotos.find(foto => foto.es_principal)?.url ??
         fotos[0]?.url ??
         null;
+
+      const tags = (inmueble.inmueble_x_tag ?? [])
+        .map(relacion => relacion.tags_inmueble)
+        .filter((tag): tag is { id: number; descripcion: string } => Boolean(tag));
+
+      const indiceAjuste = contrato?.tipo_indice ?? null;
 
       items.push({
         id: inmueble.id,
 
         tipo: {
-          id: tipoObj?.id ?? 0,
+          id: tipoObj?.id ?? inmueble.tipo,
           descripcion: tipoObj?.descripcion ?? ''
         },
 
@@ -166,11 +158,14 @@ export class InmuebleService {
         descripcion: inmueble.descripcion,
 
         precio:
-          contrato?.monto_alquiler ??
-          Number(inmueble.precio_publicado),
+          contrato?.monto_alquiler != null
+            ? Number(contrato.monto_alquiler)
+            : Number(inmueble.precio_publicado),
 
         expensas:
-          contrato?.expensas ?? 0,
+          contrato?.expensas != null
+            ? Number(contrato.expensas)
+            : 0,
 
         indice_ajuste: indiceAjuste
           ? {
@@ -179,8 +174,7 @@ export class InmuebleService {
             }
           : null,
 
-        fecha_disponible:
-          inmueble.fecha_disponible,
+        fecha_disponible: inmueble.fecha_disponible,
 
         tags: tags.map(tag => ({
           id: tag.id,
