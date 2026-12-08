@@ -212,8 +212,15 @@ export async function registrarUsuario(input: RegistroInput): Promise<UsuarioSes
   if (USE_MOCKS) {
     await delay()
     const email = input.email.trim().toLowerCase()
-    if (readUsuariosMock().some((usuario) => usuario.email.toLowerCase() === email)) {
+    const usuarios = readUsuariosMock()
+    if (usuarios.some((usuario) => usuario.email.toLowerCase() === email)) {
       throw new ServiceError('conflict', EMAIL_TAKEN_MESSAGE)
+    }
+    // USR-25: como el índice único `uq_usuario_numero_documento` del back (antes el mock
+    // dejaba crear dos cuentas con el mismo DNI). Mismo código y texto que la rama real.
+    const dni = input.dni.replace(/\D/g, '')
+    if (dni && usuarios.some((usuario) => (usuario.dni ?? '').replace(/\D/g, '') === dni)) {
+      throw new ServiceError('validation', DNI_TAKEN_MESSAGE)
     }
     const nuevo = {
       id: `usr-${Date.now()}`,
