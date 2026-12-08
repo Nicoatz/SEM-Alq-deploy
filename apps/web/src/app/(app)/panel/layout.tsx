@@ -12,7 +12,9 @@
  *
  * Administrador (US-29, USR-03): su menú (`navItemsAdmin`), el encabezado oscuro
  * del AppShell (`variant="admin"`, diseño "Panel de administración") y sin
- * "Publicar propiedad": el admin consulta, no publica.
+ * "Publicar propiedad": el admin consulta, no publica. Si tipea la dirección de
+ * una pantalla de locador o de locatario, va a "Uso de la plataforma"
+ * (`esRutaDelAdmin`): no ve pantallas que el back le respondería con 403.
  *
  * Cuentas con dos roles (Sofía): la sección "Viendo como" del UserMenu y, en
  * móvil, el chip del rol activo en la barra (Claude Design, "Cambio de rol" ·
@@ -54,7 +56,7 @@ import { AppShell, EmptyState, RoleContextSwitcher, type AppShellHeaderAction, t
 import { useAuth } from '@/lib/auth/AuthProvider'
 import { readSessionFromDocument } from '@/lib/auth/session-cookie'
 import { AvisoCambiosProvider, useConfirmarSalida } from '@/lib/navigation/AvisoCambiosProvider'
-import { ITEM_MIS_ALQUILERES, navItemsAdmin, navItemsByRole, RUTAS_DEL_ITEM, type PanelRole } from '@/lib/navigation/navConfig'
+import { esRutaDelAdmin, INICIO_ADMIN, ITEM_MIS_ALQUILERES, navItemsAdmin, navItemsByRole, RUTAS_DEL_ITEM, type PanelRole } from '@/lib/navigation/navConfig'
 import { useCantidadAlquileres } from '@/lib/navigation/useCantidadAlquileres'
 import { NotificacionesProvider, useNotificaciones } from '@/lib/notificaciones/NotificacionesProvider'
 import { textoHaceHorasODias } from '@/lib/utils/fechas'
@@ -141,6 +143,14 @@ function PanelShell({ children }: { children: ReactNode }) {
       router.replace(`/login?next=${encodeURIComponent(pathname)}`)
     }
   }, [isLoading, user, router, pathname])
+
+  // ─── Rutas del administrador ────────────────────────────────────────
+  // El admin no entra a pantallas de locador ni de locatario (ver el encabezado).
+  // Mientras se redirige no se muestra nada, para no pedirle datos que no son suyos.
+  const adminFueraDeLugar = !isLoading && activeRole === 'admin' && !esRutaDelAdmin(pathname)
+  useEffect(() => {
+    if (adminFueraDeLugar) router.replace(INICIO_ADMIN)
+  }, [adminFueraDeLugar, router])
 
   // ─── Menú y UserMenu ────────────────────────────────────────────────
   const panelRoles = useMemo(() => roles.filter(isPanelRole), [roles])
@@ -244,6 +254,7 @@ function PanelShell({ children }: { children: ReactNode }) {
   if (isLoading || !user) {
     return null
   }
+  if (adminFueraDeLugar) return null
   // USR-20: una cuenta sin ningún rol que el front conozca (sin filas en
   // `usuario_x_rol`, o un rol nuevo). Antes quedaba la pantalla en blanco.
   // NOTA: los roles nunca se deducen (CLAUDE.md): se avisa y se ofrece salir.
