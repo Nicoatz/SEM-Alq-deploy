@@ -98,8 +98,8 @@ export interface TransicionSolicitud {
  * |---|---|---|---|---|
  * | aceptar | locador | pendiente | aceptada | US-37. Además, **una sola aceptada por propiedad** (ver {@link aceptadaDeLaPropiedad}). |
  * | rechazar | locador | pendiente | rechazada | US-37 (con motivo opcional, ≤ 200). |
- * | cancelar | locador | aceptada | cancelada | US-38 (Jira): "dar de baja una solicitud tras haberla aceptado inicialmente para considerar otros posibles locatarios". |
- * | cancelar | postulante | pendiente | cancelada | Sin US en Sprint 0 (mapa US-39): el locatario retira una solicitud que todavía no se respondió (Flujo de solicitudes · 04). |
+ * | cancelar | locador | aceptada | cancelada | sin US (regla del PO; la vieja US-38 lo pedía hasta ca95a64): "dar de baja una solicitud tras haberla aceptado inicialmente para considerar otros posibles locatarios". |
+ * | cancelar | postulante | pendiente | cancelada | US-38 Cancelar solicitud de alquiler (vigente desde ca95a64): el locatario retira una solicitud que todavía no se respondió (Flujo de solicitudes · 04). |
  *
  * NOTA: nada vuelve a `pendiente` (Flujo de solicitudes · 07): para volver a
  * intentar se crea una nueva. La aceptada no la puede cancelar el
@@ -123,8 +123,8 @@ export function puedeHacerAccion(accion: AccionSolicitud, actor: ActorSolicitud,
 }
 
 /**
- * `true` si ese actor puede cancelar una solicitud en ese estado: el locador
- * una aceptada (US-38) o el postulante una pendiente (sin US en Sprint 0).
+ * `true` si ese actor puede cancelar una solicitud en ese estado: el postulante
+ * una pendiente (US-38) o el locador una aceptada (sin US (regla del PO; la vieja US-38 lo pedía hasta ca95a64)).
  */
 export function puedeCancelar(estado: EstadoSolicitud, actor: ActorSolicitud): boolean {
   return puedeHacerAccion('cancelar', actor, estado)

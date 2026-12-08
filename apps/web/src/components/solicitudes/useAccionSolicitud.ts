@@ -6,8 +6,8 @@
  * cambio de estado.
  *
  * Qué es: lo comparten Solicitudes recibidas (aceptar, rechazar y cancelar
- * una aceptada: US-37 y US-38) y Mis solicitudes (cancelar una pendiente:
- * sin US en Sprint 0, mapa US-39). Sigue a Claude Design, "Flujo de
+ * una aceptada: US-37, y la cancelación del locador, regla del PO sin US) y Mis
+ * solicitudes (cancelar una pendiente: US-38). Sigue a Claude Design, "Flujo de
  * solicitudes" · 06:
  * - "Falla la acción, no la pantalla": el error se muestra dentro del modal,
  *   que queda abierto con "Reintentar".

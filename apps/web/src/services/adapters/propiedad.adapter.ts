@@ -296,8 +296,8 @@ export function tituloDePropiedadNueva(nueva: Pick<PropiedadNueva, 'type' | 'roo
  * - `characteristics`: de los ids de `tags` (un tag sin equivalente se descarta).
  * - `imageSrc` / `photoSrcs`: solo la `foto_principal`; si no tiene fotos,
  *   {@link PLACEHOLDER_PHOTO_SRC}.
- * - `publishedAt`: el back no guarda la fecha de publicación; `''`. TODO(db):
- *   guardar la fecha de publicación.
+ * - `publishedAt`: `''`. TODO(backend): la base ya guarda `inmueble.publicado_en`
+ *   (migración de US-29), pero `/disponibles` no la devuelve.
  * - `status`: el listado no devuelve `estado_alquiler`. Una con
  *   `fecha_disponible` se muestra como alquilada/publicada ("Disponible
  *   desde"). TODO(backend): sumar `estado_alquiler` al item.
@@ -369,10 +369,10 @@ function montoONull(valor: number | string | null | undefined): number | null {
  *   `fecha_disponible` → `alquilada_publicada`; sin fecha → `publicada`. Por
  *   eso, con el back real, una que ya no está disponible llega como 404
  *   (pantalla "Esta publicación ya no está disponible").
- * - `publishedAt`: TODO(db): el back no guarda la fecha de publicación; `''`.
- * - `owner`: TODO(backend): el detalle no trae el dueño (id y nombre). Sin
- *   él, la tarjeta va sin nombre ("el dueño") y el front no puede saber si la
- *   publicación es propia (el back tiene que rechazar esa solicitud).
+ * - `publishedAt`: `''`. TODO(backend): la base ya guarda `inmueble.publicado_en`,
+ *   pero `/disponibles/:id` no la devuelve.
+ * - `owner`: de `locador` (id, nombre y apellido), que el detalle trae desde que se
+ *   cerró la brecha 16 (SOL-14). Con él, el front sabe si la publicación es propia.
  * - `conditions`: TODO(backend): faltan plazo, frecuencia de ajuste y
  *   depósito del contrato (`duracion_meses`, `frecuencia_ajuste`,
  *   `deposito`). Con `null`, la sección "Condiciones del contrato" no se muestra.
@@ -452,8 +452,8 @@ export function inmuebleDetalleToPropiedadDetalle(dto: InmuebleDetalleResponse, 
  * - `expenses`: `contrato.expensas`.
  * - `imageSrc`: `foto_principal`, o el placeholder si no tiene fotos.
  * - `adjustmentIndex`: de `contrato.indice_aumento` (CAC → `null`).
- * - `publishedAt`: el back no guarda la fecha de alta; `''`. TODO(db): guardar
- *   la fecha de alta del inmueble.
+ * - `publishedAt`: `''`. TODO(backend): la base ya guarda `inmueble.publicado_en`,
+ *   pero `/mis-alquileres` no la devuelve.
  * - `tenantName`: "Nombre Apellido" de `contrato.locatario` (desde el 29/09);
  *   `null` si no hay locatario.
  * - `nextAdjustment`: `contrato.fecha_proximo_ajuste` (lo calcula el back) +

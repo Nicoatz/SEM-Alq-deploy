@@ -8,8 +8,8 @@
  * - US-36 Consultar solicitudes: estado, dirección de la propiedad (la
  *   APROXIMADA: decisión del PO), imagen principal y la línea que explica el
  *   estado.
- * - Cancelar una solicitud pendiente: sin US en Sprint 0 (mapa US-39). La
- *   aceptada no la cancela el postulante: la cancela el locador (US-38).
+ * - Cancelar una solicitud pendiente: US-38 Cancelar solicitud de alquiler. La
+ *   aceptada no la cancela el postulante: la cancela el locador (regla del PO, sin US).
  *
  * Qué muestra (Claude Design, "Flujo de solicitudes" · 04, 05 y 06):
  * pestañas Todas, Pendientes, Aceptadas y Cerradas con su contador, una fila
@@ -88,7 +88,7 @@ export function MisSolicitudes() {
   const contadores = useMemo(() => contarPorPestania(todas), [todas])
   const visibles = useMemo(() => ordenarSolicitudes(todas.filter((item) => estaEnPestania(item, pestania)), 'recientes'), [todas, pestania])
 
-  // ─── Cancelar (sin US en Sprint 0, mapa US-39) ──────────────────────
+  // ─── Cancelar (US-38) ───────────────────────────────────────────────
   const accion = useAccionSolicitud({
     onExito: (actualizada) => {
       setConflicto(null)

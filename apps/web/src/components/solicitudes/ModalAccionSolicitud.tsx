@@ -12,9 +12,9 @@
  *   después ve el postulante (US-36). Rechazar sin escribir nada sigue
  *   andando. NOTA: el "no puede volver a solicitar por 30 días" del diseño no
  *   va (no hay bloqueo de 30 días, decisión del PO).
- * - Cancelar del locador, una aceptada (US-38): le avisa por mail al
- *   locatario (lo manda el back) y vuelve a poder aceptar a otro.
- * - Cancelar del postulante, una pendiente: sin US en Sprint 0 (mapa US-39).
+ * - Cancelar del locador, una aceptada (regla del PO, sin US): le avisa por mail
+ *   al locatario (lo manda el back) y vuelve a poder aceptar a otro.
+ * - Cancelar del postulante, una pendiente: US-38 Cancelar solicitud de alquiler.
  * - El error de la acción, adentro del modal y con "Reintentar" (· 06).
  * Ninguna de las cuatro borra nada: ningún botón va en rojo (· 03).
  *

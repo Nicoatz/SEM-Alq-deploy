@@ -200,8 +200,8 @@ export async function listarPropiedadesPublicadas(): Promise<PropiedadResumen[]>
  *
  * NOTA: "recientes" es el orden por id que devuelve el back (el último que
  * se cargó, primero). En modo mock, por `publishedAt`.
- * TODO(db): la base no guarda la fecha de publicación; con ese dato, el back
- * podría ordenar por fecha de verdad (y el front, mostrarla).
+ * TODO(backend): la base ya guarda la fecha de publicación (`inmueble.publicado_en`,
+ * desde la migración de US-29), pero `/disponibles` no la devuelve ni ordena por ella.
  * Probado contra la API real el 06/10/2026: `?page=1&limit=6` devuelve 6 de
  * 11, ordenadas por id descendente, con foto, precio, barrio y los datos de
  * la tarjeta de US-34 completos.
@@ -651,8 +651,9 @@ async function subirFotosNuevas(editada: PropiedadNueva): Promise<FotoSubida[]> 
 
 /**
  * US-03 Modificar mis propiedades — guarda lo que cambió en una propiedad del
- * locador en sesión. Solo datos del inmueble (decisión confirmada con
- * backend): las condiciones del alquiler no se editan acá.
+ * locador en sesión. Solo datos del inmueble: las condiciones del alquiler no
+ * se editan acá (decisión del front; desde el 04/11 el `PUT` también acepta
+ * `condiciones_contrato`, ver `docs/api-endpoints.md`).
  * @backend PUT /api/v1/inmuebles/:id   (existe · `develop` b5acfa7, 10/10 · token + rol
  *          locador; dueño y estado se validan en la función SQL
  *          `actualizar_propiedad_completa`) → la fila de `inmueble` actualizada.
@@ -676,9 +677,10 @@ async function subirFotosNuevas(editada: PropiedadNueva): Promise<FotoSubida[]> 
  * en un campo que acá no se tocó no se pisa.
  * TODO(backend): las fotos que se sacan quedan en el bucket público
  * (`fotos-propiedades`); falta definir quién las borra (HANDOFF §10).
- * TODO(db): el precio editado (`precio_publicado`) no llega a la oferta, y
- * `/buscar` y el detalle público muestran `contrato.monto_alquiler`. Se resuelve
- * al aplicar `20261104000001_us03_modificar_oferta.sql` (HANDOFF §7, S4-22).
+ * NOTA: el precio editado (`precio_publicado`) también actualiza la oferta
+ * (`contrato.monto_alquiler`), que es lo que muestran `/buscar` y el detalle
+ * público: `20261104000001_us03_modificar_oferta.sql` está aplicada (verificado
+ * en la base el 08/12; antes S4-22).
  */
 export async function actualizarPropiedad(
   propiedadId: string,
