@@ -154,13 +154,28 @@ function pedirDisponibles(query: DisponiblesQuery): Promise<InmueblesDisponibles
   return apiRequest<InmueblesDisponiblesResponse>('/inmuebles/disponibles', { query: { ...query } })
 }
 
+/** El pedido de {@link todasLasDisponibles} que está en curso, si hay uno. */
+let disponiblesEnCurso: Promise<PropiedadResumen[]> | null = null
+
 /**
  * Rama real: todas las disponibles en un solo pedido, hasta
  * {@link TOPE_DISPONIBLES_CLIENTE} (ver su NOTA: sirve para el piloto, no escala).
+ *
+ * NOTA: `/buscar` pide la lista dos veces a la vez, para los resultados
+ * (`buscarPropiedades`) y para las opciones de ubicación (`listarUbicaciones`),
+ * y el back tarda ~16 s en responderla. Mientras hay un pedido en curso, los
+ * demás esperan esa misma respuesta en vez de hacer otro. No es un caché:
+ * cuando termina (bien o mal), la próxima llamada vuelve a pedir. Cada quien
+ * recibe su propia copia del arreglo.
+ * TODO(backend): la demora es de `/disponibles` (ver pendientes, PROP-06).
  */
 async function todasLasDisponibles(): Promise<PropiedadResumen[]> {
-  const respuesta = await pedirDisponibles({ page: '1', limit: String(TOPE_DISPONIBLES_CLIENTE) })
-  return respuesta.items.map(inmuebleDisponibleToPropiedadResumen)
+  disponiblesEnCurso ??= pedirDisponibles({ page: '1', limit: String(TOPE_DISPONIBLES_CLIENTE) })
+    .then((respuesta) => respuesta.items.map(inmuebleDisponibleToPropiedadResumen))
+    .finally(() => {
+      disponiblesEnCurso = null
+    })
+  return [...(await disponiblesEnCurso)]
 }
 
 /**
