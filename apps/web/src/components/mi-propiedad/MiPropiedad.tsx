@@ -24,6 +24,11 @@
  *   dibuja también Cobros, Reclamos e Historial: no entran.
  * - Eliminar (`ModalEliminar`): con contrato vigente, el botón NO se
  *   deshabilita: abre el aviso de bloqueo (decisión del PO, ver NOTES.md).
+ * - Pausar o reanudar la publicación (`ModalPublicacion`, PROP-01, sin US en
+ *   Sprint 0, mapa US-40): en el "⋯", en la hoja de móvil y en la tarjeta
+ *   "Publicación" del Resumen. Solo con la propiedad publicada o pausada: una
+ *   alquilada no se pausa (409 del back). Al terminar se vuelve a pedir el
+ *   detalle y se avisa arriba.
  * - Móvil: las acciones van en una barra fija abajo y una hoja inferior; en
  *   la hoja, "Eliminar" bloqueado muestra el motivo al costado (· 07).
  * - Carga con la forma real, error con "Reintentar" y "No encontramos esta
@@ -35,8 +40,8 @@
 import { useCallback, useState } from 'react'
 import Image from 'next/image'
 import { useRouter, useSearchParams } from 'next/navigation'
-import { Button, Drawer, Dropdown, Modal, Skeleton, Tabs } from 'antd'
-import { DeleteOutlined, EditOutlined, EllipsisOutlined, EyeOutlined, PictureOutlined } from '@ant-design/icons'
+import { Alert, Button, Drawer, Dropdown, Modal, Skeleton, Tabs } from 'antd'
+import { DeleteOutlined, EditOutlined, EllipsisOutlined, EyeOutlined, PauseCircleOutlined, PictureOutlined, PlayCircleOutlined } from '@ant-design/icons'
 import type { PropiedadLocadorDetalle, PropertyStatus } from '@rentar/shared-types'
 import { EmptyState, MoneyAmount, PageHeader, PhotoGallery, StatusTag, formatARS } from '@rentar/ui'
 import { tipoCorto } from '@/lib/catalogs/propiedad'
@@ -46,6 +51,7 @@ import { hrefTrasEliminar } from '@/lib/mis-propiedades/eliminada'
 import { puedeEditar, puedeEliminar } from '@/lib/validation/propiedad.rules'
 import { getMiPropiedad } from '@/services/propiedades.service'
 import { ModalEliminar } from './ModalEliminar'
+import { ModalPublicacion, type AccionPublicacion } from './ModalPublicacion'
 import { PestanaContratos } from './PestanaContratos'
 import { ResumenPropiedad } from './ResumenPropiedad'
 import { fecha } from './textosPropiedad'
@@ -122,6 +128,8 @@ export function MiPropiedad({ id }: MiPropiedadProps) {
   const [fotosAbiertas, setFotosAbiertas] = useState(false)
   const [eliminarAbierto, setEliminarAbierto] = useState(false)
   const [accionesAbiertas, setAccionesAbiertas] = useState(false)
+  const [publicacion, setPublicacion] = useState<AccionPublicacion | null>(null)
+  const [publicacionHecha, setPublicacionHecha] = useState<AccionPublicacion | null>(null)
 
   // ─── Error y no encontrada (· 08) ───────────────────────────────────
   if (carga.status === 'cargando') return <Cargando />
@@ -163,6 +171,8 @@ export function MiPropiedad({ id }: MiPropiedadProps) {
   const editable = puedeEditar(detalle)
   const hrefPublica = seVePublicada(detalle.status) ? `/propiedad/${encodeURIComponent(detalle.id)}` : null
   const alquiler = activeContract?.currentAmount ?? values.priceMonthly
+  // PROP-01: pausar una publicada o reanudar una pausada; con otro estado, nada.
+  const accionPublicacion: AccionPublicacion | null = detalle.status === 'publicada' ? 'pausar' : detalle.status === 'pausada' ? 'reanudar' : null
 
   // ─── Handlers ───────────────────────────────────────────────────────
   /** La pestaña vive en la URL: `replace`, para que "atrás" salga de la propiedad. */
@@ -175,6 +185,13 @@ export function MiPropiedad({ id }: MiPropiedadProps) {
     router.push(hrefEditar)
   }
 
+  /** Pausó o reanudó: se vuelve a pedir el detalle (estado y fecha) y se avisa arriba. */
+  function publicacionCambiada(accion: AccionPublicacion): void {
+    setPublicacion(null)
+    setPublicacionHecha(accion)
+    carga.reintentar()
+  }
+
   function eliminada(): void {
     // El aviso "Eliminaste <dirección>." de Mis propiedades (decisión del PO: por query param).
     router.push(hrefTrasEliminar(detalle.id, detalle.address))
@@ -183,6 +200,18 @@ export function MiPropiedad({ id }: MiPropiedadProps) {
   const menuItems = [
     ...(hrefPublica
       ? [{ key: 'publica', icon: <EyeOutlined />, label: <span data-testid="mi-propiedad-ver-publica">Ver la publicación pública</span>, onClick: () => router.push(hrefPublica) }]
+      : []),
+    ...(accionPublicacion
+      ? [
+          {
+            key: 'publicacion',
+            icon: accionPublicacion === 'pausar' ? <PauseCircleOutlined /> : <PlayCircleOutlined />,
+            label: (
+              <span data-testid={`mi-propiedad-menu-${accionPublicacion}`}>{accionPublicacion === 'pausar' ? 'Pausar publicación' : 'Reanudar publicación'}</span>
+            ),
+            onClick: () => setPublicacion(accionPublicacion),
+          },
+        ]
       : []),
     { key: 'eliminar', icon: <DeleteOutlined />, danger: true, label: <span data-testid="mi-propiedad-menu-eliminar">Eliminar propiedad</span>, onClick: () => setEliminarAbierto(true) },
   ]
@@ -207,6 +236,22 @@ export function MiPropiedad({ id }: MiPropiedadProps) {
           </span>
         }
       />
+
+      {publicacionHecha && (
+        <Alert
+          type="success"
+          showIcon
+          closable={{ 'aria-label': 'Cerrar el aviso' }}
+          onClose={() => setPublicacionHecha(null)}
+          title={publicacionHecha === 'pausar' ? 'Pausamos la publicación' : 'La publicación volvió a estar activa'}
+          description={
+            publicacionHecha === 'pausar'
+              ? 'Ya no se ve en la búsqueda ni recibe solicitudes nuevas.'
+              : 'Ya se ve en la búsqueda y puede recibir solicitudes.'
+          }
+          data-testid="mi-propiedad-publicacion-exito"
+        />
+      )}
 
       {/* Encabezado: foto, estado, contrato y alquiler (· 01). */}
       <section className={styles.hero}>
@@ -252,7 +297,16 @@ export function MiPropiedad({ id }: MiPropiedadProps) {
           {
             key: 'resumen',
             label: <span data-testid="mi-propiedad-tab-resumen">Resumen</span>,
-            children: <ResumenPropiedad detalle={detalle} hrefPublica={hrefPublica} hrefEditar={editable ? hrefEditar : null} onEliminar={() => setEliminarAbierto(true)} />,
+            children: (
+              <ResumenPropiedad
+                detalle={detalle}
+                hrefPublica={hrefPublica}
+                hrefEditar={editable ? hrefEditar : null}
+                onEliminar={() => setEliminarAbierto(true)}
+                accionPublicacion={accionPublicacion}
+                onPublicacion={setPublicacion}
+              />
+            ),
           },
           { key: 'contratos', label: <span data-testid="mi-propiedad-tab-contratos">Contratos</span>, children: <PestanaContratos propiedadId={detalle.id} /> },
         ]}
@@ -283,6 +337,19 @@ export function MiPropiedad({ id }: MiPropiedadProps) {
               Ver la publicación pública
             </button>
           )}
+          {accionPublicacion && (
+            <button
+              type="button"
+              className={styles.sheetItem}
+              onClick={() => {
+                setAccionesAbiertas(false)
+                setPublicacion(accionPublicacion)
+              }}
+              data-testid={`mi-propiedad-acciones-${accionPublicacion}`}
+            >
+              {accionPublicacion === 'pausar' ? 'Pausar publicación' : 'Reanudar publicación'}
+            </button>
+          )}
           <button
             type="button"
             className={`${styles.sheetItem} ${styles.sheetDanger}`}
@@ -307,6 +374,7 @@ export function MiPropiedad({ id }: MiPropiedadProps) {
       </Modal>
 
       {eliminarAbierto && <ModalEliminar detalle={detalle} onCerrar={() => setEliminarAbierto(false)} onEliminada={eliminada} />}
+      {publicacion && <ModalPublicacion detalle={detalle} accion={publicacion} onCerrar={() => setPublicacion(null)} onHecho={publicacionCambiada} />}
     </div>
   )
 }
