@@ -566,36 +566,6 @@ export async function registrarPropiedad(nueva: PropiedadNueva): Promise<Propied
   }
 }
 
-// ─── Publicar o pausar (otro sprint) ────────────────────────────────────
-
-/**
- * Publicar o pausar propiedad (sin US en Sprint 0, mapa US-40) — cambia el
- * estado de la publicación.
- * @backend PATCH /api/v1/inmuebles/:id/publicacion   (no existe — propuesto) body { activa: boolean }
- * @returns void
- *
- * NOTA: todavía no la usa ninguna pantalla. US-02 no pide acciones en el
- * listado: pausar, publicar y eliminar viven en el detalle de la propiedad,
- * que es del sprint de US-03 y US-04. Queda lista (y probada en mock)
- * para ese sprint.
- */
-export async function cambiarEstadoPublicacion(propiedadId: string, estado: 'publicada' | 'pausada'): Promise<void> {
-  if (USE_MOCKS) {
-    await delay()
-    const ownerId = requireSessionUserId()
-    const propiedad = readPropiedadesMock().find((item) => item.id === propiedadId && item.ownerId === ownerId)
-    if (!propiedad) throw new ServiceError('not_found', 'No encontramos esa propiedad entre las tuyas.')
-    if (propiedad.status === 'alquilada' || propiedad.status === 'alquilada_publicada') {
-      throw new ServiceError('validation', 'Una propiedad alquilada no se puede publicar ni pausar desde acá.')
-    }
-    if (!saveMockRecord('propiedades', { ...propiedad, status: estado })) {
-      throw new ServiceError('server', MOCK_STORAGE_FULL_MESSAGE)
-    }
-    return
-  }
-  await apiRequest<void>(`/inmuebles/${encodeURIComponent(propiedadId)}/publicacion`, { method: 'PATCH', body: { activa: estado === 'publicada' } })
-}
-
 // ─── Detalle, modificar y eliminar (US-03, US-04) ───────────────────────
 
 // NOTA: los mensajes del detalle, de editar y de eliminar viven en el adaptador

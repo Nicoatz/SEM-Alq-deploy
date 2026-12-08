@@ -1889,8 +1889,8 @@ Nuevos, sin equivalente anterior: `landing-buscador`, `landing-buscador-mas-filt
 - Subida de fotos al bucket y alta completa desde la pantalla (sección 8).
 - ~~Detalle de la propiedad del locador con editar (US-03) y eliminar (US-04)~~: hecho en el
   front (tanda 3). En real: el `DELETE` lógico está conectado desde el 09/10 y el `PUT` parcial desde
-  el 11/10 (§7); falta `GET /mis-alquileres/:id` (hoy, puente). Queda publicar/pausar (sin US ni endpoint; `cambiarEstadoPublicacion` sigue
-  en el service, sin usar).
+  el 11/10 (§7); falta `GET /mis-alquileres/:id` (hoy, puente). Queda publicar/pausar (sin US ni endpoint; la función sin usar
+  `cambiarEstadoPublicacion` se borró el 08/12, TRANS-11).
 - ~~Detalle público (`/propiedad/[id]`) y solicitudes (US-35 a US-38)~~: hecho en el front (tandas 1
   y 2, modo mock; el back no tiene el módulo de solicitudes).
 - Recuperar contraseña (US-40) y perfil (US-20, US-21).
