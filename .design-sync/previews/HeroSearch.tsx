@@ -14,7 +14,7 @@ const neighborhoods = [
 // De $ 200.000 a $ 600.000 de a $ 50.000, y después los saltos grandes (decisión del PO, 01/10/2026).
 const priceSteps = [200000, 250000, 300000, 350000, 400000, 450000, 500000, 550000, 600000, 700000, 800000, 1000000, 1500000]
 
-// Sin "Apto profesional": en la landing no se ofrece (no existe en `tags_inmueble`).
+// Las 4 características de `tags_inmueble` (las mismas de `/buscar`).
 const characteristics = [
   { key: 'amoblado' as const, label: 'Amoblado' },
   { key: 'mascotas' as const, label: 'Acepta mascotas' },

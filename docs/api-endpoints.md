@@ -124,9 +124,10 @@ Notas:
 Mapeos del alta (US-01), documentados en `services/adapters/propiedad.adapter.ts`:
 
 - Tipo: `departamento → 1`, `casa → 2`, `ph → 3`, `monoambiente → 4`.
-- Tags: `mascotas → 1`, `cochera → 2`, `amoblado → 3`, `balcon → 4`; `apto-profesional` no se manda.
-- Medios de pago: `transferencia → 1`, `efectivo → 2`, MercadoPago débito y crédito → `3`
-  (deduplicado). Sin recargo por medio de pago (SCRUM-259, 09/12).
+- Tags: `mascotas → 1`, `cochera → 2`, `amoblado → 3`, `balcon → 4`.
+- Medios de pago: `transferencia → 1`, `efectivo → 2`. Las dos opciones de MercadoPago (débito y
+  crédito, `3`) se sacaron del front el 09/12 (pedido del PO): al leer, los ids 3 y 4 se descartan.
+  Sin recargo por medio de pago (SCRUM-259, 09/12).
 - Índice: `ICL → 1`, `IPC → 2` (la base además tiene CAC, 3).
 - Estado: `publicada → 'publicado'`, `pausada → 'pausado'`, `alquilada` con fecha de
   disponibilidad → `'publicado/alquilado'` (+ `fecha_disponible`; así aparece en `/buscar`), y sin

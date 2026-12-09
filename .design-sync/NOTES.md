@@ -121,8 +121,8 @@ Sprint 2, tanda 3 (detalle de la propiedad del locador: US-03 y US-04), **pendie
   En la app, una alquilada **no muestra el formulario**: `/editar` da un aviso de bloqueo y el detalle
   no ofrece "Editar publicación" (el `PUT` rechaza con 409 cualquier cambio de una alquilada). Sin
   contrato, el estado y las condiciones del alquiler (todo menos el precio) van deshabilitados, sin
-  textos extra: el `PUT` solo modifica datos del inmueble. "Apto profesional" no se ofrece en el alta
-  ni en la edición (no existe en la base). Decisión del PO. No se tocó `@rentar/ui`.
+  textos extra: el `PUT` solo modifica datos del inmueble. "Apto profesional" se sacó del front por
+  completo el 09/12 (RentAR no alquila locales). Decisión del PO. No se tocó `@rentar/ui`.
 
 Cambios de la tanda 4 (locador: /panel, US-02 y US-01), también **pendientes de subir** al final del
 Sprint 1. Todas las props son nuevas y opcionales: los usos anteriores no cambian.

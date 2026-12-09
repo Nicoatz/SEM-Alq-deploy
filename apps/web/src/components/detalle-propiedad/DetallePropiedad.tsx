@@ -63,7 +63,6 @@ const CARACTERISTICA_AUSENTE: Record<CharacteristicKey, string> = {
   mascotas: 'No acepta mascotas',
   cochera: 'Sin cochera',
   balcon: 'Sin balcón',
-  'apto-profesional': 'No apto profesional',
 }
 
 /** "1 dormitorio" / "2 dormitorios". */

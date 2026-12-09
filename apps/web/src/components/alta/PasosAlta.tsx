@@ -10,7 +10,7 @@
  *
  * NOTA: diferencias con el diseño, pedidas por producto: los tipos son los 4
  * de RentAR (sin Local ni Cochera: es residencial); las características son
- * las del catálogo de `/buscar` que existen en la base (sin "Apto profesional"); el estado es "Publicada / Pausada"
+ * las 4 del catálogo de `/buscar` (las de `tags_inmueble`); el estado es "Publicada / Pausada"
  * (desde el 08/12 el back no deja crear una alquilada, bug 02; la edición muestra también "Alquilada"); no hay mapa;
  * la antigüedad, el depósito y la duración van en números (años y meses); la actualización es "cada N meses" (1 a 12).
  * Quién lo usa: `AltaPropiedad.tsx` y, con el estado y las condiciones de

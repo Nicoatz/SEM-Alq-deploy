@@ -32,8 +32,10 @@ export type AdjustmentIndex = 'IPC' | 'ICL'
 /**
  * Clave de una característica opcional de la propiedad (los "tags" de US-01).
  * Adaptador: `propiedad.adapter.ts#characteristicFromTagId` ↔ `tag_inmueble.id`.
+ * NOTA: son las 4 de `tags_inmueble`. No hay "Apto profesional": RentAR es
+ * solo alquiler residencial, no de locales ni oficinas.
  */
-export type CharacteristicKey = 'amoblado' | 'mascotas' | 'cochera' | 'balcon' | 'apto-profesional'
+export type CharacteristicKey = 'amoblado' | 'mascotas' | 'cochera' | 'balcon'
 
 /** Opción de característica tal como se muestra en filtros y tarjetas. */
 export interface CharacteristicOption {

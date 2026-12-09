@@ -998,7 +998,7 @@ recortan al tope y una página que no existe muestra la última. El "Ver N propi
 | ~~No filtra por provincia ni ciudad~~ **Resuelto (c80e716, 08/12):** `provincia` y `ciudad`, por texto exacto. | — |
 | `orden=recientes` existe (c80e716) y ordena por `publicado_en`, pero las 9 publicadas de la base real lo tienen vacío (al 08/12): entre ellas el orden es por id. Cargarles la fecha. Tampoco se devuelve en el item (PROP-16). | db |
 | Ciudades y barrios son texto libre ("Córdoba" vs. "Córdoba Capital"; "Alberdi" no está en el catálogo del front). El filtro compara el texto exacto, así que un barrio cargado distinto ("alta cordoba") no aparece al filtrar por "Alta Córdoba". Hace falta un catálogo de ubicaciones; sin él, las opciones de ubicación se arman pidiendo todas las páginas de `/disponibles`. | db |
-| El tag "Apto profesional" del front no existe en `tags_inmueble`. | db |
+| ~~El tag "Apto profesional" del front no existe en `tags_inmueble`~~ **Resuelto (09/12):** el front lo sacó (RentAR no alquila locales). Las características son las 4 de la base. | — |
 | El índice CAC de la base no está en el front (US-01 habla solo de ICL e IPC): se muestra sin índice. | front / PO |
 
 ### US-03 Modificar y US-04 Eliminar mis propiedades (Sprint 2, tanda 3)
@@ -1063,7 +1063,7 @@ Campos del formulario de `/editar`:
 | Tipo, calle, número, barrio | `tipo`, `direccion`, `numero`, `barrio` | Editable |
 | Piso y departamento | `piso` (van juntos: "7° B") | Editable |
 | Ambientes, dormitorios, baños, antigüedad, superficie total y cubierta | columnas homónimas | Editable |
-| Características | `tags` (ids; el `PUT` reemplaza la lista) | Editable. "Apto profesional" ya no se ofrece (no existe en la base, §10 punto 28) |
+| Características | `tags` (ids; el `PUT` reemplaza la lista) | Editable. Las 4 de `tags_inmueble` |
 | Descripción | `descripcion` | Editable |
 | Disponible desde | `fecha_disponible` | Editable |
 | Fotos y principal | `fotos` (el `PUT` reemplaza la lista) | Editable |
@@ -1103,7 +1103,7 @@ ofrece "Editar publicación" ni "Editar fotos", y Mis propiedades saca "Editar" 
 
 | Caso | Resultado |
 |---|---|
-| Campos | Estado, expensas, interés, días de gracia, medios de pago, índice, frecuencia, depósito y duración deshabilitados; precio editable; sin "Apto profesional" |
+| Campos | Estado, expensas, interés, días de gracia, medios de pago, índice, frecuencia, depósito y duración deshabilitados; precio editable |
 | Guardar precio y descripción | "Guardamos los cambios."; el contador vuelve a "Sin cambios" y el elenco guardado tiene los dos valores nuevos |
 | Cambio que no llega al back (un espacio al final del piso) | "No hay cambios para guardar."; no se actualiza lo guardado (el contador sigue en 1) |
 | Alquilada (Obispo Trejo 1250) | Aviso de bloqueo sin formulario; en el detalle no están `mi-propiedad-editar-button`, `-editar-movil` ni `-editar-fotos` |
@@ -1214,7 +1214,7 @@ existe, y `favicon.ico`). Capturas en `Desktop/RentAR/Capturas vistas/Sprint2/im
 | Medios de pago: el front tiene transferencia y efectivo; la base, 4. **Las dos opciones de MercadoPago (débito y crédito, "Simulado") se sacaron del alta el 09/12 por pedido del PO:** el front ya no manda el id 3 y, si una propiedad vieja lo trae (o el 4, "Débito automático"), lo descarta al leer. ~~El recargo por medio se perdía~~ **El PO sacó el recargo por medio de pago (09/12, SCRUM-259):** ya no se pide ni se muestra en ninguna pantalla. | — |
 | `frecuencia_ajuste` es texto ("Semestral"); el front la maneja en meses. Se manda el nombre ("Mensual", "Trimestral", "Semestral", "Anual"…) o "N meses". | db |
 | `deposito` es un monto; el front lo pide en meses. Se manda meses × precio. | db |
-| El tag "Apto profesional" no existe: el alta lo descartaba sin avisar. Desde el 11/10 el alta y la edición no lo ofrecen (§10, punto 28). | db |
+| ~~El tag "Apto profesional" no existe~~ **Resuelto (09/12):** el front lo sacó por completo (§10, punto 28). | — |
 | El back tiene un solo campo `piso`: piso y departamento viajan juntos ("3° B"). | db |
 | "Pausada" la acepta la validación del back y la base no la restringe (se guardaría `pausado`); hoy la base solo usa `publicado` y `alquilado`. | — (informativo) |
 | ~~**Alta como "Alquilada"**~~ **Cambiado (08/12, af0e4d6, bug 02):** `POST /inmuebles` y el trigger `trg_validar_estado_inicial_inmueble` (aplicado en la base real) solo aceptan `publicado` o `pausado`; con `alquilado` o `publicado/alquilado` responden 400. El front ya no ofrece "Alquilada" en el alta (`ESTADO_ALTA_OPTIONS`), la regla del formulario y `registrarPropiedad` la frenan (por un borrador viejo) y la edición la sigue mostrando de solo lectura. Así no se crean más propiedades alquiladas sin contrato (PROP-02); la que ya existe en la base sigue sin salida. **Hay que corregir el criterio de US-01** ("publicado, pausado o alquilado"). | PO |
@@ -1697,10 +1697,10 @@ Encontradas al integrar. No se tocó `apps/api` (el PR #2 se cerró sin mergear)
     `foto_inmueble`, pero los archivos que dejaron de estar en la lista siguen en `fotos-propiedades`,
     con su URL pública. El front no los borra (decisión del PO). Definir quién los borra (el back
     después del `PUT`, o un proceso de limpieza), junto con el punto 20.
-28. **🟡 Bajo · Falta crear el tag "Apto profesional"** en `tags_inmueble` (`TODO(db)`). Hasta ahora el
-    alta real lo descartaba sin avisar; desde el 11/10 el alta y la edición no lo ofrecen
-    (`lib/catalogs/characteristics.ts#characteristicOptionsCarga`). Cuando exista, sumar su id en
-    `propiedad.adapter.ts#CHARACTERISTIC_BY_TAG_ID` y volver a ofrecerlo.
+28. ~~**Falta crear el tag "Apto profesional"**~~ **Descartado (09/12, pedido del PO):** RentAR no
+    alquila locales, así que el front sacó "Apto profesional" de los filtros, del detalle, del alta,
+    de los tipos y del elenco mock. Las características son las 4 de `tags_inmueble`. No hace falta
+    crear nada en la base.
 29. **PO · Ninguna US cubre editar las condiciones de una publicación** (precio del contrato, expensas,
     plazo, índice, medios de pago, días de gracia, depósito). La US-06 es para el contrato de una
     solicitud aceptada, no para la publicación. Hoy esos datos se cargan en el alta y no se pueden

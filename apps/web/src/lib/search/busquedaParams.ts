@@ -29,7 +29,7 @@ import { esOrdenBusqueda, FILTROS_INICIALES } from './busqueda'
 
 const TIPOS: PropertyType[] = ['departamento', 'casa', 'ph', 'monoambiente']
 const INDICES: AdjustmentIndex[] = ['IPC', 'ICL']
-const CARACTERISTICAS: CharacteristicKey[] = ['amoblado', 'mascotas', 'cochera', 'balcon', 'apto-profesional']
+const CARACTERISTICAS: CharacteristicKey[] = ['amoblado', 'mascotas', 'cochera', 'balcon']
 
 /** Valor de `provincia`/`ciudad` que significa "cualquiera" (sin el param, vale la del piloto). */
 const TODAS = 'todas'

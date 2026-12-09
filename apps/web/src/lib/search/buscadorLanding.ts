@@ -34,13 +34,8 @@ export const PRECIOS_BUSCADOR: readonly number[] = [
   200_000, 250_000, 300_000, 350_000, 400_000, 450_000, 500_000, 550_000, 600_000, 700_000, 800_000, 1_000_000, 1_500_000,
 ]
 
-/**
- * Características de "Más filtros".
- * NOTA: sin "Apto profesional": el tag no existe en `tags_inmueble` y en
- * modo real siempre daba 0 resultados (decisión del PO, 01/10/2026). En
- * `/buscar` sigue estando.
- */
-export const CARACTERISTICAS_BUSCADOR: readonly CharacteristicOption[] = characteristicOptions.filter((option) => option.key !== 'apto-profesional')
+/** Características de "Más filtros": las mismas 4 de `/buscar`. */
+export const CARACTERISTICAS_BUSCADOR: readonly CharacteristicOption[] = characteristicOptions
 
 /** Primera oración de un texto ("Lo publica el BCRA. Suele…" → "Lo publica el BCRA."). */
 function primeraOracion(texto: string): string {
