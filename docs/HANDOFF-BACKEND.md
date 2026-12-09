@@ -407,8 +407,9 @@ Endpoints en [`api-endpoints.md`](api-endpoints.md), "Reportes de cobros". Front
 lo mismo con los mismos datos). Diseño: Claude Design, "Reportes de cobros (US-28)".
 
 Qué hace la pantalla: filtro por propiedad (las de `GET /mis-alquileres`) y por rango (los cuatro del
-back; el personalizado no acepta "desde" posterior a "hasta" ni más de 60 meses, y no se pide al back
-si no es válido), las cuatro tarjetas, el histograma de barras apiladas (horizontales en móvil), la
+back; el personalizado no acepta "desde" posterior a "hasta" ni meses posteriores al actual —el
+selector no los deja elegir—, y no se pide al back si no es válido. Desde 3189fda (09/12, BUG-05) el
+back hace lo mismo y ya no tiene el tope de 60 meses), las cuatro tarjetas, el histograma de barras apiladas (horizontales en móvil), la
 tabla "esperado contra cobrado" por mes, el desglose por propiedad y el estado vacío.
 
 - **"Exportar a CSV"** baja `GET /reportes/cobros/csv` con los mismos filtros (en mock lo arma

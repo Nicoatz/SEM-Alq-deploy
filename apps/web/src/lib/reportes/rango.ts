@@ -17,9 +17,6 @@ import dayjs from 'dayjs'
 import type { FiltrosReporteCobros, RangoReporte } from '@rentar/shared-types'
 import { formatPeriod } from '@rentar/ui'
 
-/** Tope del rango personalizado, igual que el back ("no puede superar 60 meses"). */
-export const MAXIMO_MESES_REPORTE = 60
-
 /** Formato de un mes del reporte. */
 const MES = /^\d{4}-(0[1-9]|1[0-2])$/
 
@@ -46,15 +43,25 @@ export function mesesDelRango(desde: string, hasta: string): string[] {
 /**
  * Por qué el rango personalizado no es válido, o `null` si lo es.
  * US-28, pruebas de usuario: "ingresar un rango de fechas personalizado donde
- * la fecha 'Desde' sea posterior a la fecha 'Hasta' (falla)". El tope de 60
- * meses es del back.
+ * la fecha 'Desde' sea posterior a la fecha 'Hasta' (falla)".
+ * BUG-05 (SCRUM-243): ningún mes puede ser posterior al actual, igual que el
+ * back desde 3189fda (09/12), que además sacó el tope de 60 meses.
+ * @param mesActual `AAAA-MM` del mes en curso (el "hoy" de `lib/utils/fechas.ts`).
  */
-export function errorDeRangoPersonalizado(desde: string | null, hasta: string | null): string | null {
+export function errorDeRangoPersonalizado(desde: string | null, hasta: string | null, mesActual: string): string | null {
   if (!desde || !hasta) return 'Elegí el mes de inicio y el de fin.'
   if (!MES.test(desde) || !MES.test(hasta)) return 'Los meses tienen que tener el formato MM/AAAA.'
   if (desde > hasta) return 'El mes "desde" no puede ser posterior al mes "hasta".'
-  if (contarMeses(desde, hasta) > MAXIMO_MESES_REPORTE) return `El rango no puede superar los ${MAXIMO_MESES_REPORTE} meses.`
+  if (desde > mesActual || hasta > mesActual) return 'El rango no puede incluir meses posteriores al actual.'
   return null
+}
+
+/**
+ * `true` si el mes del selector es posterior al actual: el `RangePicker` de
+ * reportes no deja elegirlo (BUG-05).
+ */
+export function esMesFuturo(fecha: dayjs.Dayjs, mesActual: string): boolean {
+  return fecha.format('YYYY-MM') > mesActual
 }
 
 /**
@@ -74,7 +81,7 @@ export function limitesDelRango(filtros: Pick<FiltrosReporteCobros, 'rango' | 'd
     case 'anio_actual':
       return { desde: `${actual.year()}-01`, hasta: mesActual }
     case 'personalizado': {
-      const error = errorDeRangoPersonalizado(filtros.desde, filtros.hasta)
+      const error = errorDeRangoPersonalizado(filtros.desde, filtros.hasta, mesActual)
       if (error || !filtros.desde || !filtros.hasta) throw new Error(error ?? 'Rango inválido.')
       return { desde: filtros.desde, hasta: filtros.hasta }
     }

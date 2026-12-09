@@ -51,7 +51,7 @@ function queryDeFiltros(filtros: FiltrosReporteCobros): Record<string, QueryValu
  */
 function validarFiltros(filtros: FiltrosReporteCobros): void {
   if (filtros.rango !== 'personalizado') return
-  const error = errorDeRangoPersonalizado(filtros.desde, filtros.hasta)
+  const error = errorDeRangoPersonalizado(filtros.desde, filtros.hasta, mesActual())
   if (error) throw new ServiceError('validation', error)
 }
 

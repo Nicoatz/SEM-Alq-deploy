@@ -40,7 +40,7 @@ import type { FiltrosReporteCobros, MesReporte, RangoReporte, ResumenReporte } f
 import { DataTable, EmptyState, formatARS, formatDate, formatPeriod, MoneyAmount, PageHeader, StatCard, StatusTag, type DataTableColumn } from '@rentar/ui'
 import { PestaniasSolicitudes } from '@/components/solicitudes/PestaniasSolicitudes'
 import { useServiceCall } from '@/lib/hooks/useServiceCall'
-import { errorDeRangoPersonalizado, etiquetaDeRango, FILTROS_REPORTE_INICIALES, nombreDeArchivo, rangoEnFrase, textoDelRango } from '@/lib/reportes/rango'
+import { errorDeRangoPersonalizado, esMesFuturo, etiquetaDeRango, FILTROS_REPORTE_INICIALES, nombreDeArchivo, rangoEnFrase, textoDelRango } from '@/lib/reportes/rango'
 import type { ReporteCobrosConAvisos as Reporte } from '@/lib/reportes/tipos'
 import { guardarArchivo } from '@/lib/utils/archivos'
 import { hoy, mesActual } from '@/lib/utils/fechas'
@@ -156,7 +156,7 @@ export function ReporteCobros() {
   function elegirMeses(valores: [Dayjs | null, Dayjs | null] | null): void {
     const desde = valores?.[0]?.format('YYYY-MM') ?? null
     const hasta = valores?.[1]?.format('YYYY-MM') ?? null
-    const error = errorDeRangoPersonalizado(desde, hasta)
+    const error = errorDeRangoPersonalizado(desde, hasta, mesDeHoy)
     if (error) {
       setRangoInvalido({ desde, hasta, error })
       return
@@ -254,6 +254,8 @@ export function ReporteCobros() {
             picker="month"
             format="MM/YYYY"
             placeholder={['Desde', 'Hasta']}
+            // BUG-05: los meses posteriores al actual no se pueden elegir (el back los rechaza).
+            disabledDate={(fecha) => esMesFuturo(fecha, mesDeHoy)}
             value={valorMeses}
             onChange={elegirMeses}
             allowClear={false}
