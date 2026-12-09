@@ -400,15 +400,14 @@ export function PasoCondiciones({ soloLectura = false }: PasoCondicionesProps = 
 
       <FormSection
         title="Cómo aceptás que te paguen"
-        description="Los medios que habilitás para este alquiler, y el recargo si alguno te cuesta plata. El locatario ve estos mismos números antes de elegir."
+        description="Los medios que habilitás para este alquiler. El locatario los ve antes de elegir cómo pagar."
       >
         <Form.Item name="paymentMethods" rules={reglasMediosPago} className={styles.noLabel}>
           <MediosPagoField />
         </Form.Item>
         {!soloLectura && (
           <p className={styles.infoNote}>
-            El recargo se aplica sobre el total del período y se muestra aparte al pagar, nunca escondido dentro del alquiler. Tope del 3 %; con 0, el medio se ofrece
-            sin costo extra. Al menos un medio tiene que quedar habilitado.
+            Al menos un medio tiene que quedar habilitado.
           </p>
         )}
       </FormSection>
@@ -504,7 +503,7 @@ export function PasoRevision({ valores, onEditar }: PasoRevisionProps) {
   const principal = valores.photos.find((foto) => foto.id === valores.mainPhotoId) ?? valores.photos[0]
   const fotosOrdenadas = principal ? [principal, ...valores.photos.filter((foto) => foto.id !== principal.id)] : []
   const estadoTexto = ESTADO_ALTA_OPTIONS.find((opcion) => opcion.value === valores.status)?.label ?? '—'
-  const medios = valores.paymentMethods.map((medio) => (medio.surchargePct > 0 ? `${MEDIO_PAGO_CORTO[medio.method]} +${String(medio.surchargePct).replace('.', ',')} %` : MEDIO_PAGO_CORTO[medio.method]))
+  const medios = valores.paymentMethods.map((medio) => MEDIO_PAGO_CORTO[medio.method])
   // Publicada, o alquilada con fecha de disponibilidad (alquilada/publicada).
   const publicada = valores.status ? seVeEnBusqueda({ status: valores.status, availableFrom: valores.availableFrom ?? null }) : false
 

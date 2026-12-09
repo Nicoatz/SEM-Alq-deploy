@@ -3,7 +3,7 @@
 /**
  * CamposAlta.tsx — los campos compuestos del alta (US-01) que no son un
  * input de antd directo: el contador con botones ±, las características
- * como chips, los medios de pago con recargo y las tarjetas de índice.
+ * como chips, los medios de pago y las tarjetas de índice.
  *
  * Todos siguen el contrato de antd `Form.Item` (`value` + `onChange`), así
  * se validan como cualquier otro campo.
@@ -12,12 +12,12 @@
  * Quién lo usa: `PasosAlta.tsx`; `Stepper`, también el modal "Solicitar
  * alquiler" (personas a residir, US-35).
  */
-import { Checkbox, InputNumber, Radio } from 'antd'
+import { Checkbox, Radio } from 'antd'
 import { MinusOutlined, PlusOutlined } from '@ant-design/icons'
 import type { AdjustmentIndex, CharacteristicKey, MedioPagoConRecargo, MedioPagoPreferido } from '@rentar/shared-types'
 import { IndexBadge } from '@rentar/ui'
 import { characteristicOptionsCarga } from '@/lib/catalogs/characteristics'
-import { INDICE_INFO, MEDIOS_PAGO, RECARGO_MAXIMO_PCT } from '@/lib/catalogs/propiedad'
+import { INDICE_INFO, MEDIOS_PAGO } from '@/lib/catalogs/propiedad'
 import styles from './Alta.module.css'
 
 // ─── Contador ± ─────────────────────────────────────────────────────────
@@ -96,7 +96,7 @@ export function CaracteristicasField({ value = [], onChange }: CaracteristicasFi
   )
 }
 
-// ─── Medios de pago con recargo ─────────────────────────────────────────
+// ─── Medios de pago ─────────────────────────────────────────────────────
 
 interface MediosPagoFieldProps {
   value?: MedioPagoConRecargo[]
@@ -104,8 +104,10 @@ interface MediosPagoFieldProps {
 }
 
 /**
- * US-01: "métodos de pago preferidos" (al menos uno). Cada medio habilitado
- * lleva un recargo opcional de 0 a 3 % (Alta · 04).
+ * US-01: "métodos de pago preferidos" (al menos uno).
+ * NOTA: sin recargo por medio de pago desde el 09/12 (SCRUM-259, decisión del
+ * PO): la base nunca lo guardó. El tipo `MedioPagoConRecargo` es de
+ * `shared-types` y sigue teniendo `surchargePct`: el alta lo deja siempre en 0.
  */
 export function MediosPagoField({ value = [], onChange }: MediosPagoFieldProps) {
   const habilitado = (method: MedioPagoPreferido) => value.find((medio) => medio.method === method)
@@ -115,10 +117,6 @@ export function MediosPagoField({ value = [], onChange }: MediosPagoFieldProps) 
     // Se conserva el orden del catálogo, no el del click.
     const siguiente = activo ? [...resto, { method, surchargePct: 0 }] : resto
     onChange?.(MEDIOS_PAGO.map((medio) => siguiente.find((item) => item.method === medio.method)).filter((medio): medio is MedioPagoConRecargo => !!medio))
-  }
-
-  function cambiarRecargo(method: MedioPagoPreferido, recargo: number | null): void {
-    onChange?.(value.map((medio) => (medio.method === method ? { ...medio, surchargePct: recargo ?? 0 } : medio)))
   }
 
   return (
@@ -141,25 +139,7 @@ export function MediosPagoField({ value = [], onChange }: MediosPagoFieldProps) 
                 <span className={styles.paymentHelp}>{medio.ayuda}</span>
               </span>
             </Checkbox>
-            {actual ? (
-              <label className={styles.surcharge}>
-                <span className={styles.surchargeLabel}>Recargo</span>
-                <InputNumber
-                  min={0}
-                  max={RECARGO_MAXIMO_PCT}
-                  step={0.5}
-                  decimalSeparator=","
-                  value={actual.surchargePct}
-                  onChange={(recargo) => cambiarRecargo(medio.method, recargo)}
-                  suffix="%"
-                  className={styles.surchargeInput}
-                  aria-label={`Recargo de ${medio.label}`}
-                  data-testid={`alta-medio-${medio.method}-recargo`}
-                />
-              </label>
-            ) : (
-              <span className={styles.paymentOff}>No habilitado</span>
-            )}
+            <span className={actual ? styles.paymentOnLabel : styles.paymentOff}>{actual ? 'Habilitado' : 'No habilitado'}</span>
           </div>
         )
       })}

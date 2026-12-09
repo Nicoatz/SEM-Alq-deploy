@@ -221,7 +221,7 @@ export function PasoCondiciones({ borrador, onCondicionesChange, mostrarErrores 
               items={[
                 {
                   label: 'Medios de pago',
-                  value: propiedad.cobro.paymentMethods.length > 0 ? propiedad.cobro.paymentMethods.map((medio) => MEDIO_PAGO_CORTO[medio.method] + (medio.surchargePct > 0 ? ` (+${medio.surchargePct} %)` : '')).join(', ') : 'Sin cargar',
+                  value: propiedad.cobro.paymentMethods.length > 0 ? propiedad.cobro.paymentMethods.map((medio) => MEDIO_PAGO_CORTO[medio.method]).join(', ') : 'Sin cargar',
                 },
                 { label: 'Días de gracia', value: propiedad.cobro.graceDays === null ? 'Sin cargar' : `${propiedad.cobro.graceDays}` },
                 {

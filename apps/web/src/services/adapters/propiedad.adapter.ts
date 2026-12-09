@@ -156,14 +156,13 @@ function adjustmentIndexFromDescripcion(descripcion: string | null | undefined):
  * Medio de pago del front → `medio_pago.id` del back.
  *
  * NOTA: los catálogos no coinciden:
- * - Front: transferencia, MercadoPago débito, MercadoPago crédito y efectivo,
- *   cada uno con recargo (0 a 3 %).
+ * - Front: transferencia, MercadoPago débito, MercadoPago crédito y efectivo.
  * - Back: Transferencia bancaria (1), Efectivo (2), Mercado Pago (3) y
- *   Débito automático (4), sin recargo.
+ *   Débito automático (4).
  * Los dos de MercadoPago van al mismo id (3, se deduplica al armar el
  * cuerpo). "Débito automático" no se ofrece en el front.
- * TODO(db): el recargo de cada medio se pierde al guardar: `medio_pago_x_contrato`
- * no tiene dónde guardarlo (queda para la planning).
+ * NOTA: no hay recargo por medio de pago (SCRUM-259, 09/12, decisión del PO):
+ * `surchargePct` del tipo de `shared-types` va siempre en 0.
  */
 const MEDIO_PAGO_ID: Record<MedioPagoPreferido, number> = {
   transferencia: 1,
@@ -699,9 +698,7 @@ function mesesDeFrecuencia(texto: string | null | undefined): number | null {
  * Lo que el front carga y el back guarda distinto o no guarda:
  * - `characteristics`: `apto-profesional` no existe en el back y se descarta.
  *   TODO(db): sumar el tag "Apto profesional".
- * - `paymentMethods`: el recargo se pierde y los dos de MercadoPago quedan
- *   como uno (ver {@link MEDIO_PAGO_ID}). TODO(db): guardar el recargo por
- *   medio de pago (a la planning).
+ * - `paymentMethods`: los dos de MercadoPago quedan como uno (ver {@link MEDIO_PAGO_ID}).
  * - `depositMonths`: el back guarda el depósito como MONTO, no en meses. Se
  *   manda meses × precio. TODO(db): guardar los meses (o confirmar el monto).
  * - `adjustmentEveryMonths`: el back lo guarda como texto (ver
@@ -757,7 +754,7 @@ export function propiedadNuevaToCreateInmueble(nueva: PropiedadNueva, fotos: Cre
  */
 export function medioPagoFromId(id: number): MedioPagoConRecargo | null {
   const entry = Object.entries(MEDIO_PAGO_ID).find(([, value]) => value === id)
-  // TODO(db): el recargo no se guarda (ver MEDIO_PAGO_ID): vuelve en 0 %.
+  // Sin recargo por medio de pago (SCRUM-259): siempre 0.
   return entry ? { method: entry[0] as MedioPagoConRecargo['method'], surchargePct: 0 } : null
 }
 

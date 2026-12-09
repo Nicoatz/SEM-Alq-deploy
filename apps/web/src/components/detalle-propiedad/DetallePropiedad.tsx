@@ -372,7 +372,6 @@ export function DetallePropiedad({ id }: DetallePropiedadProps) {
                     {paymentMethods.map((medio) => (
                       <li key={medio.method} className={styles.payment}>
                         {MEDIO_PAGO_CORTO[medio.method]}
-                        {medio.surchargePct > 0 && <span className={styles.surcharge}> · +{medio.surchargePct}%</span>}
                       </li>
                     ))}
                   </ul>

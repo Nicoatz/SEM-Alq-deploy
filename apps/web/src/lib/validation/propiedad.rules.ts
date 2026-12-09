@@ -22,7 +22,6 @@ import type {
   MedioPagoConRecargo,
   PropertyType,
 } from '@rentar/shared-types'
-import { RECARGO_MAXIMO_PCT } from '@/lib/catalogs/propiedad'
 import { hoy } from '@/lib/utils/fechas'
 
 // ─── Valores del formulario ─────────────────────────────────────────────
@@ -134,7 +133,6 @@ export const MENSAJES_ALTA = {
   expensas: 'Completá las expensas. Si no paga, dejá 0.',
   diasGracia: 'Si cobrás interés por día, indicá los días de gracia.',
   mediosPago: 'Habilitá al menos un medio de pago.',
-  recargo: `El recargo va de 0 a ${RECARGO_MAXIMO_PCT} %.`,
   // Corto a propósito: va al lado del contador del campo y en 390 px un texto largo se le superpone.
   descripcionLarga: `Usá hasta ${DESCRIPCION_MAXIMO} caracteres.`,
 } as const
@@ -299,17 +297,12 @@ export function reglasDiasGracia(interes: number | null | undefined): FormRule[]
 
 /**
  * US-01: "Se debe indicar los métodos de pago preferidos". Producto lo dejó
- * obligatorio (al menos uno), con recargo de 0 a 3 %.
+ * obligatorio (al menos uno). Sin recargo por medio desde el 09/12 (SCRUM-259).
  */
 export const reglasMediosPago: FormRule[] = [
   {
-    validator: (_rule, value?: MedioPagoConRecargo[]) => {
-      if (!value || value.length === 0) return Promise.reject(new Error(MENSAJES_ALTA.mediosPago))
-      if (value.some((medio) => medio.surchargePct < 0 || medio.surchargePct > RECARGO_MAXIMO_PCT)) {
-        return Promise.reject(new Error(MENSAJES_ALTA.recargo))
-      }
-      return Promise.resolve()
-    },
+    validator: (_rule, value?: MedioPagoConRecargo[]) =>
+      !value || value.length === 0 ? Promise.reject(new Error(MENSAJES_ALTA.mediosPago)) : Promise.resolve(),
   },
 ]
 

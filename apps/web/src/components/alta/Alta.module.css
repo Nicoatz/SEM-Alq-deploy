@@ -273,20 +273,10 @@
   text-transform: uppercase;
 }
 
-.surcharge {
-  display: flex;
-  flex-direction: column;
-  gap: 0.3125rem;
-}
-
-.surchargeLabel {
-  font-size: 0.8125rem;
+.paymentOnLabel {
+  font-size: 0.84375rem;
   font-weight: 600;
-  color: var(--rentar-color-text-secondary);
-}
-
-.surchargeInput.surchargeInput {
-  width: 8.125rem;
+  color: var(--rentar-color-blue);
 }
 
 .paymentOff {
