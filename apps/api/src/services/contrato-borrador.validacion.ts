@@ -2,8 +2,8 @@ import type {
   CondicionesBorradorRequest,
   GaranteRequest,
   GuardarBorradorRequest,
-  PeriodicidadAjuste,
 } from '../dtos';
+import { mesesDeFrecuenciaAjuste } from './frecuencia-ajuste.validacion';
 
 /**
  * Validación de formato del borrador del contrato (US-05). Funciones puras: no tocan la base.
@@ -19,8 +19,6 @@ import type {
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const DNI = /^[0-9]{7,8}$/;
 const FECHA_ISO = /^(\d{4})-(\d{2})-(\d{2})$/;
-const PERIODICIDADES: PeriodicidadAjuste[] = ['trimestral', 'semestral', 'anual'];
-
 export const MAX_GARANTES = 3;
 
 /** US-06: claves con las que alguien intentaría cambiar la propiedad, el locatario o el locador. */
@@ -130,10 +128,10 @@ function validarCondiciones(crudo: unknown, hoy: string): CondicionesBorradorReq
 
   if ('frecuencia_ajuste' in crudo) {
     const valor = crudo.frecuencia_ajuste;
-    if (valor !== null && !PERIODICIDADES.includes(valor as PeriodicidadAjuste)) {
-      fallar('La periodicidad del ajuste debe ser trimestral, semestral o anual.');
+    if (valor !== null && mesesDeFrecuenciaAjuste(valor) === null) {
+      fallar('La frecuencia de actualización debe ser de 1 a 12 meses.');
     }
-    salida.frecuencia_ajuste = valor as PeriodicidadAjuste | null;
+    salida.frecuencia_ajuste = valor as string | null;
   }
 
   // US-05, paso 2: sin índice ("Sin ajuste") no hay periodicidad.

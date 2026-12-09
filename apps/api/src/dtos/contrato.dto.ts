@@ -5,8 +5,6 @@ export type {
 
 // ─── US-05: borrador del contrato ───
 
-export type PeriodicidadAjuste = 'trimestral' | 'semestral' | 'anual';
-
 /** Garante: dato del contrato, no es usuario de la plataforma (US-05, paso 1). */
 export interface GaranteRequest {
   nombre: string;
@@ -26,7 +24,7 @@ export interface CondicionesBorradorRequest {
   dias_para_vencimiento?: number | null;
   /** `null` = "Sin ajuste". */
   indice_aumento?: number | null;
-  frecuencia_ajuste?: PeriodicidadAjuste | null;
+  frecuencia_ajuste?: string | null;
 }
 
 /**

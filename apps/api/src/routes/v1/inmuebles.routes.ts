@@ -295,7 +295,7 @@ router.post(
  *                   monto_alquiler: { type: number, minimum: 1, description: 'Debe coincidir con precio_publicado si llegan los dos' }
  *                   expensas: { type: number, minimum: 0 }
  *                   indice_aumento: { type: integer, nullable: true, description: 'null = sin ajuste' }
- *                   frecuencia_ajuste: { type: string, nullable: true }
+ *                   frecuencia_ajuste: { type: string, nullable: true, description: 'Frecuencia de actualización entre 1 y 12 meses (por ejemplo, Mensual, Bimestral o 4 meses)' }
  *                   duracion_meses: { type: integer, minimum: 1, nullable: true }
  *                   deposito: { type: number, minimum: 0, nullable: true }
  *                   interes_por_dia: { type: number, nullable: true, description: 'Si es mayor a 0 hacen falta los días de gracia' }

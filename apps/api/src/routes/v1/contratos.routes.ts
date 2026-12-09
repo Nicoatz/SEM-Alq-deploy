@@ -284,7 +284,7 @@ router.get(
  *                   deposito: { type: integer, minimum: 0, nullable: true }
  *                   dias_para_vencimiento: { type: integer, minimum: 1, maximum: 28, nullable: true, description: 'Plazo de pago en días (como en US-27), no el día del mes' }
  *                   indice_aumento: { type: integer, nullable: true, description: null = Sin ajuste }
- *                   frecuencia_ajuste: { type: string, enum: [trimestral, semestral, anual], nullable: true }
+ *                   frecuencia_ajuste: { type: string, nullable: true, description: 'Frecuencia heredada de la oferta, entre 1 y 12 meses (por ejemplo, Mensual, Bimestral o 4 meses)' }
  *               garantes:
  *                 type: array
  *                 maxItems: 3

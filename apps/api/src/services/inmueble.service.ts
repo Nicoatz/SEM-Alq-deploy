@@ -21,6 +21,7 @@ import {
   contratoRepository,
 } from '../repositories/contrato.repository';
 import { lookupRepository } from '../repositories/lookup.repository';
+import { mesesDeFrecuenciaAjuste } from './frecuencia-ajuste.validacion';
 import { validarNumeroEndpoint } from '../validation/numeros.validacion';
 
 export class InmuebleService {
@@ -366,6 +367,20 @@ export class InmuebleService {
       data.condiciones_contrato.expensas < 0
     ) {
       throw new Error('Se debe indicar el monto de las expensas de la propiedad.');
+    }
+
+    const indiceAjuste = data.condiciones_contrato.indice_aumento;
+    const frecuenciaAjuste = data.condiciones_contrato.frecuencia_ajuste;
+    if (indiceAjuste !== undefined && indiceAjuste !== null) {
+      if (mesesDeFrecuenciaAjuste(frecuenciaAjuste) === null) {
+        const error = new Error('La frecuencia de actualización debe ser de 1 a 12 meses.');
+        Object.assign(error, { statusCode: 400 });
+        throw error;
+      }
+    } else if (frecuenciaAjuste !== undefined && frecuenciaAjuste !== null) {
+      const error = new Error('No se puede indicar una frecuencia de actualización sin índice.');
+      Object.assign(error, { statusCode: 400 });
+      throw error;
     }
 
     if (
