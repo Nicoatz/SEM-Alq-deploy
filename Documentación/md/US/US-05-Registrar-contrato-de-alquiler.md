@@ -29,7 +29,6 @@
 | - Se debe indicar el índice de ajuste: Sin ajuste, ICL, IPC o CAC. |
 | - Si el índice no es "Sin ajuste", se debe indicar la periodicidad del ajuste (trimestral, semestral o anual). Si es "Sin ajuste", no se muestra el campo de periodicidad. |
 | - Se debe informar la cantidad de ajustes que tendrá el contrato y la fecha del primero. |
-| - Se deben mostrar en solo lectura las condiciones de cobro cargadas en la propiedad (medios de pago, días de gracia e interés por mora). |
 | *Paso 3 · Carga* |
 | - Se debe cargar el contrato en formato PDF, con un tamaño no superior a 5MB. |
 | - Si el archivo no es un PDF o supera los 5MB, se debe rechazar e informar el motivo, sin reemplazar el PDF que ya estaba cargado. |
