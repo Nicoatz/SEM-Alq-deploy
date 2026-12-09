@@ -264,6 +264,7 @@ export function propiedadNuevaToMock(nueva: PropiedadNueva, ids: { id: string; o
     graceDays: nueva.graceDays,
     contractMonths: nueva.contractMonths,
     depositMonths: nueva.depositMonths,
+    requiredGuarantees: nueva.requiredGuarantees,
     rental: null,
   }
 }
@@ -308,6 +309,7 @@ function valoresDeAlta(propiedad: PropiedadMock): PropiedadNueva {
     adjustmentEveryMonths: propiedad.adjustmentEveryMonths,
     depositMonths: propiedad.depositMonths,
     contractMonths: propiedad.contractMonths,
+    requiredGuarantees: propiedad.requiredGuarantees ?? [],
   }
 }
 
@@ -361,7 +363,7 @@ export function propiedadMockToDetalleLocador(propiedad: PropiedadMock): Propied
 const CAMPOS_EDITABLES: (keyof PropiedadNueva)[] = [
   'type', 'street', 'streetNumber', 'floor', 'unit', 'neighborhoodSlug', 'city', 'province',
   'rooms', 'bedrooms', 'bathrooms', 'ageYears', 'totalAreaM2', 'coveredAreaM2', 'characteristics',
-  'description', 'availableFrom', 'photos', 'mainPhotoIndex', 'priceMonthly',
+  'description', 'availableFrom', 'photos', 'mainPhotoIndex', 'priceMonthly', 'requiredGuarantees',
 ]
 
 /**

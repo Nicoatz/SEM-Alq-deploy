@@ -370,6 +370,7 @@ export type {
   ContactoSolicitud,
   EstadoSolicitud,
   GarantiaOfrecida,
+  GarantiaPdf,
   LegajoSolicitud,
   OcupacionPostulante,
   PreparacionSolicitud,

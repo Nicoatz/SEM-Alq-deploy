@@ -134,6 +134,17 @@ Mapeos del alta (US-01), documentados en `services/adapters/propiedad.adapter.ts
 - `frecuencia_ajuste`: "Mensual", "Bimestral", "Trimestral", "Cuatrimestral", "Semestral", "Anual" o
   "N meses". `deposito`: meses × precio. Piso y depto van juntos en `piso` ("3° B").
 
+Garantías de alquiler (SCRUM-256, back 872d821 del 09/12; migraciones `20261209000001` a `…04`, aplicadas):
+
+- Catálogo `tipo_garantia` con código: `propietaria` (1), `caucion` (2), `recibo_sueldo` (4, "Garante con
+  recibo de sueldo") y `otra` (3, inactiva: solo para solicitudes viejas). `GET /inmuebles/garantias` lo
+  devuelve; el front usa los mismos ids fijos (`lib/catalogs/garantias.ts`) y no lo pide.
+- **Propiedad (US-01 / US-03):** `POST /inmuebles` y `PUT /inmuebles/:id` aceptan `garantias_exigidas:
+  number[]` (lista completa; `[]` = ninguna). `GET /inmuebles/disponibles/:id`, `/disponibles` y
+  `/mis-alquileres` devuelven `garantias_exigidas: { id, codigo, nombre }[]`. El front: campo "Qué garantías
+  pedís" en el alta y la edición (`GarantiasField`), "Garantías que pide" en el detalle público y en el del
+  locador (`propiedad.adapter.ts#garantiasDeCatalogo`). En la edición va solo si cambió.
+
 Búsqueda (US-34), `GET /inmuebles/disponibles`:
 
 - Desde c80e716 y ae7de03 (08/12) el back resuelve toda la búsqueda de `/buscar` (filtros con varios

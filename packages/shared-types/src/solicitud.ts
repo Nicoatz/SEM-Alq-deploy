@@ -32,8 +32,30 @@ export type EstadoSolicitud = SolicitudStatus
  */
 export type OcupacionPostulante = 'sin_informar' | 'relacion_dependencia' | 'monotributista' | 'autonoma' | 'estudiante' | 'jubilada'
 
-/** Garantía que ofrece el postulante o que exige el locador (US-35: "garantía propietaria, seguro de caución, otra"). */
-export type GarantiaOfrecida = 'propietaria' | 'caucion' | 'otra'
+/**
+ * Tipo de garantía de alquiler (`tipo_garantia.codigo`). Lo exige el locador en
+ * la propiedad (SCRUM-256: propietaria, caución o garante con recibo de sueldo).
+ * NOTA: "otra" ya no se ofrece; queda por las solicitudes viejas, en las que el
+ * postulante marcaba las garantías que ofrecía. Desde el 09/12 no las marca:
+ * adjunta PDF ({@link GarantiaPdf}).
+ */
+export type GarantiaOfrecida = 'propietaria' | 'caucion' | 'recibo_sueldo' | 'otra'
+
+/**
+ * Un PDF de garantía que el postulante adjuntó a su solicitud (SCRUM-256) y
+ * que después pasa al contrato. Lo ven quien lo subió, el locador de la
+ * propiedad y, en el contrato, las dos partes.
+ */
+export interface GarantiaPdf {
+  id: string
+  /** Nombre original del archivo, ej. "recibo-octubre.pdf". */
+  nombre: string
+  tamanoBytes: number
+  /** Fecha y hora ISO de la subida. */
+  subidoEn: string
+  /** URL para abrirlo. En real es firmada y vence a los pocos minutos; `null` si no se puede abrir. */
+  url: string | null
+}
 
 /**
  * Datos de contacto que el postulante incluye en la solicitud (US-35: "se

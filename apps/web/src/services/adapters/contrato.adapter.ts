@@ -174,7 +174,12 @@ export function indiceDeApi(indice: number | string | { descripcion: string } | 
  * cambio de tilde o de mayúscula en el catálogo no hace desaparecer una garantía.
  * TODO(backend): mandar el código también acá y borrar este mapa (SOL-12).
  */
-const GARANTIA_DE_NOMBRE: Record<string, GarantiaOfrecida> = { 'garantia propietaria': 'propietaria', 'seguro de caucion': 'caucion', otra: 'otra' }
+const GARANTIA_DE_NOMBRE: Record<string, GarantiaOfrecida> = {
+  'garantia propietaria': 'propietaria',
+  'seguro de caucion': 'caucion',
+  'garante con recibo de sueldo': 'recibo_sueldo',
+  otra: 'otra',
+}
 
 /** Nombre de `tipo_garantia` → código, sin importar tildes, mayúsculas ni espacios de más; `null` si no lo conoce. */
 function garantiaDeNombre(nombre: string): GarantiaOfrecida | null {

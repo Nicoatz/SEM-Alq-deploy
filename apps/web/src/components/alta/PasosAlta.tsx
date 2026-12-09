@@ -25,6 +25,7 @@ import { formatARS } from '@rentar/ui/src/utils/formatARS'
 import { formatDate } from '@rentar/ui/src/utils/formatDate'
 import Image from 'next/image'
 import { characteristicOptions, characteristicShortLabel } from '@/lib/catalogs/characteristics'
+import { GARANTIA_LABEL } from '@/lib/catalogs/garantias'
 import { neighborhoods } from '@/lib/catalogs/neighborhoods'
 import {
   AJUSTE_MESES_OPTIONS,
@@ -64,7 +65,7 @@ import {
 import { formatApproxAddress, formatFloorUnit } from '@/services/adapters/direccion'
 import { seVeEnBusqueda, tituloDePropiedadNueva } from '@/services/adapters/propiedad.adapter'
 import { hoy } from '@/lib/utils/fechas'
-import { CaracteristicasField, IndiceField, MediosPagoField, Stepper } from './CamposAlta'
+import { CaracteristicasField, GarantiasField, IndiceField, MediosPagoField, Stepper } from './CamposAlta'
 import { FotosField } from './FotosField'
 import styles from './Alta.module.css'
 
@@ -412,6 +413,17 @@ export function PasoCondiciones({ soloLectura = false }: PasoCondicionesProps = 
         )}
       </FormSection>
 
+      {/* SCRUM-256: se carga en el alta y se puede cambiar en la edición (va en `PUT /inmuebles`), por eso no está en solo lectura. */}
+      <FormSection
+        title="Qué garantías pedís"
+        description="Si pedís alguna, quien solicite tiene que adjuntar al menos un PDF con la garantía. Si no marcás ninguna, puede adjuntar igual."
+      >
+        <Form.Item name="requiredGuarantees" className={styles.noLabel}>
+          <GarantiasField />
+        </Form.Item>
+        <p className={styles.infoNote}>Con &quot;Garante con recibo de sueldo&quot;, al armar el contrato cargás los datos del garante y también firma.</p>
+      </FormSection>
+
       <FormSection
         title="Cómo se actualiza el precio"
         description="Por ley el alquiler se ajusta con un índice público: vos elegís cuál y cada cuánto. RentAR hace la cuenta cuando toca."
@@ -573,6 +585,10 @@ export function PasoRevision({ valores, onEditar }: PasoRevisionProps) {
                   : 'Sin depósito',
               },
               { label: 'Duración', value: valores.contractMonths ? `${valores.contractMonths} meses` : 'Sin dato' },
+              {
+                label: 'Garantías',
+                value: valores.requiredGuarantees?.length ? valores.requiredGuarantees.map((garantia) => GARANTIA_LABEL[garantia]).join(', ') : 'No pedís garantías',
+              },
             ]}
           />
         </Resumen>

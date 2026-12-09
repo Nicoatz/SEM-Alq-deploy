@@ -21,6 +21,7 @@ import type {
   CreateFotoPayload,
   CreateInmuebleCompletoPayload,
   EstadoAlquiler,
+  GarantiaOfrecida,
   MedioPagoPreferido,
   MisAlquileresItem,
   OrdenBusqueda,
@@ -35,6 +36,7 @@ import type {
   FotoNueva,
   MedioPagoConRecargo,
 } from '@rentar/shared-types'
+import { GARANTIA_ID, garantiaDeCodigo, garantiaDeId } from '@/lib/catalogs/garantias'
 import { neighborhoods } from '@/lib/catalogs/neighborhoods'
 import { PLACEHOLDER_PHOTO_SRC } from '@/lib/imagenes/fotoConRespaldo'
 import type {
@@ -43,6 +45,7 @@ import type {
   InmuebleDisponibleResponse,
   InmueblesDisponiblesResponse,
   MisAlquileresDetalleResponse,
+  TipoGarantiaDto,
   UpdateInmueblePayload,
 } from '../shared/backend-dtos'
 import { ServiceError } from '../shared/errors'
@@ -511,9 +514,7 @@ function montoONull(valor: number | string | null | undefined): number | null {
  *   aproximada y sin piso (decisión del PO con la US-35 actualizada).
  *   NOTA: es solo cosmético: hoy la ruta es pública y ya manda `direccion`,
  *   `numero` y `piso` sin token (HANDOFF §10, gravedad alta).
- * - `requiredGuarantees`: TODO(backend): el back no tiene el dato; sin él,
- *   ninguna propiedad exige garantías (pendiente para el Sprint 3: toca US-01
- *   y US-03, HANDOFF §7).
+ * - `requiredGuarantees`: `garantias_exigidas` del back (872d821, SCRUM-256), por código.
  */
 export function inmuebleDetalleToPropiedadDetalle(dto: InmuebleDetalleResponse, opciones: { conSesion?: boolean } = {}): PropiedadDetalle {
   const exacta = opciones.conSesion === true
@@ -563,7 +564,7 @@ export function inmuebleDetalleToPropiedadDetalle(dto: InmuebleDetalleResponse, 
     paymentMethods: null,
     addressPrecision: exacta ? 'exacta' : 'aproximada',
     floor: exacta ? (dto.piso ?? null) : null,
-    requiredGuarantees: [],
+    requiredGuarantees: garantiasDeCatalogo(dto.garantias_exigidas ?? []),
   }
 }
 
@@ -728,6 +729,8 @@ export function propiedadNuevaToCreateInmueble(nueva: PropiedadNueva, fotos: Cre
     antiguedad: nueva.ageYears,
     precio_publicado: nueva.priceMonthly,
     estado_alquiler: estadoAlquilerDeAlta(nueva),
+    // SCRUM-256: los ids de las garantías que exige (`[]` = ninguna).
+    garantias_exigidas: nueva.requiredGuarantees.map((garantia) => GARANTIA_ID[garantia]),
     fecha_disponible: nueva.availableFrom,
     servicios: null,
     tags: [...new Set(tags)],
@@ -843,6 +846,7 @@ export function misAlquileresItemToDetalleResponse(item: MisAlquileresItem): Mis
     fecha_disponible: item.fecha_disponible ?? null,
     fecha_publicacion: null,
     tags: [...new Set(tags)],
+    garantias_exigidas: (item.garantias_exigidas ?? []).map((garantia) => garantia.id),
     fotos: item.fotos.map((foto) => ({ url: foto.url, es_principal: foto.es_principal, orden: foto.orden, peso_kb: foto.peso_kb, formato: foto.formato })),
     condiciones_contrato: {
       monto_alquiler: contrato.monto_alquiler,
@@ -946,6 +950,7 @@ export function misAlquileresDetalleToPropiedadLocadorDetalle(dto: MisAlquileres
     adjustmentEveryMonths: mesesDeFrecuencia(condiciones.frecuencia_ajuste),
     depositMonths: deposito && montoContrato ? Math.round(deposito / montoContrato) : null,
     contractMonths: condiciones.duracion_meses,
+    requiredGuarantees: (dto.garantias_exigidas ?? []).map(garantiaDeId).filter((garantia): garantia is GarantiaOfrecida => garantia !== null),
   }
 
   const contrato = dto.contrato_vigente
@@ -979,7 +984,7 @@ export function misAlquileresDetalleToPropiedadLocadorDetalle(dto: MisAlquileres
  * NOTA: ciudad y provincia están, pero el formulario las tiene fijas (Córdoba
  * Capital): nunca salen como cambio.
  */
-type CampoDelInmueble = Exclude<keyof UpdateInmueblePayload, 'fotos' | 'tags'>
+type CampoDelInmueble = Exclude<keyof UpdateInmueblePayload, 'fotos' | 'tags' | 'garantias_exigidas'>
 
 /**
  * Los datos del inmueble de una propiedad, con la forma del back y las mismas
@@ -1035,10 +1040,27 @@ function camposCambiados(guardada: PropiedadNueva, editada: PropiedadNueva): Omi
   // NOTA: todos los valores son primitivos (texto, número o null): alcanza con `!==`.
   const distintos = campos.filter((campo) => antes[campo] !== despues[campo])
   // `Object.fromEntries` pierde el tipo de cada clave; cada valor sale de `despues[campo]`.
-  const cambiados = Object.fromEntries(distintos.map((campo) => [campo, despues[campo]])) as Omit<UpdateInmueblePayload, 'fotos' | 'tags'>
+  const cambiados = Object.fromEntries(distintos.map((campo) => [campo, despues[campo]])) as Omit<UpdateInmueblePayload, 'fotos' | 'tags' | 'garantias_exigidas'>
   const tagsAntes = tagsDe(guardada)
   const tagsDespues = tagsDe(editada)
-  return tagsAntes.join(',') === tagsDespues.join(',') ? cambiados : { ...cambiados, tags: tagsDespues }
+  const conTags = tagsAntes.join(',') === tagsDespues.join(',') ? cambiados : { ...cambiados, tags: tagsDespues }
+  // SCRUM-256: las garantías exigidas, como conjunto de ids; si cambiaron, va la lista completa.
+  const garantiasAntes = garantiasIdsDe(guardada)
+  const garantiasDespues = garantiasIdsDe(editada)
+  return garantiasAntes.join(',') === garantiasDespues.join(',') ? conTags : { ...conTags, garantias_exigidas: garantiasDespues }
+}
+
+/** Ids de las garantías exigidas, ordenados y sin repetir (para comparar). */
+function garantiasIdsDe(propiedad: PropiedadNueva): number[] {
+  return [...new Set((propiedad.requiredGuarantees ?? []).map((garantia) => GARANTIA_ID[garantia]))].sort((a, b) => a - b)
+}
+
+/**
+ * `garantias_exigidas` del back (`{ id, codigo, nombre }`) → códigos del front.
+ * Se toma el código y, si no llega, el id. Una que no se reconoce se descarta.
+ */
+export function garantiasDeCatalogo(lista: readonly TipoGarantiaDto[]): GarantiaOfrecida[] {
+  return lista.map((garantia) => garantiaDeCodigo(garantia.codigo) ?? garantiaDeId(garantia.id)).filter((garantia): garantia is GarantiaOfrecida => garantia !== null)
 }
 
 /**

@@ -198,10 +198,9 @@ export interface PropiedadDetalle extends Omit<PropiedadResumen, 'priceMonthly' 
   /** Piso y depto ("7° B", "PB"); solo con sesión. `null` sin sesión o si no tiene. */
   floor: string | null
   /**
-   * Garantías que exige el locador (US-35: "se deben marcar las garantías
-   * solicitadas explícitamente por el locador"). Alcanza con que el
-   * postulante ofrezca al menos una (decisión del PO). Vacío = no exige
-   * ninguna.
+   * Garantías que exige el locador (SCRUM-256). Si exige alguna, el
+   * postulante tiene que adjuntar al menos un PDF al solicitar. Vacío = no
+   * exige ninguna.
    */
   requiredGuarantees: GarantiaOfrecida[]
 }
@@ -368,6 +367,11 @@ export interface PropiedadNueva {
   depositMonths: number | null
   /** Duración del contrato en meses; `null` si no se cargó. */
   contractMonths: number | null
+  /**
+   * Garantías que exige el locador (SCRUM-256: "al cargar o modificar la
+   * propiedad"). Vacío = no exige ninguna.
+   */
+  requiredGuarantees: GarantiaOfrecida[]
 }
 
 /** El contrato vigente de una propiedad, para el encabezado del detalle del locador. */

@@ -60,6 +60,7 @@ export function altaValuesToPropiedadNueva(valores: AltaValues): PropiedadNueva 
     adjustmentEveryMonths: valores.adjustmentEveryMonths ?? null,
     depositMonths: valores.depositMonths ?? null,
     contractMonths: valores.contractMonths ?? null,
+    requiredGuarantees: valores.requiredGuarantees ?? [],
   }
 }
 
@@ -99,6 +100,7 @@ export function propiedadNuevaToAltaValues(propiedad: PropiedadNueva): AltaValue
     adjustmentIndex: propiedad.adjustmentIndex,
     depositMonths: propiedad.depositMonths,
     contractMonths: propiedad.contractMonths,
+    requiredGuarantees: propiedad.requiredGuarantees,
   }
 }
 

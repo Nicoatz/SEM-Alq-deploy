@@ -15,6 +15,7 @@ import dayjs from 'dayjs'
 import type { PropiedadNueva } from '@rentar/shared-types'
 import { formatARS } from '@rentar/ui'
 import { characteristicShortLabel } from '@/lib/catalogs/characteristics'
+import { GARANTIA_LABEL } from '@/lib/catalogs/garantias'
 import { MEDIO_PAGO_CORTO, PROPERTY_TYPE_LABEL, periodicidad } from '@/lib/catalogs/propiedad'
 
 /** Un renglón de la ficha (`DetailList`). */
@@ -83,5 +84,7 @@ export function filasCondiciones(values: PropiedadNueva): FilaFicha[] {
     { label: 'Depósito', value: values.depositMonths ? meses(values.depositMonths) : 'No se pide' },
     { label: 'Interés por atraso', value: interes },
     { label: 'Medios de pago', value: values.paymentMethods.length ? values.paymentMethods.map((medio) => MEDIO_PAGO_CORTO[medio.method]).join(' · ') : '—' },
+    // SCRUM-256: las garantías que exige.
+    { label: 'Garantías que pide', value: values.requiredGuarantees.length ? values.requiredGuarantees.map((garantia) => GARANTIA_LABEL[garantia]).join(' · ') : 'Ninguna' },
   ]
 }

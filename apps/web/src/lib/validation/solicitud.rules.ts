@@ -192,10 +192,8 @@ export const GARANTIA_OPTIONS: { value: GarantiaOfrecida; label: string; ayuda: 
   { value: 'otra', label: 'Otra', ayuda: 'Recibo de sueldo, depósito ampliado u otra: se la proponés y el dueño decide.' },
 ]
 
-/** Texto de cada garantía. */
-export const GARANTIA_LABEL: Record<GarantiaOfrecida, string> = Object.fromEntries(
-  GARANTIA_OPTIONS.map((opcion) => [opcion.value, opcion.label]),
-) as Record<GarantiaOfrecida, string>
+/** Texto de cada garantía: el del catálogo (`lib/catalogs/garantias.ts`), que incluye las que ya no se ofrecen. */
+export { GARANTIA_LABEL } from '@/lib/catalogs/garantias'
 
 /** Personas a residir: valor por defecto y mínimo (US-35: "siendo una (1) la cantidad mínima"; "por defecto debe ser una (1)"). */
 export const CONVIVIENTES_MINIMO = 1

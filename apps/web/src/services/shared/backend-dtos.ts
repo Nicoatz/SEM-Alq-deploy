@@ -47,6 +47,17 @@ export interface CatalogoRef {
 }
 
 /**
+ * Un tipo de garantía como lo devuelve el back (`TipoGarantiaItem`, 872d821):
+ * en `garantias_exigidas` del detalle, `/mis-alquileres` y el contrato.
+ */
+export interface TipoGarantiaDto {
+  id: number
+  /** `propietaria`, `caucion`, `recibo_sueldo` u `otra`. */
+  codigo: string
+  nombre: string
+}
+
+/**
  * Un item de `GET /api/v1/inmuebles/disponibles` (existe). Copia de
  * `InmuebleDisponibleDTO` de `apps/api/src/dtos/inmueble.dto.ts`.
  * NOTA: `precio`, `expensas` e `indice_ajuste` salen del contrato del
@@ -157,6 +168,8 @@ export interface InmuebleDetalleResponse {
   fecha_disponible?: string | null
   tags: CatalogoRef[]
   servicio: { id: number; nombre: string; descripcion?: string | null } | null
+  /** Garantías que exige el locador (872d821, SCRUM-256); vacío = ninguna. */
+  garantias_exigidas?: TipoGarantiaDto[]
   fotos: Array<{ id: number; url: string; es_principal: boolean; orden: number | null }>
 }
 
@@ -188,7 +201,7 @@ export interface RegistrarUsuarioRequest {
 export type OcupacionDto = 'sin_informar' | 'relacion_dependencia' | 'monotributista' | 'autonoma' | 'estudiante' | 'jubilada'
 
 /** Garantía ofrecida o exigida, con los códigos que usa el back (`tipo_garantia`). */
-export type GarantiaDto = 'propietaria' | 'caucion' | 'otra'
+export type GarantiaDto = 'propietaria' | 'caucion' | 'recibo_sueldo' | 'otra'
 
 /**
  * Cuerpo de `POST /api/v1/solicitudes` (existe): `CrearSolicitudRequest` del
@@ -378,6 +391,8 @@ export interface MisAlquileresDetalleResponse {
   fecha_disponible: string | null
   /** Fecha ISO de alta de la publicación. */
   fecha_publicacion: string | null
+  /** Ids de `tipo_garantia` que exige (872d821, SCRUM-256); vacío = ninguna. */
+  garantias_exigidas?: number[]
   /** Ids de `tags_inmueble`. */
   tags: number[]
   /**
@@ -447,6 +462,8 @@ export interface UpdateInmueblePayload {
   fecha_disponible?: string | null
   fotos?: CreateFotoPayload[]
   tags?: number[]
+  /** Lista COMPLETA de ids de `tipo_garantia` que exige (`[]` = ninguna). El back la reemplaza (872d821). */
+  garantias_exigidas?: number[]
 }
 
 // ─── Perfil (US-20, US-21) ──────────────────────────────────────────────

@@ -32,6 +32,7 @@ import { DetailList, IndexBadge, MoneyAmount, PhotoGallery } from '@rentar/ui'
 import { formatARS } from '@rentar/ui/src/utils/formatARS'
 import { useAuth } from '@/lib/auth/AuthProvider'
 import { characteristicOptions } from '@/lib/catalogs/characteristics'
+import { GARANTIA_LABEL } from '@/lib/catalogs/garantias'
 import { MEDIO_PAGO_CORTO, PROPERTY_TYPE_LABEL, periodicidad } from '@/lib/catalogs/propiedad'
 import { hrefBuscarEnBarrio } from '@/lib/search/busquedaParams'
 import { diasDesde, diasHasta, textoHaceDias } from '@/lib/utils/fechas'
@@ -372,6 +373,19 @@ export function DetallePropiedad({ id }: DetallePropiedadProps) {
                     {paymentMethods.map((medio) => (
                       <li key={medio.method} className={styles.payment}>
                         {MEDIO_PAGO_CORTO[medio.method]}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+              {/* SCRUM-256: las garantías que pide el dueño; para solicitar hay que adjuntar al menos un PDF. */}
+              {propiedad.requiredGuarantees.length > 0 && (
+                <div className={styles.payments} data-testid="detalle-propiedad-garantias">
+                  <h3 className={styles.paymentsTitle}>Garantías que pide</h3>
+                  <ul className={styles.paymentList}>
+                    {propiedad.requiredGuarantees.map((garantia) => (
+                      <li key={garantia} className={styles.payment}>
+                        {GARANTIA_LABEL[garantia]}
                       </li>
                     ))}
                   </ul>
