@@ -134,6 +134,38 @@ Mapeos del alta (US-01), documentados en `services/adapters/propiedad.adapter.ts
 - `frecuencia_ajuste`: "Mensual", "Bimestral", "Trimestral", "Cuatrimestral", "Semestral", "Anual" o
   "N meses". `deposito`: meses × precio. Piso y depto van juntos en `piso` ("3° B").
 
+Garantías de alquiler (SCRUM-256, back 872d821 del 09/12; migraciones `20261209000001` a `…04`, aplicadas):
+
+- Catálogo `tipo_garantia` con código: `propietaria` (1), `caucion` (2), `recibo_sueldo` (4, "Garante con
+  recibo de sueldo") y `otra` (3, inactiva: solo para solicitudes viejas). `GET /inmuebles/garantias` lo
+  devuelve; el front usa los mismos ids fijos (`lib/catalogs/garantias.ts`) y no lo pide.
+- **Propiedad (US-01 / US-03):** `POST /inmuebles` y `PUT /inmuebles/:id` aceptan `garantias_exigidas:
+  number[]` (lista completa; `[]` = ninguna). `GET /inmuebles/disponibles/:id`, `/disponibles` y
+  `/mis-alquileres` devuelven `garantias_exigidas: { id, codigo, nombre }[]`. El front: campo "Qué garantías
+  pedís" en el alta y la edición (`GarantiasField`), "Garantías que pide" en el detalle público y en el del
+  locador (`propiedad.adapter.ts#garantiasDeCatalogo`). En la edición va solo si cambió.
+- **Solicitud (US-35):** el postulante ya no marca garantías: adjunta PDF (hasta 10, de hasta 5 MB). Por cada
+  archivo, `POST /solicitudes/garantias/url-subida` → `{ path, token }` y el navegador lo sube con
+  `storage.from('garantias-solicitud').uploadToSignedUrl` (bucket privado, carpeta del usuario). Después,
+  `POST /solicitudes` con `garantias_pdf: { path, nombre }[]` y sin `garantias` (el back la rechaza con
+  algo). Si el alta falla, el front borra los PDF subidos. `GET /solicitudes/preparar` trae
+  `garantias_exigidas_detalle` y `requiere_garantia_pdf`. 400 si falta el PDF y la propiedad exige garantías,
+  si el archivo no es PDF o si son más de 10; 413 si pesa más de 5 MB (el front lo frena antes). La
+  solicitud devuelve `garantias_pdf: { id, nombre, tamano_bytes, subido_en, url }[]` con URL firmada que
+  **vence a los 5 minutos**. En mock se guardan solo los datos del archivo y se abren con
+  `public/mocks/garantia-ejemplo.pdf`.
+- **Solicitudes recibidas y mis solicitudes (US-36):** los PDF salen en `garantias_pdf` de cada solicitud
+  (`/recibidas`, `/mias`). El detalle del postulante los lista con "Ver" (`ListaGarantiasPdf`, pide el
+  detalle al abrirlo, así la URL es nueva) y la fila del locador dice "N PDF de garantía". Las solicitudes
+  viejas, que marcaban garantías, las siguen mostrando ("Garantía que ofreció").
+- **Contrato (US-05, US-42, Mi alquiler):** `GET /contratos/:id`, `/contratos/:id/detalle` y
+  `/alquileres-locatario/:id` traen `garantias_exigidas`, `garantias_pdf` (los de la solicitud, asociados al
+  contrato) y, en los dos primeros, `requiere_garantes` (`true` solo con "Garante con recibo de sueldo"). El
+  locador no adjunta nada. El paso 1 muestra lo que pidió la publicación y los PDF; los garantes aparecen
+  solo si se piden (al menos uno). Al enviar, el back responde `FALTAN_GARANTES` o `GARANTES_NO_EXIGIDOS`;
+  el front lo frena antes con el mismo criterio (`errorDeGarantes`). Detalle del contrato y ficha del
+  alquiler: fila "Garantías" con los PDF.
+
 Búsqueda (US-34), `GET /inmuebles/disponibles`:
 
 - Desde c80e716 y ae7de03 (08/12) el back resuelve toda la búsqueda de `/buscar` (filtros con varios
@@ -388,8 +420,11 @@ en el sobre de cualquier error que lo traiga.
 - `condiciones.medios_pago`, `dias_gracia` e `interes_por_dia` son los de la publicación (solo lectura).
 - `condiciones.fecha_fin_contrato` la calcula la base al guardar: inicio + N meses − 1 día; si el día de
   inicio no existe en el mes de destino, el último día de ese mes (31/01 + 1 mes → 28/02).
-- `indice_aumento`: `null` es "Sin ajuste"; si no, el id de `tipo_indice`. `frecuencia_ajuste`:
-  `trimestral`, `semestral`, `anual` o `null`.
+- `indice_aumento`: `null` es "Sin ajuste"; si no, el id de `tipo_indice`. `frecuencia_ajuste`: el mismo
+  texto que el alta, de 1 a 12 meses ("Mensual", "Bimestral", "Trimestral", "Cuatrimestral", "Semestral",
+  "Anual" o "N meses"), o `null`. Desde 153aea5 (09/12, BUG-16) el borrador la hereda de la oferta y acepta
+  cualquiera de esos valores; antes solo `trimestral`, `semestral` o `anual`. El front la maneja en meses
+  (`PeriodicidadAjuste`, 1 a 12) y la manda como texto (`frecuenciaAjusteTexto`).
 - `pdf`: `null` mientras no se cargó. `pdf.url` es una URL firmada que **vence a los 5 minutos**.
 - `ultimo_paso`: de 1 a 4.
 - `condiciones.duracion_meses`, `monto_alquiler` y `dias_para_vencimiento` pueden ser `null` en un borrador

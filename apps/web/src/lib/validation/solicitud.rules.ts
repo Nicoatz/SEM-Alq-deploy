@@ -181,21 +181,7 @@ export const OCUPACION_LABEL: Record<OcupacionPostulante, string> = Object.fromE
   OCUPACION_OPTIONS.map((opcion) => [opcion.value, opcion.label]),
 ) as Record<OcupacionPostulante, string>
 
-/**
- * Garantías que se pueden ofrecer (US-35: "garantía propietaria, seguro de
- * caución, otra"). NOTA: el diseño suma "recibo de sueldo" y "depósito
- * ampliado"; manda la US: van dentro de "otra".
- */
-export const GARANTIA_OPTIONS: { value: GarantiaOfrecida; label: string; ayuda: string }[] = [
-  { value: 'propietaria', label: 'Garantía propietaria', ayuda: 'Una persona con una propiedad a su nombre en Córdoba.' },
-  { value: 'caucion', label: 'Seguro de caución', ayuda: 'Lo contratás vos con una aseguradora.' },
-  { value: 'otra', label: 'Otra', ayuda: 'Recibo de sueldo, depósito ampliado u otra: se la proponés y el dueño decide.' },
-]
-
-/** Texto de cada garantía. */
-export const GARANTIA_LABEL: Record<GarantiaOfrecida, string> = Object.fromEntries(
-  GARANTIA_OPTIONS.map((opcion) => [opcion.value, opcion.label]),
-) as Record<GarantiaOfrecida, string>
+export { GARANTIA_LABEL } from '@/lib/catalogs/garantias'
 
 /** Personas a residir: valor por defecto y mínimo (US-35: "siendo una (1) la cantidad mínima"; "por defecto debe ser una (1)"). */
 export const CONVIVIENTES_MINIMO = 1
@@ -205,6 +191,12 @@ export const CONVIVIENTES_MINIMO = 1
  * 300 es una decisión del front aprobada por el PO (HANDOFF §7).
  */
 export const MASCOTAS_DETALLE_MAX = 300
+
+/** PDF de garantía: tope de cada archivo (el del bucket `garantias-solicitud` y del back, 872d821). */
+export const GARANTIA_PDF_MAX_MB = 5
+export const GARANTIA_PDF_MAX_BYTES = GARANTIA_PDF_MAX_MB * 1024 * 1024
+/** PDF de garantía: cuántos se pueden adjuntar a una solicitud (`MAX_GARANTIAS_PDF` del back). */
+export const GARANTIAS_PDF_MAX = 10
 
 /**
  * Tope de los ingresos: el back no acepta números de más de 999.999.999
@@ -221,7 +213,10 @@ export const MENSAJES_SOLICITUD = {
   ingresosMaximo: 'El monto no puede superar $ 999.999.999.',
   convivientesMinimo: 'Tiene que vivir al menos una persona (vos).',
   mascotasLargo: `Contalo en hasta ${MASCOTAS_DETALLE_MAX} caracteres.`,
-  garantiasExigidas: 'Marcá al menos una de las garantías que pide el dueño.',
+  garantiasExigidas: 'El dueño pide garantías: adjuntá al menos un PDF con la garantía.',
+  garantiaNoPdf: 'Solo se pueden adjuntar archivos PDF.',
+  garantiaPesada: `Cada PDF puede pesar hasta ${GARANTIA_PDF_MAX_MB} MB.`,
+  garantiasDeMas: `Podés adjuntar hasta ${GARANTIAS_PDF_MAX} archivos.`,
   aceptacion: 'Para enviar la solicitud tenés que confirmar que los datos son correctos.',
 } as const
 
@@ -360,18 +355,33 @@ export function convivientesValidos(valor: number | null | undefined): boolean {
   return typeof valor === 'number' && Number.isInteger(valor) && valor >= CONVIVIENTES_MINIMO
 }
 
+/** Un archivo elegido para adjuntar (el `File` del navegador, o lo que hace falta de él). */
+export interface ArchivoGarantia {
+  name: string
+  size: number
+  type: string
+}
+
 /**
- * Garantías exigidas (US-35: "se deben marcar las garantías solicitadas
- * explícitamente por el locador"; prueba: "sin indicar las garantías
- * exigidas (falla)"). Decisión del PO:
- * - Alcanza con ofrecer AL MENOS UNA de las exigidas ("propietaria o
- *   caución"). Si un día una propiedad exige todas, se suma un modo.
- * - "Marcadas" se lee como "señaladas": arrancan sin tildar y resaltadas
- *   con "La pide el dueño", para que nadie declare sin querer una garantía
- *   que no tiene. Interpretación anotada en HANDOFF §7.
+ * PDF de garantía (SCRUM-256, mismas reglas que el back en 872d821,
+ * `garantia-pdf.validacion.ts`): el postulante ya no marca garantías, adjunta
+ * PDF. Si el dueño exige alguna, al menos uno; si no exige, puede adjuntar
+ * igual. Hasta {@link GARANTIAS_PDF_MAX} archivos de hasta
+ * {@link GARANTIA_PDF_MAX_MB} MB, solo PDF.
+ * NOTA: el back además revisa que el archivo empiece con `%PDF-` y que no esté vacío.
+ * @returns el primer error, o `null` si están bien.
  */
-export function garantiasCumplen(ofrecidas: readonly GarantiaOfrecida[], exigidas: readonly GarantiaOfrecida[]): boolean {
-  return exigidas.length === 0 || exigidas.some((garantia) => ofrecidas.includes(garantia))
+export function errorDeArchivosGarantia(archivos: readonly ArchivoGarantia[], exigidas: readonly GarantiaOfrecida[]): string | null {
+  if (exigidas.length > 0 && archivos.length === 0) return MENSAJES_SOLICITUD.garantiasExigidas
+  if (archivos.length > GARANTIAS_PDF_MAX) return MENSAJES_SOLICITUD.garantiasDeMas
+  if (archivos.some((archivo) => !esPdf(archivo))) return MENSAJES_SOLICITUD.garantiaNoPdf
+  if (archivos.some((archivo) => archivo.size > GARANTIA_PDF_MAX_BYTES || archivo.size === 0)) return MENSAJES_SOLICITUD.garantiaPesada
+  return null
+}
+
+/** `true` si es un PDF, por tipo o por extensión (algunos navegadores no informan el tipo). */
+function esPdf(archivo: ArchivoGarantia): boolean {
+  return archivo.type === 'application/pdf' || /\.pdf$/i.test(archivo.name)
 }
 
 // ─── Reglas de antd Form (el modal "Solicitar alquiler") ─────────────────
@@ -409,12 +419,18 @@ export const reglasConvivientes: FormRule[] = [
 /** Detalle de mascotas (opcional; tope de {@link MASCOTAS_DETALLE_MAX}). */
 export const reglasDetalleMascotas: FormRule[] = [{ max: MASCOTAS_DETALLE_MAX, message: MENSAJES_SOLICITUD.mascotasLargo }]
 
-/** Garantías: al menos una de las exigidas por el locador (ver {@link garantiasCumplen}). */
-export function reglasGarantias(exigidas: readonly GarantiaOfrecida[]): FormRule[] {
+/**
+ * PDF de garantía del formulario (ver {@link errorDeArchivosGarantia}). Recibe
+ * la lista del `Upload` de antd: cada ítem trae el `File` en `originFileObj`.
+ */
+export function reglasGarantiasPdf(exigidas: readonly GarantiaOfrecida[]): FormRule[] {
   return [
     {
-      validator: (_rule, value?: GarantiaOfrecida[]) =>
-        garantiasCumplen(value ?? [], exigidas) ? Promise.resolve() : Promise.reject(new Error(MENSAJES_SOLICITUD.garantiasExigidas)),
+      validator: (_rule, value?: { originFileObj?: ArchivoGarantia }[]) => {
+        const archivos = (value ?? []).flatMap((item) => (item.originFileObj ? [item.originFileObj] : []))
+        const error = errorDeArchivosGarantia(archivos, exigidas)
+        return error ? Promise.reject(new Error(error)) : Promise.resolve()
+      },
     },
   ]
 }
@@ -431,7 +447,7 @@ export const reglasAceptacion: FormRule[] = [
  * @param exigidas Las garantías que exige la propiedad (`requiredGuarantees`).
  * @returns el primer mensaje de error, o `null` si está bien.
  */
-export function errorDeSolicitudNueva(nueva: SolicitudNueva, exigidas: readonly GarantiaOfrecida[]): string | null {
+export function errorDeSolicitudNueva(nueva: SolicitudNueva): string | null {
   if (!mensajeSolicitudValido(nueva.message)) return SOLICITUD_MENSAJE_LARGO_MESSAGE
   if (!TELEFONO_E164_REGEX.test(nueva.contact.phone)) return MENSAJES_SOLICITUD.telefonoLargo
   if (!emailValido(nueva.contact.email)) return MENSAJES_SOLICITUD.emailInvalido
@@ -439,7 +455,6 @@ export function errorDeSolicitudNueva(nueva: SolicitudNueva, exigidas: readonly 
   if (errorIngresos) return errorIngresos
   if (!convivientesValidos(nueva.legajo.residents)) return MENSAJES_SOLICITUD.convivientesMinimo
   if ((nueva.legajo.petsDetail?.length ?? 0) > MASCOTAS_DETALLE_MAX) return MENSAJES_SOLICITUD.mascotasLargo
-  if (!garantiasCumplen(nueva.legajo.guarantees, exigidas)) return MENSAJES_SOLICITUD.garantiasExigidas
   if (nueva.acceptedTerms !== true) return MENSAJES_SOLICITUD.aceptacion
   return null
 }

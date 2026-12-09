@@ -5,36 +5,37 @@
  * (US-35 actualizada).
  *
  * Qué muestra (Claude Design, "Flujo de solicitudes" · 01): la propiedad, "Tus
- * datos", "Tu situación", "Garantía que ofrecés", el mensaje al dueño y
+ * datos", "Tu situación", "Garantías", el mensaje al dueño y
  * "Antes de enviar" con el check obligatorio. Los datos y las validaciones
  * salen de los criterios de la US (`lib/validation/solicitud.rules.ts`).
  * - Nombre, apellido y DNI: de solo lectura (🔒). Teléfono y email:
  *   editables, solo para esta solicitud.
- * - Garantías: las que exige el dueño aparecen señaladas ("La pide el
- *   dueño"), sin tildar; alcanza con marcar una (decisión del PO).
+ * - Garantías (SCRUM-256, 09/12): ya no se marcan. Se adjuntan PDF (hasta 10, de
+ *   hasta 5 MB): al menos uno si el dueño exige alguna; si no, es opcional.
  * NOTA: el diseño dice que el teléfono y el email editados "se actualizan
  * también en el perfil"; no va (decisión del PO): quedan solo en la solicitud.
  *
  * Quién lo usa: `SolicitarAlquilerModal` (el `Form` y el envío son suyos).
  */
 import Image from 'next/image'
-import { Checkbox, Form, Input, InputNumber, Radio, Select } from 'antd'
-import { LockOutlined } from '@ant-design/icons'
+import { Checkbox, Form, Input, InputNumber, Radio, Select, Upload, type UploadFile } from 'antd'
+import { FilePdfOutlined, LockOutlined } from '@ant-design/icons'
 import type { GarantiaOfrecida, PreparacionSolicitud, PropiedadDetalle } from '@rentar/shared-types'
 import { MoneyAmount } from '@rentar/ui'
 import { Stepper } from '@/components/alta/CamposAlta'
+import { garantiasEnFrase } from '@/lib/catalogs/garantias'
 import type { ValoresSolicitud } from '@/lib/solicitudes/formulario'
 import {
   formatoTelefonoEnCampo,
-  GARANTIA_LABEL,
-  GARANTIA_OPTIONS,
+  GARANTIA_PDF_MAX_MB,
+  GARANTIAS_PDF_MAX,
   MASCOTAS_DETALLE_MAX,
   OCUPACION_OPTIONS,
   reglasAceptacion,
   reglasConvivientes,
   reglasDetalleMascotas,
   reglasEmailSolicitud,
-  reglasGarantias,
+  reglasGarantiasPdf,
   reglasIngresos,
   reglasTelefonoSolicitud,
   SOLICITUD_MENSAJE_MAX,
@@ -59,13 +60,6 @@ interface FormularioSolicitudProps {
 /** "1 solicitud pendiente en otra propiedad" / "3 solicitudes pendientes en otras propiedades". */
 function textoPendientes(cantidad: number): string {
   return cantidad === 1 ? 'Tenés 1 solicitud pendiente en otra propiedad.' : `Tenés ${cantidad} solicitudes pendientes en otras propiedades.`
-}
-
-/** "El dueño pide garantía propietaria o seguro de caución: marcá al menos una". */
-function textoGarantiasExigidas(exigidas: readonly GarantiaOfrecida[]): string {
-  const nombres = exigidas.map((garantia) => GARANTIA_LABEL[garantia].toLowerCase())
-  const lista = nombres.length > 1 ? `${nombres.slice(0, -1).join(', ')} o ${nombres[nombres.length - 1]}` : nombres[0]
-  return exigidas.length > 1 ? `El dueño pide ${lista}: marcá al menos una.` : `El dueño pide ${lista}: marcala para poder enviar.`
 }
 
 /** Un dato del perfil que no se edita (US-35: "no el nombre, apellido ni DNI"). */
@@ -185,37 +179,44 @@ export function FormularioSolicitud({ propiedad, perfil, exigidas, nombreDueno, 
         )}
       </section>
 
-      {/* ─── Garantía que ofrecés ─── */}
+      {/* ─── Garantías (SCRUM-256): PDF, ya no se marcan ─── */}
       <section className={styles.bloque}>
-        <h3 className={styles.bloqueTitulo}>Garantía que ofrecés</h3>
-        <p className={styles.help}>Podés marcar más de una. Los papeles se cargan recién cuando la solicitud se acepta.</p>
-        {exigidas.length > 0 && (
+        <h3 className={styles.bloqueTitulo}>Garantías</h3>
+        {exigidas.length > 0 ? (
           <p className={styles.exigidas} data-testid="solicitar-garantias-exigidas">
-            {textoGarantiasExigidas(exigidas)}
+            El dueño pide {garantiasEnFrase(exigidas)}. Adjuntá al menos un PDF con la garantía.
+          </p>
+        ) : (
+          <p className={styles.help} data-testid="solicitar-garantias-opcional">
+            El dueño no pide garantías. Si querés, podés adjuntar un PDF igual.
           </p>
         )}
-        <Form.Item name="garantias" rules={reglasGarantias(exigidas)} className={styles.sinLabel}>
-          <Checkbox.Group className={styles.garantias} disabled={deshabilitado}>
-            {GARANTIA_OPTIONS.map((opcion) => {
-              const exigida = exigidas.includes(opcion.value)
-              return (
-                <Checkbox key={opcion.value} value={opcion.value} className={`${styles.garantia} ${exigida ? styles.garantiaExigida : ''}`} data-testid={`solicitar-garantia-${opcion.value}`}>
-                  <span className={styles.garantiaTexto}>
-                    <span className={styles.garantiaTitulo}>
-                      {opcion.label}
-                      {exigida && (
-                        <span className={styles.garantiaBadge} data-testid="solicitar-garantia-exigida">
-                          La pide el dueño
-                        </span>
-                      )}
-                    </span>
-                    <span className={styles.garantiaAyuda}>{opcion.ayuda}</span>
-                  </span>
-                </Checkbox>
-              )
-            })}
-          </Checkbox.Group>
-        </Form.Item>
+        <p className={styles.help}>Si adjuntás más de una, contale en el mensaje cuál es cada una.</p>
+        <div data-testid="solicitar-garantias-pdf">
+          <Form.Item
+            name="garantiasPdf"
+            valuePropName="fileList"
+            getValueFromEvent={(evento: { fileList: UploadFile[] } | UploadFile[]) => (Array.isArray(evento) ? evento : evento.fileList)}
+            rules={reglasGarantiasPdf(exigidas)}
+            className={styles.sinLabel}
+          >
+            <Upload.Dragger
+              accept=".pdf,application/pdf"
+              multiple
+              maxCount={GARANTIAS_PDF_MAX}
+              // Se suben recién al enviar (`enviarSolicitud`): acá solo se eligen.
+              beforeUpload={() => false}
+              disabled={deshabilitado}
+            >
+              <p className={styles.subidaTitulo}>
+                <FilePdfOutlined aria-hidden="true" /> Arrastrá los PDF o tocá para elegirlos
+              </p>
+              <p className={styles.help}>
+                Hasta {GARANTIAS_PDF_MAX} archivos PDF, de hasta {GARANTIA_PDF_MAX_MB} MB cada uno.
+              </p>
+            </Upload.Dragger>
+          </Form.Item>
+        </div>
       </section>
 
       {/* ─── Mensaje al dueño (US-35: hasta 600, con contador en tiempo real) ─── */}

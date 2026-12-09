@@ -137,7 +137,7 @@ export const contratos: ContratoMock[] = [
       deposit: 385000,
       paymentTermDays: 10,
       adjustmentIndex: 'ICL',
-      adjustmentPeriod: 'semestral',
+      adjustmentPeriod: 6,
     },
     ultimoPaso: 3,
     // NOTA: el diseño fecha la aceptación el 14/09, pero en el elenco la
@@ -173,7 +173,7 @@ export const contratos: ContratoMock[] = [
       deposit: 240000,
       paymentTermDays: 10,
       adjustmentIndex: 'IPC',
-      adjustmentPeriod: 'semestral',
+      adjustmentPeriod: 6,
     },
     ultimoPaso: 3,
     createdAt: '2023-11-20T10:00:00',

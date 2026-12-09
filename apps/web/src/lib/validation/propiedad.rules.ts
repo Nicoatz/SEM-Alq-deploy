@@ -19,6 +19,7 @@ import type {
   EstadoPublicacionAlta,
   EstadoSolicitud,
   FotoNueva,
+  GarantiaOfrecida,
   MedioPagoConRecargo,
   PropertyType,
 } from '@rentar/shared-types'
@@ -62,6 +63,8 @@ export interface AltaValues {
   adjustmentIndex?: AdjustmentIndex | null
   depositMonths?: number | null
   contractMonths?: number | null
+  /** Garantías que exige (SCRUM-256); vacío = ninguna. */
+  requiredGuarantees: GarantiaOfrecida[]
 }
 
 /** Ubicación del piloto: RentAR opera solo en Córdoba Capital (Alta · 01). */
@@ -80,6 +83,7 @@ export const ALTA_VALORES_INICIALES: AltaValues = {
   photos: [],
   mainPhotoId: null,
   paymentMethods: [],
+  requiredGuarantees: [],
 }
 
 // ─── Límites ────────────────────────────────────────────────────────────
@@ -313,7 +317,7 @@ export const CAMPOS_POR_PASO: (keyof AltaValues)[][] = [
   ['type', 'street', 'streetNumber', 'floor', 'unit', 'neighborhoodSlug', 'city', 'province'],
   ['rooms', 'bedrooms', 'bathrooms', 'ageYears', 'totalAreaM2', 'coveredAreaM2', 'characteristics', 'description', 'status', 'availableFrom'],
   ['photos'],
-  ['priceMonthly', 'expenses', 'dailyInterestPct', 'graceDays', 'paymentMethods', 'adjustmentEveryMonths', 'adjustmentIndex', 'depositMonths', 'contractMonths'],
+  ['priceMonthly', 'expenses', 'dailyInterestPct', 'graceDays', 'paymentMethods', 'adjustmentEveryMonths', 'adjustmentIndex', 'depositMonths', 'contractMonths', 'requiredGuarantees'],
   [],
 ]
 

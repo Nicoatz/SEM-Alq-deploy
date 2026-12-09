@@ -67,7 +67,16 @@ export interface SolicitudMock {
    * inventan); lo guardan los rechazos hechos en el navegador.
    */
   rejectionMessage?: string | null
+  /**
+   * PDF de garantía que adjuntó (SCRUM-256): solo los datos del archivo. En
+   * mock no se guarda el contenido; todos se abren con el PDF de ejemplo
+   * (`MOCK_GARANTIA_PDF_URL`). Opcional: el elenco no adjunta ninguno.
+   */
+  guaranteePdfs?: { id: string; nombre: string; tamanoBytes: number; subidoEn: string }[]
 }
+
+/** El PDF de ejemplo con que se abren los PDF de garantía en modo mock (`public/mocks/`). */
+export const MOCK_GARANTIA_PDF_URL = '/mocks/garantia-ejemplo.pdf'
 
 /** Fecha y hora ISO de hace `cantidad` horas o minutos, según el reloj único (ver la NOTA de 0039 y 0040). */
 function haceDesdeAhora(cantidad: number, unidad: 'hour' | 'minute'): string {

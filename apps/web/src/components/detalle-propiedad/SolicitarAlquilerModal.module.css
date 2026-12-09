@@ -267,58 +267,14 @@
   color: var(--rentar-color-text-primary);
 }
 
-.garantias.garantias {
-  display: flex;
-  flex-direction: column;
-  gap: 0.5rem;
-  width: 100%;
-}
-
-.garantia.garantia {
-  align-items: flex-start;
-  width: 100%;
-  margin-inline-start: 0;
-  padding: 0.625rem 0.75rem;
-  border: 1px solid var(--rentar-color-border-hairline);
-  border-radius: var(--rentar-radius-md);
-}
-
-/* La exigida se señala (no se tilda sola: decisión del PO). */
-.garantiaExigida.garantiaExigida {
-  border-color: var(--rentar-status-warning-border);
-  background: var(--rentar-status-warning-bg);
-}
-
-.garantiaTexto {
-  display: flex;
-  flex-direction: column;
-  gap: 0.125rem;
-}
-
-.garantiaTitulo {
+/* SCRUM-256: la zona para adjuntar los PDF de garantía. */
+.subidaTitulo {
   display: inline-flex;
-  flex-wrap: wrap;
   align-items: center;
   gap: 0.5rem;
+  margin: 0 0 0.25rem;
   font-weight: 600;
-  color: var(--rentar-color-text-primary);
-}
-
-.garantiaBadge {
-  display: inline-flex;
-  align-items: center;
-  height: 1.375rem;
-  padding: 0 0.5rem;
-  border-radius: var(--rentar-radius-pill);
-  background: var(--rentar-color-bg-surface);
-  font-size: 0.75rem;
-  font-weight: 700;
-  color: var(--rentar-status-warning-ink);
-}
-
-.garantiaAyuda {
-  font-size: 0.8125rem;
-  color: var(--rentar-color-text-secondary);
+  color: var(--rentar-color-blue);
 }
 
 .pendientes {

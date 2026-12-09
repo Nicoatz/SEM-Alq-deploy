@@ -20,7 +20,7 @@
  * `apps/web/src/lib/contratos/*` y `apps/web/src/components/contratos/*`.
  */
 import type { AdjustmentIndex, MedioPagoConRecargo } from './propiedad'
-import type { GarantiaOfrecida } from './solicitud'
+import type { GarantiaOfrecida, GarantiaPdf } from './solicitud'
 import type { ContractStatus, SignatureStatus } from './status'
 
 /**
@@ -29,8 +29,13 @@ import type { ContractStatus, SignatureStatus } from './status'
  */
 export type IndiceContrato = 'sin_ajuste' | 'ICL' | 'IPC' | 'CAC'
 
-/** Cada cuánto se ajusta (US-05: "trimestral, semestral o anual"). */
-export type PeriodicidadAjuste = 'trimestral' | 'semestral' | 'anual'
+/**
+ * Cada cuántos meses se ajusta: un entero de 1 a 12.
+ * BUG-16 (SCRUM-258, 09/12): el contrato reutiliza el período que se cargó al
+ * publicar la propiedad, que US-01 permite de 1 a 12 meses. Antes eran solo
+ * "trimestral, semestral o anual" (3, 6 o 12).
+ */
+export type PeriodicidadAjuste = number
 
 /** Una de las dos partes que firman: el locador o el locatario (US-05, paso 1: solo lectura). */
 export interface ParteContrato {
@@ -129,8 +134,21 @@ export interface ContratoBorrador {
   propiedad: PropiedadDelContrato
   locador: ParteContrato
   locatario: ParteContrato
-  /** Garantías que el locatario ofreció en su solicitud (US-05, paso 1: como referencia). */
+  /**
+   * Garantías que el locatario marcó en su solicitud. Histórico: desde el
+   * 09/12 (SCRUM-256) no se marcan; solo las solicitudes viejas las traen.
+   */
   garantiasOfrecidas: GarantiaOfrecida[]
+  /** Garantías que exige la propiedad (SCRUM-256): se toman de la publicación, no se cargan acá. */
+  garantiasExigidas: GarantiaOfrecida[]
+  /** PDF de garantía que el locatario adjuntó a la solicitud y que pasan al contrato (SCRUM-256). */
+  garantiasPdf: GarantiaPdf[]
+  /**
+   * `true` si la propiedad exige "Garante con recibo de sueldo": solo entonces el
+   * contrato lleva garantes (al menos uno). Si no, no se pueden cargar (el back
+   * responde `FALTAN_GARANTES` o `GARANTES_NO_EXIGIDOS`).
+   */
+  requiereGarantes: boolean
   garantes: GaranteContrato[]
   condiciones: CondicionesNuevoContrato
   /** Paso en que quedó (0 a 3), para retomarlo (US-05: "un borrador se puede retomar desde el paso en que quedó"). */

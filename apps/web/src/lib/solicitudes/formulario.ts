@@ -15,7 +15,8 @@
  * Quién lo usa: `components/detalle-propiedad/SolicitarAlquilerModal.tsx` y
  * `FormularioSolicitud.tsx`.
  */
-import type { GarantiaOfrecida, OcupacionPostulante, PreparacionSolicitud, SolicitudNueva } from '@rentar/shared-types'
+import type { UploadFile } from 'antd'
+import type { OcupacionPostulante, PreparacionSolicitud, SolicitudNueva } from '@rentar/shared-types'
 import { aE164, CONVIVIENTES_MINIMO, telefonoParaPrecargar } from '@/lib/validation/solicitud.rules'
 
 /** Los campos del formulario, como los maneja antd `Form`. */
@@ -33,7 +34,11 @@ export interface ValoresSolicitud {
   convivientes: number
   mascotas: boolean
   detalleMascotas: string
-  garantias: GarantiaOfrecida[]
+  /**
+   * PDF de garantía elegidos (SCRUM-256), como los arma el `Upload` de antd:
+   * el `File` va en `originFileObj`. Se suben recién al enviar.
+   */
+  garantiasPdf: UploadFile[]
   mensaje: string
   acepto: boolean
 }
@@ -44,8 +49,7 @@ export interface ValoresSolicitud {
  *   solicitud). Sin teléfono, "+54 " para completar (decisión del PO).
  * - Ocupación "-" ("Prefiero no decirlo"), ingresos vacíos, 1 persona y "No" en
  *   mascotas: los valores por defecto que pide la US.
- * - Garantías y aceptación, sin tildar (decisión del PO: las exigidas se
- *   señalan, no se marcan solas).
+ * - Sin PDF de garantía y sin la aceptación tildada.
  * NOTA: el legajo del perfil ya no se precarga (salió de US-21 el 06/11):
  * situación, ingresos y garantías arrancan siempre con los valores de US-35.
  * Lo que se cambie en el modal no vuelve al perfil.
@@ -61,7 +65,7 @@ export function valoresIniciales(perfil: Pick<PreparacionSolicitud['perfil'], 'e
     convivientes: CONVIVIENTES_MINIMO,
     mascotas: false,
     detalleMascotas: '',
-    garantias: [],
+    garantiasPdf: [],
     mensaje: '',
     acepto: false,
   }
@@ -79,8 +83,14 @@ export function aSolicitudNueva(propertyId: string, valores: ValoresSolicitud): 
       residents: valores.convivientes,
       hasPets: valores.mascotas,
       petsDetail: valores.mascotas ? valores.detalleMascotas.trim() || null : null,
-      guarantees: valores.garantias,
+      // SCRUM-256: ya no se marcan garantías; van los PDF (ver `archivosDeGarantia`).
+      guarantees: [],
     },
     acceptedTerms: true,
   }
+}
+
+/** Los `File` de los PDF de garantía elegidos, para subirlos al enviar (SCRUM-256). */
+export function archivosDeGarantia(valores: Pick<ValoresSolicitud, 'garantiasPdf'>): File[] {
+  return valores.garantiasPdf.flatMap((item) => (item.originFileObj ? [item.originFileObj] : []))
 }

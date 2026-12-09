@@ -32,6 +32,7 @@ import { hrefBuscarEnBarrio } from '@/lib/search/busquedaParams'
 import { lineaMiSolicitud } from '@/lib/solicitudes/textos'
 import { MENSAJE_RECHAZO_LISTADO_MAX, truncar } from '@/lib/utils/truncar'
 import { puedeCancelarAceptada } from '@/services/solicitudes.service'
+import { ListaGarantiasPdf } from '@/components/garantias/ListaGarantiasPdf'
 import { puedeCancelar } from '@/lib/validation/solicitud.rules'
 import styles from './MisSolicitudes.module.css'
 
@@ -103,6 +104,8 @@ export function FilaMiSolicitud({ solicitud, onCancelar }: FilaMiSolicitudProps)
           {lineaMiSolicitud(solicitud, puedeCancelarAceptada)}
         </span>
         {solicitud.status === 'rechazada' && solicitud.rejectionMessage && <MotivoRechazo mensaje={solicitud.rejectionMessage} />}
+        {/* SCRUM-256: los PDF de garantía que adjuntó. */}
+        {solicitud.guaranteePdfs && solicitud.guaranteePdfs.length > 0 && <ListaGarantiasPdf pdfs={solicitud.guaranteePdfs} testIdPrefix="mis-solicitudes-garantias" />}
       </div>
       <div className={styles.actions}>
         {puedeCancelar(solicitud.status, 'postulante') && (

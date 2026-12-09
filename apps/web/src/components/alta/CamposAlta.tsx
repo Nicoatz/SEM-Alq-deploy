@@ -3,7 +3,7 @@
 /**
  * CamposAlta.tsx — los campos compuestos del alta (US-01) que no son un
  * input de antd directo: el contador con botones ±, las características
- * como chips, los medios de pago y las tarjetas de índice.
+ * como chips, los medios de pago, las garantías que exige y las tarjetas de índice.
  *
  * Todos siguen el contrato de antd `Form.Item` (`value` + `onChange`), así
  * se validan como cualquier otro campo.
@@ -14,9 +14,10 @@
  */
 import { Checkbox, Radio } from 'antd'
 import { MinusOutlined, PlusOutlined } from '@ant-design/icons'
-import type { AdjustmentIndex, CharacteristicKey, MedioPagoConRecargo, MedioPagoPreferido } from '@rentar/shared-types'
+import type { AdjustmentIndex, CharacteristicKey, GarantiaOfrecida, MedioPagoConRecargo, MedioPagoPreferido } from '@rentar/shared-types'
 import { IndexBadge } from '@rentar/ui'
 import { characteristicOptionsCarga } from '@/lib/catalogs/characteristics'
+import { GARANTIAS_EXIGIBLES } from '@/lib/catalogs/garantias'
 import { INDICE_INFO, MEDIOS_PAGO } from '@/lib/catalogs/propiedad'
 import styles from './Alta.module.css'
 
@@ -140,6 +141,51 @@ export function MediosPagoField({ value = [], onChange }: MediosPagoFieldProps) 
               </span>
             </Checkbox>
             <span className={actual ? styles.paymentOnLabel : styles.paymentOff}>{actual ? 'Habilitado' : 'No habilitado'}</span>
+          </div>
+        )
+      })}
+    </div>
+  )
+}
+
+// ─── Garantías que exige ───────────────────────────────────────────────
+
+interface GarantiasFieldProps {
+  value?: GarantiaOfrecida[]
+  onChange?: (value: GarantiaOfrecida[]) => void
+}
+
+/**
+ * SCRUM-256: "se debe indicar, al cargar o modificar la propiedad, qué
+ * garantías exige el locador". Opcional: sin ninguna, el postulante no está
+ * obligado a adjuntar un PDF. Mismas tarjetas que los medios de pago.
+ */
+export function GarantiasField({ value = [], onChange }: GarantiasFieldProps) {
+  function alternar(garantia: GarantiaOfrecida, activa: boolean): void {
+    const resto = value.filter((item) => item !== garantia)
+    const siguiente = activa ? [...resto, garantia] : resto
+    // Se conserva el orden del catálogo, no el del click.
+    onChange?.(GARANTIAS_EXIGIBLES.map((opcion) => opcion.value).filter((item) => siguiente.includes(item)))
+  }
+
+  return (
+    <div className={styles.paymentList} data-testid="alta-garantias">
+      {GARANTIAS_EXIGIBLES.map((opcion) => {
+        const exigida = value.includes(opcion.value)
+        return (
+          <div key={opcion.value} className={`${styles.paymentCard} ${exigida ? styles.paymentCardOn : ''}`} data-testid={`alta-garantia-${opcion.value}`}>
+            <Checkbox
+              checked={exigida}
+              onChange={(event) => alternar(opcion.value, event.target.checked)}
+              className={styles.paymentCheck}
+              data-testid={`alta-garantia-${opcion.value}-check`}
+            >
+              <span className={styles.paymentText}>
+                <span className={styles.paymentTitle}>{opcion.label}</span>
+                <span className={styles.paymentHelp}>{opcion.ayuda}</span>
+              </span>
+            </Checkbox>
+            <span className={exigida ? styles.paymentOnLabel : styles.paymentOff}>{exigida ? 'La pedís' : 'No la pedís'}</span>
           </div>
         )
       })}

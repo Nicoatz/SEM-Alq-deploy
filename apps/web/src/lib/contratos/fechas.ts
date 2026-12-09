@@ -14,11 +14,9 @@
 import dayjs from 'dayjs'
 import type { IndiceContrato, PeriodicidadAjuste } from '@rentar/shared-types'
 
-/** Meses entre un ajuste y el siguiente. */
-export const MESES_POR_PERIODO: Record<PeriodicidadAjuste, number> = {
-  trimestral: 3,
-  semestral: 6,
-  anual: 12,
+/** "cada mes" o "cada 4 meses": la periodicidad (meses entre un ajuste y el siguiente) en palabras. */
+export function textoCadaMeses(meses: PeriodicidadAjuste): string {
+  return meses === 1 ? 'cada mes' : `cada ${meses} meses`
 }
 
 /** US-05: el plazo de vencimiento, igual en todas las pantallas: "Vence a los 10 días de cada período". */
@@ -77,7 +75,7 @@ export function fechaFin(inicioIso: string | null, meses: number | null): string
  */
 export function cantidadAjustes(meses: number | null, indice: IndiceContrato, periodo: PeriodicidadAjuste | null): number {
   if (indice === 'sin_ajuste' || !periodo || !meses || !Number.isInteger(meses) || meses <= 0) return 0
-  return Math.floor((meses - 1) / MESES_POR_PERIODO[periodo])
+  return Math.floor((meses - 1) / periodo)
 }
 
 /**
@@ -87,7 +85,7 @@ export function cantidadAjustes(meses: number | null, indice: IndiceContrato, pe
  */
 export function fechaPrimerAjuste(inicioIso: string | null, meses: number | null, indice: IndiceContrato, periodo: PeriodicidadAjuste | null): string | null {
   if (!inicioIso || !periodo || cantidadAjustes(meses, indice, periodo) === 0) return null
-  return sumarMeses(inicioIso, MESES_POR_PERIODO[periodo]).format(ISO)
+  return sumarMeses(inicioIso, periodo).format(ISO)
 }
 
 /**
@@ -99,7 +97,7 @@ export function proximoAjuste(inicioIso: string | null, meses: number | null, in
   const total = cantidadAjustes(meses, indice, periodo)
   if (!inicioIso || !periodo || total === 0) return null
   for (let numero = 1; numero <= total; numero++) {
-    const fecha = sumarMeses(inicioIso, MESES_POR_PERIODO[periodo] * numero).format(ISO)
+    const fecha = sumarMeses(inicioIso, periodo * numero).format(ISO)
     if (fecha >= hoyIso) return fecha
   }
   return null

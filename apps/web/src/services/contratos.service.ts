@@ -41,7 +41,7 @@ import type {
 } from '@rentar/shared-types'
 import dayjs from 'dayjs'
 import { calendarioAjustes } from '@/lib/contratos/ajustes'
-import { fechaFin, MESES_POR_PERIODO } from '@/lib/contratos/fechas'
+import { fechaFin } from '@/lib/contratos/fechas'
 import type { AjusteDelCalendario, ContratoDetalleConAjustes, MiAlquilerConAjustes } from '@/lib/contratos/tipos'
 import { errorDeMotivoRechazo, normalizarMotivoRechazo } from '@/lib/contratos/firmas'
 import { ordenarAlquileres } from '@/lib/contratos/listado'
@@ -51,6 +51,8 @@ import { separarContratos } from '@/lib/contratos/propiedad'
 import { PLAZO_VENCIMIENTO_POR_DEFECTO, DURACION_POR_DEFECTO, errorParaEnviar } from '@/lib/contratos/validaciones'
 import { hoy } from '@/lib/utils/fechas'
 import { PLAZO_POR_CONTRATO, type ContratoMock, type FirmaMock, type FirmasMock, type PropiedadMock } from '@/lib/mocks'
+import { MOCK_GARANTIA_PDF_URL } from '@/lib/mocks/solicitudes.mock'
+import { exigeGarantes } from '@/lib/catalogs/garantias'
 import {
   ahoraIsoMock,
   aplicarFirmasDiferidasMock,
@@ -209,6 +211,10 @@ function borradorDeContratoMock(contrato: ContratoMock): ContratoBorrador {
     locador: parteDe(perfilMockDe(contrato.ownerId), contrato.ownerId),
     locatario: parteDe(contrato.tenantUserId ? perfilMockDe(contrato.tenantUserId) : null, contrato.tenantUserId ?? '', contrato.tenantName),
     garantiasOfrecidas: solicitud?.legajo?.guarantees ?? [],
+    // SCRUM-256: las exigidas, de la propiedad; los PDF, de la solicitud (en mock, con el PDF de ejemplo).
+    garantiasExigidas: propiedad.requiredGuarantees ?? [],
+    garantiasPdf: (solicitud?.guaranteePdfs ?? []).map((pdf) => ({ ...pdf, url: MOCK_GARANTIA_PDF_URL })),
+    requiereGarantes: exigeGarantes(propiedad.requiredGuarantees ?? []),
     garantes: contrato.garantes,
     condiciones: contrato.condiciones,
     ultimoPaso: contrato.ultimoPaso,
@@ -545,7 +551,7 @@ function estadoDeFirmaMock({ estado, firmadoEl, rechazadoEl, motivoRechazo }: Fi
 /** Cada cuántos meses ajusta un contrato de RentAR (`null` sin ajuste). */
 function cadaMesesDe(condiciones: ContratoBorrador['condiciones']): number | null {
   if (condiciones.adjustmentIndex === 'sin_ajuste' || !condiciones.adjustmentPeriod) return null
-  return MESES_POR_PERIODO[condiciones.adjustmentPeriod]
+  return condiciones.adjustmentPeriod
 }
 
 /** Plazo de vencimiento de un alquiler del elenco, en días; `null` si no tiene. */
@@ -592,6 +598,9 @@ function detalleDeAlquilerMock(propiedad: PropiedadMock): ContratoDetalleConAjus
     locador: parteDe(perfilMockDe(propiedad.ownerId), propiedad.ownerId),
     locatario: parteDe(rental.tenantUserId ? perfilMockDe(rental.tenantUserId) : null, rental.tenantUserId ?? '', rental.tenantName),
     garantiasOfrecidas: [],
+    garantiasExigidas: propiedad.requiredGuarantees ?? [],
+    garantiasPdf: [],
+    requiereGarantes: exigeGarantes(propiedad.requiredGuarantees ?? []),
     // US-27 (tanda 4): el depósito y los garantes, si el elenco los tiene (CT-2026-0148 y 0133).
     garantes: rental.guarantors ?? [],
     condiciones: {

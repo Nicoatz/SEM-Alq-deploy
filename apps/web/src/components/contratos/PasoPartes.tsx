@@ -7,9 +7,12 @@
  * - los datos del locador y del locatario (nombre, apellido, DNI, correo y
  *   teléfono) sin poder modificarlos;
  * - el acceso a la solicitud de origen;
- * - las garantías que el locatario ofreció en su solicitud, como referencia;
- * - hasta 3 garantes con nombre y apellido, DNI y correo (los tres
- *   obligatorios), con las validaciones de `lib/contratos/validaciones.ts`;
+ * - SCRUM-256 (09/12): las garantías que pide la publicación y los PDF que el
+ *   locatario adjuntó a la solicitud, de solo lectura (el locador no adjunta nada);
+ * - garantes solo si la publicación pide "Garante con recibo de sueldo": al
+ *   menos uno y hasta 3, con nombre y apellido, DNI y correo (los tres
+ *   obligatorios), con las validaciones de `lib/contratos/validaciones.ts`.
+ *   Un borrador viejo con garantes que ya no se piden los muestra para quitarlos;
  * - quitar un garante cargado.
  * US-07 (decisión del PO del 11/11): el garante firma, con un enlace temporal
  * que le pasa el locador desde el detalle del contrato (sin cuenta).
@@ -33,7 +36,8 @@ import { fechaCorta } from '@/lib/contratos/fechas'
 import { SOLICITUDES_ACEPTADAS_HREF } from '@/lib/contratos/rutas'
 import { dniParaMostrar, telefonoParaMostrar } from '@/lib/perfil/formato'
 import { iniciales } from '@/lib/utils/iniciales'
-import { GARANTIA_LABEL } from '@/lib/validation/solicitud.rules'
+import { ListaGarantiasPdf } from '@/components/garantias/ListaGarantiasPdf'
+import { GARANTIA_LABEL, garantiasEnFrase } from '@/lib/catalogs/garantias'
 import styles from './AltaContrato.module.css'
 
 /** Props de {@link PasoPartes}. */
@@ -111,52 +115,81 @@ export function PasoPartes({ borrador, onGarantesChange, mostrarErrores }: PasoP
         </div>
       </FormSection>
 
-      <FormSection
-        title="Garantes"
-        description={`Hasta ${GARANTES_MAX}. Cada garante firma el contrato con un enlace que le vas a pasar después de enviarlo. Podés enviar el contrato sin garantes.`}
-      >
-        <p className={styles.referencia} data-testid="contrato-garantias-ofrecidas">
-          {borrador.garantiasOfrecidas.length > 0
-            ? `En su solicitud, ${locatario.nombre || 'el locatario'} ofreció: ${borrador.garantiasOfrecidas.map((garantia) => GARANTIA_LABEL[garantia]).join(', ')}.`
-            : `En su solicitud, ${locatario.nombre || 'el locatario'} no indicó garantías.`}
+      {/* SCRUM-256: las garantías no se cargan acá: salen de la publicación y de la solicitud. */}
+      <FormSection title="Garantías" description="Salen de la publicación y de la solicitud: no tenés que adjuntar nada.">
+        <p className={styles.referencia} data-testid="contrato-garantias-exigidas">
+          {borrador.garantiasExigidas.length > 0
+            ? `Pediste ${garantiasEnFrase(borrador.garantiasExigidas, 'y')}.`
+            : 'La publicación no pide garantías.'}
         </p>
-
-        {garantes.map((garante, indice) => {
-          const otros = garantes.filter((otro) => otro.key !== garante.key)
-          const errores = mostrarErrores ? erroresGarante(garante, otros, partes) : {}
-          return (
-            <div key={garante.key} className={styles.garante} data-testid="contrato-garante">
-              <div className={styles.garanteHead}>
-                <span className={styles.garanteTitulo}>Garante {indice + 1}</span>
-                <Button type="text" danger icon={<DeleteOutlined />} onClick={() => quitar(garante.key)} data-testid="contrato-garante-quitar">
-                  Quitar
-                </Button>
-              </div>
-              <Form layout="vertical" component="div" requiredMark={false} className={styles.grid3}>
-                <Form.Item label="Nombre y apellido" validateStatus={errores.fullName ? 'error' : undefined} help={errores.fullName}>
-                  <Input value={garante.fullName} onChange={(evento) => cambiar(garante.key, 'fullName', evento.target.value)} maxLength={120} autoComplete="off" data-testid="contrato-garante-nombre" />
-                </Form.Item>
-                <Form.Item label="DNI" validateStatus={errores.dni ? 'error' : undefined} help={errores.dni ?? 'Sin puntos ni espacios.'}>
-                  <Input value={garante.dni} onChange={(evento) => cambiar(garante.key, 'dni', evento.target.value.trim())} inputMode="numeric" maxLength={10} autoComplete="off" data-testid="contrato-garante-dni" />
-                </Form.Item>
-                <Form.Item label="Correo electrónico" validateStatus={errores.email ? 'error' : undefined} help={errores.email}>
-                  <Input value={garante.email} onChange={(evento) => cambiar(garante.key, 'email', evento.target.value)} inputMode="email" autoComplete="off" data-testid="contrato-garante-email" />
-                </Form.Item>
-              </Form>
-            </div>
-          )
-        })}
-
-        {garantes.length < GARANTES_MAX ? (
-          <Button icon={<PlusOutlined />} onClick={agregar} className={styles.agregar} data-testid="contrato-garante-agregar">
-            {garantes.length === 0 ? 'Agregar un garante' : 'Agregar otro garante'}
-          </Button>
+        {borrador.garantiasPdf.length > 0 ? (
+          <ListaGarantiasPdf pdfs={borrador.garantiasPdf} testIdPrefix="contrato-garantias-pdf" />
         ) : (
-          <p className={styles.referencia} data-testid="contrato-garantes-maximo">
-            {MENSAJES_CONTRATO.garantesMaximo}
+          <p className={styles.referencia} data-testid="contrato-garantias-sin-pdf">
+            {locatario.nombre || 'El locatario'} no adjuntó PDF de garantía en su solicitud.
+          </p>
+        )}
+        {borrador.garantiasOfrecidas.length > 0 && (
+          <p className={styles.referencia} data-testid="contrato-garantias-ofrecidas">
+            {`En su solicitud, ${locatario.nombre || 'el locatario'} marcó: ${borrador.garantiasOfrecidas.map((garantia) => GARANTIA_LABEL[garantia]).join(', ')}.`}
           </p>
         )}
       </FormSection>
+
+      {/* SCRUM-256: garantes solo si la propiedad pide "Garante con recibo de sueldo" (y entonces, al menos uno). */}
+      {(borrador.requiereGarantes || garantes.length > 0) && (
+        <FormSection
+          title="Garantes"
+          description={
+            borrador.requiereGarantes
+              ? `La publicación pide garante con recibo de sueldo: cargá al menos uno y hasta ${GARANTES_MAX}. Cada garante firma el contrato con un enlace que le vas a pasar después de enviarlo.`
+              : 'La publicación no pide garante con recibo de sueldo.'
+          }
+        >
+          {!borrador.requiereGarantes && (
+            <p className={styles.referencia} data-testid="contrato-garantes-no-exigidos">
+              {MENSAJES_CONTRATO.garantesNoExigidos}
+            </p>
+          )}
+
+          {garantes.map((garante, indice) => {
+            const otros = garantes.filter((otro) => otro.key !== garante.key)
+            const errores = mostrarErrores ? erroresGarante(garante, otros, partes) : {}
+            return (
+              <div key={garante.key} className={styles.garante} data-testid="contrato-garante">
+                <div className={styles.garanteHead}>
+                  <span className={styles.garanteTitulo}>Garante {indice + 1}</span>
+                  <Button type="text" danger icon={<DeleteOutlined />} onClick={() => quitar(garante.key)} data-testid="contrato-garante-quitar">
+                    Quitar
+                  </Button>
+                </div>
+                <Form layout="vertical" component="div" requiredMark={false} className={styles.grid3}>
+                  <Form.Item label="Nombre y apellido" validateStatus={errores.fullName ? 'error' : undefined} help={errores.fullName}>
+                    <Input value={garante.fullName} onChange={(evento) => cambiar(garante.key, 'fullName', evento.target.value)} maxLength={120} autoComplete="off" data-testid="contrato-garante-nombre" />
+                  </Form.Item>
+                  <Form.Item label="DNI" validateStatus={errores.dni ? 'error' : undefined} help={errores.dni ?? 'Sin puntos ni espacios.'}>
+                    <Input value={garante.dni} onChange={(evento) => cambiar(garante.key, 'dni', evento.target.value.trim())} inputMode="numeric" maxLength={10} autoComplete="off" data-testid="contrato-garante-dni" />
+                  </Form.Item>
+                  <Form.Item label="Correo electrónico" validateStatus={errores.email ? 'error' : undefined} help={errores.email}>
+                    <Input value={garante.email} onChange={(evento) => cambiar(garante.key, 'email', evento.target.value)} inputMode="email" autoComplete="off" data-testid="contrato-garante-email" />
+                  </Form.Item>
+                </Form>
+              </div>
+            )
+          })}
+
+          {borrador.requiereGarantes &&
+            (garantes.length < GARANTES_MAX ? (
+              <Button icon={<PlusOutlined />} onClick={agregar} className={styles.agregar} data-testid="contrato-garante-agregar">
+                {garantes.length === 0 ? 'Agregar un garante' : 'Agregar otro garante'}
+              </Button>
+            ) : (
+              <p className={styles.referencia} data-testid="contrato-garantes-maximo">
+                {MENSAJES_CONTRATO.garantesMaximo}
+              </p>
+            ))}
+        </FormSection>
+      )}
     </div>
   )
 }

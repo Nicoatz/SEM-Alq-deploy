@@ -47,6 +47,17 @@ export interface CatalogoRef {
 }
 
 /**
+ * Un tipo de garantía como lo devuelve el back (`TipoGarantiaItem`, 872d821):
+ * en `garantias_exigidas` del detalle, `/mis-alquileres` y el contrato.
+ */
+export interface TipoGarantiaDto {
+  id: number
+  /** `propietaria`, `caucion`, `recibo_sueldo` u `otra`. */
+  codigo: string
+  nombre: string
+}
+
+/**
  * Un item de `GET /api/v1/inmuebles/disponibles` (existe). Copia de
  * `InmuebleDisponibleDTO` de `apps/api/src/dtos/inmueble.dto.ts`.
  * NOTA: `precio`, `expensas` e `indice_ajuste` salen del contrato del
@@ -157,6 +168,8 @@ export interface InmuebleDetalleResponse {
   fecha_disponible?: string | null
   tags: CatalogoRef[]
   servicio: { id: number; nombre: string; descripcion?: string | null } | null
+  /** Garantías que exige el locador (872d821, SCRUM-256); vacío = ninguna. */
+  garantias_exigidas?: TipoGarantiaDto[]
   fotos: Array<{ id: number; url: string; es_principal: boolean; orden: number | null }>
 }
 
@@ -188,7 +201,7 @@ export interface RegistrarUsuarioRequest {
 export type OcupacionDto = 'sin_informar' | 'relacion_dependencia' | 'monotributista' | 'autonoma' | 'estudiante' | 'jubilada'
 
 /** Garantía ofrecida o exigida, con los códigos que usa el back (`tipo_garantia`). */
-export type GarantiaDto = 'propietaria' | 'caucion' | 'otra'
+export type GarantiaDto = 'propietaria' | 'caucion' | 'recibo_sueldo' | 'otra'
 
 /**
  * Cuerpo de `POST /api/v1/solicitudes` (existe): `CrearSolicitudRequest` del
@@ -215,8 +228,16 @@ export interface CrearSolicitudRequest {
   mascotas: boolean
   /** Hasta 300 caracteres; `null` si no tiene mascotas. */
   detalle_mascotas: string | null
-  /** Al menos una de las que exige el inmueble, si exige alguna. */
-  garantias: GarantiaDto[]
+  /**
+   * Histórico: desde 872d821 el postulante no marca garantías y el back
+   * rechaza la lista si llega con algo. El front no lo manda.
+   */
+  garantias?: GarantiaDto[]
+  /**
+   * PDF de garantía ya subidos a `garantias-solicitud` (SCRUM-256): al menos
+   * uno si el inmueble exige garantías, hasta 10.
+   */
+  garantias_pdf?: { path: string; nombre: string }[]
   /** Siempre `true` desde el front (US-35: aceptación obligatoria). */
   acepta_condiciones: true
 }
@@ -291,6 +312,27 @@ export interface SolicitudResponse {
     detalle_mascotas: string | null
     garantias: GarantiaDto[]
   } | null
+  /** PDF de garantía adjuntos (872d821), con URL firmada que vence a los 5 minutos. */
+  garantias_pdf?: GarantiaPdfDto[]
+}
+
+/** Un PDF de garantía como lo manda el back (`GarantiaPdfResponse`, 872d821). */
+export interface GarantiaPdfDto {
+  id: number
+  nombre: string
+  tamano_bytes: number
+  subido_en: string
+  /** URL firmada: vence a los 5 minutos (`SEGUNDOS_URL_GARANTIA_PDF`). */
+  url: string
+}
+
+/** Respuesta de `POST /api/v1/solicitudes/garantias/url-subida` (872d821): dónde subir un PDF. */
+export interface UrlSubidaGarantiaResponse {
+  /** `<carpeta del usuario>/<uuid>.pdf` en el bucket `garantias-solicitud`. */
+  path: string
+  token: string
+  url_firmada: string
+  tamano_maximo_bytes: number
 }
 
 /** Query de `GET /solicitudes/mias` y `GET /solicitudes/recibidas` (existen). */
@@ -319,11 +361,12 @@ export interface SolicitudPreparacionResponse {
   situaciones_ocupacionales: { id: number; codigo: OcupacionDto; nombre: string }[]
   /** Catálogo de garantías. NOTA: el front no lo usa; tiene sus etiquetas (`GARANTIA_LABEL`). */
   garantias: { id: number; codigo: GarantiaDto; nombre: string }[]
-  /**
-   * Ids (de `garantias`) que exige el inmueble.
-   * TODO(db): el esquema no guarda las garantías exigidas: hoy llega siempre vacío.
-   */
+  /** Ids (de `garantias`) que exige el inmueble (872d821). */
   garantias_exigidas: number[]
+  /** Las exigidas con su código (872d821); incluye las que el catálogo ya no ofrece. */
+  garantias_exigidas_detalle?: { id: number; codigo: GarantiaDto; nombre: string }[]
+  /** `true` si exige alguna: hay que adjuntar al menos un PDF. */
+  requiere_garantia_pdf?: boolean
   /** NOTA: el front no lo usa: arma los suyos con `valoresIniciales` (mismos valores por defecto). */
   valores_iniciales: {
     telefono: string
@@ -378,6 +421,8 @@ export interface MisAlquileresDetalleResponse {
   fecha_disponible: string | null
   /** Fecha ISO de alta de la publicación. */
   fecha_publicacion: string | null
+  /** Ids de `tipo_garantia` que exige (872d821, SCRUM-256); vacío = ninguna. */
+  garantias_exigidas?: number[]
   /** Ids de `tags_inmueble`. */
   tags: number[]
   /**
@@ -447,6 +492,8 @@ export interface UpdateInmueblePayload {
   fecha_disponible?: string | null
   fotos?: CreateFotoPayload[]
   tags?: number[]
+  /** Lista COMPLETA de ids de `tipo_garantia` que exige (`[]` = ninguna). El back la reemplaza (872d821). */
+  garantias_exigidas?: number[]
 }
 
 // ─── Perfil (US-20, US-21) ──────────────────────────────────────────────
@@ -519,8 +566,13 @@ export type EstadoContratoDto = 'borrador' | 'pendiente_firma' | 'vigente' | 'fi
 /** Índice del contrato (propuesto). `sin_ajuste` en lugar de `indice_aumento` en `NULL`. */
 export type IndiceContratoDto = 'sin_ajuste' | 'ICL' | 'IPC' | 'CAC'
 
-/** Periodicidad del ajuste (propuesto; hoy `frecuencia_ajuste` es texto libre). */
-export type PeriodicidadDto = 'trimestral' | 'semestral' | 'anual'
+/**
+ * Periodicidad del ajuste: texto, el mismo que guarda el alta de la propiedad
+ * ("Mensual", "Bimestral", "Trimestral", "Cuatrimestral", "Semestral", "Anual"
+ * o "N meses", de 1 a 12). Desde 153aea5 (09/12, BUG-16) el borrador acepta
+ * cualquiera de esos (`frecuencia-ajuste.validacion.ts#mesesDeFrecuenciaAjuste`).
+ */
+export type PeriodicidadDto = string
 
 /** La dirección del inmueble, como la manda `/solicitudes`. */
 /** El contrato en PDF. `url` es firmada y vence a los 5 minutos. Copia de `ContratoPdfResponse` del back. */
@@ -613,8 +665,14 @@ export interface ContratoBorradorApiResponse {
   inmueble: { id: number; direccion: string; numero: number; piso: string | null; barrio: string; precio_publicado: number }
   locador: ParteApiDto | null
   locatario: ParteApiDto | null
-  /** Nombres de `tipo_garantia` ("garantía propietaria"), no códigos. */
+  /** Nombres de `tipo_garantia` ("garantía propietaria"), no códigos. Histórico (SCRUM-256). */
   garantias_ofrecidas: string[]
+  /** Garantías que exige la propiedad (872d821). */
+  garantias_exigidas?: TipoGarantiaDto[]
+  /** PDF de garantía de la solicitud, asociados al contrato (872d821); URL firmada de 5 minutos. */
+  garantias_pdf?: GarantiaPdfDto[]
+  /** `true` solo si la propiedad exige "Garante con recibo de sueldo" (872d821). */
+  requiere_garantes?: boolean
   garantes: GaranteApiDto[]
   condiciones: {
     fecha_inicio_contrato: string | null
@@ -675,6 +733,12 @@ export interface RegistrarPdfRequest {
 
 /** Respuesta de `GET /contratos/:id/detalle` (existe, US-42). Copia de `ContratoDetalleResponse` del back. */
 export interface ContratoDetalleApiResponse {
+  /** Garantías que exige la propiedad (872d821). */
+  garantias_exigidas?: TipoGarantiaDto[]
+  /** PDF de garantía asociados al contrato (872d821); URL firmada de 5 minutos. */
+  garantias_pdf?: GarantiaPdfDto[]
+  /** `true` solo si la propiedad exige "Garante con recibo de sueldo" (872d821). */
+  requiere_garantes?: boolean
   id: number
   codigo: string | null
   estado: 'pendiente_firma' | 'vigente' | 'finalizado'
@@ -869,6 +933,10 @@ export interface AlquilerLocatarioItemResponse {
 
 /** `GET /alquileres-locatario/:idContrato`: la fila más lo de la ficha. Sin cláusulas. */
 export interface AlquilerLocatarioDetalleResponse extends AlquilerLocatarioItemResponse {
+  /** Garantías que exige la propiedad (872d821). */
+  garantias_exigidas?: TipoGarantiaDto[]
+  /** PDF de garantía asociados al contrato (872d821); URL firmada de 5 minutos. */
+  garantias_pdf?: GarantiaPdfDto[]
   /** Plazo en días desde que el monto está disponible (no un día fijo del mes). */
   dias_para_vencimiento: number | null
   fecha_proximo_vencimiento_pago: string | null

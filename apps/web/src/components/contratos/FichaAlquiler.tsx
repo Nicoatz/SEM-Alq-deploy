@@ -30,6 +30,8 @@ import { Button } from 'antd'
 import { HomeOutlined } from '@ant-design/icons'
 import type { ContratoDetalle } from '@rentar/shared-types'
 import { DetailList, IndexBadge, MoneyAmount, StatusTag, formatARS } from '@rentar/ui'
+import { ListaGarantiasPdf } from '@/components/garantias/ListaGarantiasPdf'
+import { listaGarantias } from '@/lib/catalogs/garantias'
 import { MEDIO_PAGO_CORTO } from '@/lib/catalogs/propiedad'
 import { fechaCorta, textoPlazo } from '@/lib/contratos/fechas'
 import { fechaDesdeHoy, loQueViene, textoFaltan } from '@/lib/contratos/loQueViene'
@@ -206,6 +208,21 @@ export function CondicionesAlquiler({ contrato }: FichaProps) {
               </span>
             ))}
           </span>
+        ),
+    },
+    {
+      // SCRUM-256: lo que pidió la publicación y los PDF que el locatario adjuntó a la solicitud.
+      label: 'Garantías',
+      value:
+        contrato.garantiasPdf.length > 0 ? (
+          <span className={styles.valorCompuesto}>
+            {contrato.garantiasExigidas.length > 0 && <span>{listaGarantias(contrato.garantiasExigidas)}</span>}
+            <ListaGarantiasPdf pdfs={contrato.garantiasPdf} testIdPrefix="mi-alquiler-garantias" />
+          </span>
+        ) : contrato.garantiasExigidas.length > 0 ? (
+          `${listaGarantias(contrato.garantiasExigidas)} · sin PDF adjunto`
+        ) : (
+          'No se pidieron'
         ),
     },
   ]
