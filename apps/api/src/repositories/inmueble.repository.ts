@@ -305,8 +305,8 @@ async eliminarLogicamente(
       : 1;
     const requestedLimit = filtros?.limit && Number.isSafeInteger(filtros.limit) && filtros.limit > 0
       ? filtros.limit
-      : 10;
-    const limit = Math.min(requestedLimit, 10);
+      : 9;
+    const limit = Math.min(requestedLimit, 9);
     const supabase = getSupabaseAdmin();
 
     let propertyIdsForTags: number[] | undefined;
@@ -421,7 +421,9 @@ async eliminarLogicamente(
     } else if (filtros?.orden === 'm2') {
       query = query.order('m2_totales', { ascending });
     } else if (filtros?.orden === 'recientes') {
-      query = query.order('publicado_en', { ascending: false });
+      // Los registros históricos pueden tener publicado_en NULL. Los ubicamos al final,
+      // con id descendente como desempate dentro de este bloque.
+      query = query.order('publicado_en', { ascending: false, nullsFirst: false });
     }
 
     const from = (page - 1) * limit;

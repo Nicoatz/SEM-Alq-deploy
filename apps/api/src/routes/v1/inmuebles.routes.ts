@@ -96,8 +96,8 @@ router.get("/", inmuebleController.getAll.bind(inmuebleController));
  *         schema:
  *           type: integer
  *           minimum: 1
- *           default: 10
- *         description: Cantidad de resultados por página.
+ *           default: 9
+ *         description: Cantidad de resultados por página. Máximo 999.999.999; el backend devuelve hasta 9.
  *
  *       - in: query
  *         name: orden

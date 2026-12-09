@@ -43,6 +43,24 @@ describe('ReporteCobroService', () => {
       .toEqual({ tipo: 'anio_actual', desde: '2026-01', hasta: '2026-09' });
   });
 
+  it('rechaza fechas posteriores al mes actual en rangos personalizados', () => {
+    const service = new ReporteCobroService(makeRepository([]), () => new Date('2026-09-10T15:00:00.000Z'));
+
+    expect(() => service.normalizarRango(
+      { rango: 'personalizado', desde: '2026-09', hasta: '2026-10' },
+      new Date('2026-09-10T15:00:00.000Z')
+    )).toThrow('El rango personalizado no puede incluir fechas posteriores al mes actual.');
+  });
+
+  it('permite seleccionar el mes actual como fin del rango personalizado', () => {
+    const service = new ReporteCobroService(makeRepository([]), () => new Date('2026-09-10T15:00:00.000Z'));
+
+    expect(service.normalizarRango(
+      { rango: 'personalizado', desde: '2026-08', hasta: '2026-09' },
+      new Date('2026-09-10T15:00:00.000Z')
+    )).toEqual({ tipo: 'personalizado', desde: '2026-08', hasta: '2026-09' });
+  });
+
   it('omite y registra períodos inconsistentes sin cancelar el reporte', async () => {
     const repository = makeRepository([
       makeRecord({ id_periodo: 10, periodo: '2026-09' }),

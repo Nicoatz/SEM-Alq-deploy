@@ -10,7 +10,8 @@ describe('cálculo de ajustes por índice', () => {
     const historico: IclHistorico[] = [
       { fecha: '14/01/2026', valor: 10 },
       { fecha: '15/01/2026', valor: 10.1 },
-      { fecha: '14/04/2026', valor: 11 }
+      { fecha: '05/01/2026', valor: 10.1 },
+      { fecha: '05/04/2026', valor: 11 }
     ];
 
     expect(calcularAjusteIcl(100000, '2026-01-15', '2026-04-15', historico)).toEqual({

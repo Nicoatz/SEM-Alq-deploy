@@ -35,6 +35,7 @@
   "schedules": {
     "aplicar-ajustes-indices": {
       "schedule": "0 9 * * *",
+      "timezone": "America/Argentina/Buenos_Aires",
       "path": "/api/v1/tareas/aplicar-ajustes-indices",
       "requestMethod": "GET"
     }

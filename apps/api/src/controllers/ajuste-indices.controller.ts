@@ -16,10 +16,16 @@ export class AjusteIndicesController {
         contratosRevisados: resultado.contratosRevisados,
         ajustesAplicados: resultado.ajustesAplicados,
         sinDatosIndice: resultado.sinDatosIndice,
+        pendientesVentana: resultado.pendientesVentana.length,
         errores: resultado.errores.length
       });
-      res.status(resultado.errores.length > 0 ? 500 : 200).json({
-        success: resultado.errores.length === 0,
+      const requiereAviso = resultado.sinDatosIndice > 0 || resultado.pendientesVentana.length > 0;
+      const statusCode = resultado.errores.length > 0 ? 500 : requiereAviso ? 409 : 200;
+      res.status(statusCode).json({
+        success: resultado.errores.length === 0 && !requiereAviso,
+        error: requiereAviso
+          ? 'Algunos ajustes todavía no pueden calcularse: faltan índices publicados o quedan dentro de la ventana de diez días.'
+          : undefined,
         data: resultado
       });
     } catch {

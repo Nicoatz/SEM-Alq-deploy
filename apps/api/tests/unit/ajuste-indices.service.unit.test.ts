@@ -36,9 +36,9 @@ describe('AjusteIndicesService', () => {
   it('reconcilia en orden dos ajustes ICL omitidos por fechas efectivas', async () => {
     const { repository, service } = crearService({
       icl: [
-        { fecha: '15/09/2025', valor: 10 },
-        { fecha: '15/12/2025', valor: 12 },
-        { fecha: '15/03/2026', valor: 13.2 }
+        { fecha: '05/09/2025', valor: 10 },
+        { fecha: '05/12/2025', valor: 12 },
+        { fecha: '05/03/2026', valor: 13.2 }
       ],
       ipc: []
     });
@@ -49,6 +49,7 @@ describe('AjusteIndicesService', () => {
       contratosRevisados: 1,
       ajustesAplicados: 2,
       sinDatosIndice: 0,
+      pendientesVentana: [12],
       errores: []
     });
     expect(repository.aplicar.mock.calls.map(([ajuste]) => ajuste)).toEqual([
@@ -95,6 +96,27 @@ describe('AjusteIndicesService', () => {
     const resultado = await service.aplicarPendientes();
 
     expect(resultado.sinDatosIndice).toBe(1);
+    expect(repository.aplicar).not.toHaveBeenCalled();
+  });
+
+  it('no persiste ni calcula un ajuste antes de diez días de su fecha efectiva', async () => {
+    const ipcContrato = { ...contrato, fechaInicio: '2026-05-15', indiceId: 1 };
+    const repository = {
+      listarVigentesConIndice: jest.fn().mockResolvedValue([ipcContrato]),
+      aplicar: jest.fn().mockResolvedValue(true)
+    } satisfies IAjusteContratoRepository & {
+      listarVigentesConIndice: jest.Mock;
+      aplicar: jest.Mock;
+    };
+    const fuenteIndices: IFuenteIndices = {
+      obtenerHistoricos: async () => ({ icl: [], ipc: [] })
+    };
+    const service = new AjusteIndicesService(repository, fuenteIndices, () => '2026-05-10');
+
+    const resultado = await service.aplicarPendientes();
+
+    expect(resultado.pendientesVentana).toEqual([12]);
+    expect(resultado.ajustesAplicados).toBe(0);
     expect(repository.aplicar).not.toHaveBeenCalled();
   });
 });
