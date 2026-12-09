@@ -6,7 +6,8 @@ import {
   FiltrosMisSolicitudesDTO,
   RechazarSolicitudRequest,
   SolicitudPreparacionResponse,
-  SolicitudResponse
+  SolicitudResponse,
+  UrlSubidaGarantiaPdfResponse
 } from '../dtos';
 import { AuthenticatedUser } from '../gateway/middlewares/auth.middleware';
 import { solicitudService } from '../services/solicitud.service';
@@ -191,6 +192,24 @@ export class SolicitudController {
         success: true,
         message: 'Datos para la solicitud obtenidos exitosamente.',
         data: datos
+      });
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  async urlSubidaGarantiaPdf(
+    req: Request,
+    res: Response<ApiResponse<UrlSubidaGarantiaPdfResponse>>,
+    next: NextFunction
+  ): Promise<void> {
+    try {
+      const user = (req as any).user as AuthenticatedUser;
+      const url = await solicitudService.urlSubidaGarantiaPdf(user);
+
+      res.status(200).json({
+        success: true,
+        data: url
       });
     } catch (error) {
       next(error);

@@ -298,14 +298,25 @@ router.patch(
  *                             type: integer
  *                           codigo:
  *                             type: string
- *                             enum: [propietaria, caucion, otra]
+ *                             enum: [propietaria, caucion, recibo_sueldo, otra]
  *                           nombre:
  *                             type: string
  *                     garantias_exigidas:
  *                       type: array
  *                       items:
  *                         type: integer
- *                       description: IDs de garantías exigidas por el inmueble. Actualmente vacío hasta persistir esa relación.
+ *                       description: IDs de garantías exigidas por el inmueble.
+ *                     garantias_exigidas_detalle:
+ *                       type: array
+ *                       items:
+ *                         type: object
+ *                         properties:
+ *                           id: { type: integer }
+ *                           codigo: { type: string, enum: [propietaria, caucion, recibo_sueldo, otra] }
+ *                           nombre: { type: string }
+ *                     requiere_garantia_pdf:
+ *                       type: boolean
+ *                       description: true si el inmueble exige al menos una garantía (obliga a adjuntar >= 1 PDF).
  *                     valores_iniciales:
  *                       type: object
  *                       properties:
@@ -355,6 +366,31 @@ router.get(
 
 /**
  * @openapi
+ * /api/v1/solicitudes/garantias/url-subida:
+ *   post:
+ *     summary: Obtener URL firmada para subir un PDF de garantía de solicitud
+ *     description: >
+ *       Devuelve una URL firmada y un token para que el navegador suba un PDF de garantía directo
+ *       al bucket privado `garantias-solicitud` (hasta 5 MB). Luego los `{ path, nombre }`
+ *       se envían en `garantias_pdf` al crear la solicitud (`POST /api/v1/solicitudes`).
+ *     tags:
+ *       - Solicitudes
+ *     security:
+ *       - bearerAuth: []
+ *     responses:
+ *       200:
+ *         description: Datos de subida (`path`, `token`, `url_firmada`, `tamano_maximo_bytes`).
+ *       401:
+ *         description: No autorizado.
+ */
+router.post(
+  '/garantias/url-subida',
+  authenticateGateway,
+  solicitudController.urlSubidaGarantiaPdf.bind(solicitudController)
+);
+
+/**
+ * @openapi
  * /api/v1/solicitudes:
  *   post:
  *     summary: Enviar una solicitud de alquiler
@@ -378,7 +414,6 @@ router.get(
  *               - convivientes
  *               - mascotas
  *               - detalle_mascotas
- *               - garantias
  *               - acepta_condiciones
  *             properties:
  *               id_inmueble:
@@ -417,12 +452,15 @@ router.get(
  *                 maxLength: 300
  *                 nullable: true
  *                 example: "Tengo 1 perro mediano."
- *               garantias:
+ *               garantias_pdf:
  *                 type: array
+ *                 description: PDFs de garantía subidos a `garantias-solicitud`. Obligatorio al menos uno si la propiedad exige garantías; opcional si no exige.
  *                 items:
- *                   type: string
- *                   enum: [propietaria, caucion, otra]
- *                 example: [propietaria, caucion]
+ *                   type: object
+ *                   required: [path, nombre]
+ *                   properties:
+ *                     path: { type: string }
+ *                     nombre: { type: string }
  *               acepta_condiciones:
  *                 type: boolean
  *                 example: true

@@ -46,6 +46,14 @@ export function validarContratoCompleto(contrato: ContratoBorradorResponse, hoy:
     fallar('El contrato no tiene cargados al locador y al locatario.', 'FALTAN_PARTES');
   }
 
+  // Paso 1: garantes personales solo si el locador exigió "Garante con recibo de sueldo".
+  if (contrato.requiere_garantes && contrato.garantes.length === 0) {
+    fallar('Debés indicar al menos un garante con recibo de sueldo.', 'FALTAN_GARANTES');
+  }
+  if (!contrato.requiere_garantes && contrato.garantes.length > 0) {
+    fallar('Esta propiedad no exige garantes con recibo de sueldo.', 'GARANTES_NO_EXIGIDOS');
+  }
+
   // Paso 2: condiciones.
   if (!condiciones.fecha_inicio_contrato) {
     fallar('Indicá la fecha de inicio del contrato.', 'FALTAN_CONDICIONES');

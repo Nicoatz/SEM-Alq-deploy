@@ -1,11 +1,12 @@
+import type { GarantiaPdfResponse } from './solicitud.dto';
+
 export type {
   Contrato as ContratoDTO,
-  CreateContratoCondicionesPayload as CreateContratoCondicionesDTO
+  CreateContratoCondicionesPayload as CreateContratoCondicionesDTO,
+  TipoGarantiaItem as TipoGarantiaItemDTO,
 } from '@rentar/shared-types';
 
 // ─── US-05: borrador del contrato ───
-
-export type PeriodicidadAjuste = 'trimestral' | 'semestral' | 'anual';
 
 /** Garante: dato del contrato, no es usuario de la plataforma (US-05, paso 1). */
 export interface GaranteRequest {
@@ -26,7 +27,7 @@ export interface CondicionesBorradorRequest {
   dias_para_vencimiento?: number | null;
   /** `null` = "Sin ajuste". */
   indice_aumento?: number | null;
-  frecuencia_ajuste?: PeriodicidadAjuste | null;
+  frecuencia_ajuste?: string | null;
 }
 
 /**
@@ -217,8 +218,14 @@ export interface ContratoBorradorResponse {
   };
   locador: ParteContratoResponse | null;
   locatario: ParteContratoResponse | null;
-  /** Garantías que el locatario ofreció en su solicitud (solo referencia). */
+  /** Garantías que el locatario ofreció en su solicitud (compatibilidad histórica). */
   garantias_ofrecidas: string[];
+  /** Garantías exigidas por el locador al publicar/modificar la propiedad. */
+  garantias_exigidas: { id: number; codigo: string; nombre: string }[];
+  /** PDFs de garantías adjuntos en la solicitud y asociados al contrato. */
+  garantias_pdf: GarantiaPdfResponse[];
+  /** `true` únicamente si la propiedad exige "Garante con recibo de sueldo". */
+  requiere_garantes: boolean;
   garantes: GaranteResponse[];
   condiciones: {
     fecha_inicio_contrato: string | null;
@@ -300,6 +307,12 @@ export interface ContratoDetalleResponse {
   };
   locador: ParteContratoResponse | null;
   locatario: ParteContratoResponse | null;
+  /** Garantías exigidas por la propiedad. */
+  garantias_exigidas: { id: number; codigo: string; nombre: string }[];
+  /** PDFs de garantías asociados al contrato desde la solicitud. */
+  garantias_pdf: GarantiaPdfResponse[];
+  /** `true` únicamente si la propiedad exige "Garante con recibo de sueldo". */
+  requiere_garantes: boolean;
   /** Garantes: nombre, apellido, DNI y correo (sin teléfono). */
   garantes: GaranteResponse[];
   condiciones: {

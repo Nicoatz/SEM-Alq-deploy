@@ -9,6 +9,7 @@ import {
   FiltrosMisAlquileresDTO,
   FiltrosInmueblesDisponiblesDTO,
   InmueblesDisponiblesResultadoDTO,
+  TipoGarantiaItemDTO,
 } from '../dtos';
 import {
   IInmuebleRepository,
@@ -21,6 +22,7 @@ import {
   contratoRepository,
 } from '../repositories/contrato.repository';
 import { lookupRepository } from '../repositories/lookup.repository';
+import { mesesDeFrecuenciaAjuste } from './frecuencia-ajuste.validacion';
 import { validarNumeroEndpoint } from '../validation/numeros.validacion';
 
 export class InmuebleService {
@@ -31,6 +33,10 @@ export class InmuebleService {
 
   async findAll(): Promise<InmuebleDTO[]> {
     return await this.inmRepo.findAll();
+  }
+
+  async getGarantiasCatalogo(): Promise<TipoGarantiaItemDTO[]> {
+    return await lookupRepository.getAllGarantias(true);
   }
 
   async getById(id: number): Promise<InmuebleDetalleDTO | null> {
@@ -47,6 +53,7 @@ export class InmuebleService {
     const contrato = await this.contRepo.findOfertaByInmuebleId(inmueble.id);
     const fotos = await this.inmRepo.getFotosByInmuebleId(inmueble.id);
     const tags = await this.inmRepo.getTagsByInmuebleId(inmueble.id);
+    const garantiasExigidas = await this.inmRepo.getGarantiasExigidasByInmuebleId(inmueble.id);
 
     const indiceAjuste = contrato?.indice_aumento ? await lookupRepository.getTipoIndiceById(contrato.indice_aumento): null;
 
@@ -92,6 +99,8 @@ export class InmuebleService {
 
       tags,
 
+      garantias_exigidas: garantiasExigidas,
+
       servicio: servicioObj
         ? {
             id: servicioObj.id,
@@ -132,6 +141,11 @@ export class InmuebleService {
       const tags = (inmueble.inmueble_x_tag ?? [])
         .map(relacion => relacion.tags_inmueble)
         .filter((tag): tag is { id: number; descripcion: string } => Boolean(tag));
+
+      const garantiasExigidas = (inmueble.inmueble_x_garantia ?? [])
+        .map(relacion => relacion.tipo_garantia)
+        .filter((garantia): garantia is TipoGarantiaItemDTO => Boolean(garantia))
+        .sort((a, b) => a.id - b.id);
 
       const indiceAjuste = contrato?.tipo_indice ?? null;
 
@@ -184,6 +198,8 @@ export class InmuebleService {
           descripcion: tag.descripcion
         })),
 
+        garantias_exigidas: garantiasExigidas,
+
         foto_principal: fotoPrincipal
       });
     }
@@ -229,13 +245,48 @@ export class InmuebleService {
       throw error;
     }
 
-    const datosActualizables = data;
+    const datosActualizables: UpdateInmuebleDTO = data.garantias_exigidas !== undefined
+      ? {
+          ...data,
+          garantias_exigidas: await this.validarGarantiasExigidas(data.garantias_exigidas)
+        }
+      : data;
 
     return await this.inmRepo.actualizarPropiedadCompleta(
       id,
       idLocador,
       datosActualizables
     );
+  }
+
+  private async validarGarantiasExigidas(garantias: unknown): Promise<number[]> {
+    if (!Array.isArray(garantias)) {
+      const error = new Error('Las garantías exigidas deben enviarse como una lista.');
+      Object.assign(error, { statusCode: 400 });
+      throw error;
+    }
+
+    const ids: number[] = [];
+    for (const item of garantias) {
+      if (typeof item !== 'number' || !Number.isInteger(item) || item < 1) {
+        const error = new Error('Cada garantía exigida debe ser un identificador numérico entero positivo.');
+        Object.assign(error, { statusCode: 400 });
+        throw error;
+      }
+      ids.push(item);
+    }
+
+    const unicos = [...new Set(ids)];
+    if (unicos.length === 0) return [];
+
+    const existentes = await lookupRepository.getGarantiasByIds(unicos, true);
+    if (existentes.length !== unicos.length) {
+      const error = new Error('Alguna garantía exigida no existe.');
+      Object.assign(error, { statusCode: 400 });
+      throw error;
+    }
+
+    return unicos;
   }
 
   async cambiarEstadoPublicacion(
@@ -368,6 +419,20 @@ export class InmuebleService {
       throw new Error('Se debe indicar el monto de las expensas de la propiedad.');
     }
 
+    const indiceAjuste = data.condiciones_contrato.indice_aumento;
+    const frecuenciaAjuste = data.condiciones_contrato.frecuencia_ajuste;
+    if (indiceAjuste !== undefined && indiceAjuste !== null) {
+      if (mesesDeFrecuenciaAjuste(frecuenciaAjuste) === null) {
+        const error = new Error('La frecuencia de actualización debe ser de 1 a 12 meses.');
+        Object.assign(error, { statusCode: 400 });
+        throw error;
+      }
+    } else if (frecuenciaAjuste !== undefined && frecuenciaAjuste !== null) {
+      const error = new Error('No se puede indicar una frecuencia de actualización sin índice.');
+      Object.assign(error, { statusCode: 400 });
+      throw error;
+    }
+
     if (
       data.condiciones_contrato.interes_por_dia !== undefined &&
       data.condiciones_contrato.interes_por_dia !== null &&
@@ -404,6 +469,10 @@ export class InmuebleService {
       if (foto.peso_kb > 350) {
         throw new Error('Las fotos no deben superar los 350kb de peso.');
       }
+    }
+
+    if (data.garantias_exigidas !== undefined) {
+      data.garantias_exigidas = await this.validarGarantiasExigidas(data.garantias_exigidas);
     }
   }
 

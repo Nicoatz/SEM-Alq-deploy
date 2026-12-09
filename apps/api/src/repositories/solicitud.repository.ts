@@ -4,10 +4,35 @@ import type {
   SolicitudDTO,
   SolicitudResponse,
   TipoGarantiaDTO,
+  TipoGarantiaItemDTO,
+  GarantiaCodigo,
+  GarantiaPdfResponse,
   FiltrosMisSolicitudesDTO
 } from '../dtos';
 
 import { getSupabaseAdmin } from '../config/supabase';
+import {
+  BUCKET_GARANTIAS_SOLICITUD,
+  MAX_GARANTIA_PDF_BYTES,
+} from '../services/garantia-pdf.validacion';
+import {
+  FilaGarantiaPdf,
+  firmarUrlsGarantiasPdf,
+  getGarantiasExigidasByInmuebleId,
+} from './garantia.helper';
+
+export interface GarantiaPdfCreateMetadata {
+  storage_path: string;
+  nombre_original: string;
+  tamano_bytes: number;
+  formato: string;
+  sha256: string;
+}
+
+export type ArchivoGarantiaDescargado =
+  | { estado: 'ok'; archivo: Buffer }
+  | { estado: 'no_encontrado' }
+  | { estado: 'demasiado_grande' };
 
 export type CreateSolicitudEntity = Omit<
   SolicitudDTO,
@@ -50,7 +75,16 @@ export interface ISolicitudRepository {
     idSolicitud: number,
     idLocatario: number
   ): Promise<SolicitudResponse | null>;
-  create(data: CreateSolicitudEntity, garantiaIds: number[]): Promise<ResultadoAlta>;
+  create(
+    data: CreateSolicitudEntity,
+    garantiaIds: number[],
+    garantiasPdf?: GarantiaPdfCreateMetadata[]
+  ): Promise<ResultadoAlta>;
+  getGarantiasExigidasByInmuebleId(idInmueble: number): Promise<TipoGarantiaItemDTO[]>;
+  getGarantiasPdfBySolicitudId(idSolicitud: number): Promise<GarantiaPdfResponse[]>;
+  crearUrlSubidaGarantiaPdf(path: string): Promise<{ path: string; token: string; url_firmada: string }>;
+  descargarGarantiaPdf(path: string): Promise<ArchivoGarantiaDescargado>;
+  eliminarGarantiasPdf(paths: string[]): Promise<void>;
   findGarantiasByIds(garantiaIds: number[]): Promise<TipoGarantiaDTO[]>;
   findGarantiasByNames(names: string[]): Promise<TipoGarantiaDTO[]>;
   getGarantiasBySolicitudId(idSolicitud: number): Promise<TipoGarantiaDTO[]>;
@@ -58,7 +92,7 @@ export interface ISolicitudRepository {
   getSituacionById(idSituacionOcupacional: number): Promise<SituacionOcupacionalDTO | null>;
   getSituacionByNombre(nombre: string): Promise<SituacionOcupacionalDTO | null>;
   getSituaciones(): Promise<SituacionOcupacionalDTO[]>;
-  getGarantias(): Promise<TipoGarantiaDTO[]>;
+  getGarantias(soloActivas?: boolean): Promise<TipoGarantiaDTO[]>;
   findByIdWithRelations(id: number): Promise<SolicitudResponse | null>;
 }
 
@@ -259,16 +293,64 @@ export class SolicitudRepository implements ISolicitudRepository {
     return this.findByIdWithRelations(data.id);
   }
 
-  /** Guarda la solicitud y sus garantías juntas: o se guarda todo o nada. */
-  async create(data: CreateSolicitudEntity, garantiaIds: number[]): Promise<ResultadoAlta> {
-    const { data: resultado, error } = await getSupabaseAdmin().rpc('crear_solicitud', {
+  /** Guarda la solicitud y sus PDFs de garantía juntos: o se guarda todo o nada. */
+  async create(
+    data: CreateSolicitudEntity,
+    garantiaIds: number[],
+    garantiasPdf: GarantiaPdfCreateMetadata[] = []
+  ): Promise<ResultadoAlta> {
+    const { data: resultado, error } = await getSupabaseAdmin().rpc('crear_solicitud_con_garantias_pdf', {
       p_data: data,
-      p_garantias: garantiaIds
+      p_garantias: garantiaIds,
+      p_garantias_pdf: garantiasPdf
     });
 
     if (error) throw error;
 
     return resultado as ResultadoAlta;
+  }
+
+  async getGarantiasExigidasByInmuebleId(idInmueble: number): Promise<TipoGarantiaItemDTO[]> {
+    return getGarantiasExigidasByInmuebleId(idInmueble);
+  }
+
+  async getGarantiasPdfBySolicitudId(idSolicitud: number): Promise<GarantiaPdfResponse[]> {
+    const { data, error } = await getSupabaseAdmin()
+      .from('solicitud_garantia_pdf')
+      .select('id, storage_path, nombre_original, tamano_bytes, subido_en')
+      .eq('id_solicitud', idSolicitud)
+      .order('id', { ascending: true });
+
+    if (error) throw error;
+    return firmarUrlsGarantiasPdf((data ?? []) as FilaGarantiaPdf[]);
+  }
+
+  async crearUrlSubidaGarantiaPdf(
+    path: string
+  ): Promise<{ path: string; token: string; url_firmada: string }> {
+    const { data, error } = await getSupabaseAdmin()
+      .storage.from(BUCKET_GARANTIAS_SOLICITUD)
+      .createSignedUploadUrl(path);
+    if (error || !data) throw error ?? new Error('No se pudo crear la URL de subida.');
+    return { path: data.path, token: data.token, url_firmada: data.signedUrl };
+  }
+
+  async descargarGarantiaPdf(path: string): Promise<ArchivoGarantiaDescargado> {
+    const { data, error } = await getSupabaseAdmin()
+      .storage.from(BUCKET_GARANTIAS_SOLICITUD)
+      .download(path);
+    if (error || !data) return { estado: 'no_encontrado' };
+    if (data.size > MAX_GARANTIA_PDF_BYTES) return { estado: 'demasiado_grande' };
+    return { estado: 'ok', archivo: Buffer.from(await data.arrayBuffer()) };
+  }
+
+  async eliminarGarantiasPdf(paths: string[]): Promise<void> {
+    if (paths.length === 0) return;
+    try {
+      await getSupabaseAdmin().storage.from(BUCKET_GARANTIAS_SOLICITUD).remove(paths);
+    } catch (error) {
+      console.error('[solicitudes] No se pudieron borrar los PDFs de garantía de Storage:', error);
+    }
   }
 
   async findGarantiasByIds(garantiaIds: number[]): Promise<TipoGarantiaDTO[]> {
@@ -304,7 +386,7 @@ export class SolicitudRepository implements ISolicitudRepository {
   async getGarantiasBySolicitudId(idSolicitud: number): Promise<TipoGarantiaDTO[]> {
     const { data, error } = await getSupabaseAdmin()
       .from('solicitud_x_garantia')
-      .select('tipo_garantia (id, nombre)')
+      .select('tipo_garantia (id, codigo, nombre)')
       .eq('id_solicitud', idSolicitud);
 
     if (error) throw error;
@@ -361,11 +443,17 @@ export class SolicitudRepository implements ISolicitudRepository {
     return (data ?? []) as SituacionOcupacionalDTO[];
   }
 
-  async getGarantias(): Promise<TipoGarantiaDTO[]> {
-    const { data, error } = await getSupabaseAdmin()
+  async getGarantias(soloActivas = true): Promise<TipoGarantiaDTO[]> {
+    let query = getSupabaseAdmin()
       .from('tipo_garantia')
-      .select('id, nombre')
+      .select('id, codigo, nombre, activo')
       .order('id');
+
+    if (soloActivas) {
+      query = query.eq('activo', true);
+    }
+
+    const { data, error } = await query;
 
     if (error) throw error;
 
@@ -379,10 +467,11 @@ export class SolicitudRepository implements ISolicitudRepository {
       return null;
     }
 
-    const [estado, situacion, garantias, inmueble, fotos, postulante] = await Promise.all([
+    const [estado, situacion, garantias, garantiasPdf, inmueble, fotos, postulante] = await Promise.all([
       this.getEstadoById(solicitud.id_estado_solicitud),
       this.getSituacionById(solicitud.id_situacion_ocupacional),
       this.getGarantiasBySolicitudId(id),
+      this.getGarantiasPdfBySolicitudId(id),
       getSupabaseAdmin()
         .from('inmueble')
         .select('id, direccion, numero, piso, barrio')
@@ -412,9 +501,10 @@ export class SolicitudRepository implements ISolicitudRepository {
       estudiante: 'estudiante',
       jubilada: 'jubilada'
     };
-    const garantiasPorNombre: Record<string, NonNullable<SolicitudResponse['legajo']>['garantias'][number]> = {
+    const garantiasPorNombre: Record<string, GarantiaCodigo> = {
       'garantía propietaria': 'propietaria',
       'seguro de caución': 'caucion',
+      'garante con recibo de sueldo': 'recibo_sueldo',
       otra: 'otra'
     };
     const fotoPrincipal = (fotos.data ?? []).find(foto => foto.es_principal)?.url
@@ -451,9 +541,10 @@ export class SolicitudRepository implements ISolicitudRepository {
         mascotas: solicitud.posee_mascotas,
         detalle_mascotas: solicitud.detalles_mascotas ?? null,
         garantias: garantias
-          .map(garantia => garantiasPorNombre[garantia.nombre])
-          .filter((garantia): garantia is NonNullable<SolicitudResponse['legajo']>['garantias'][number] => Boolean(garantia))
-      }
+          .map(garantia => garantia.codigo ?? garantiasPorNombre[garantia.nombre.toLowerCase()])
+          .filter((garantia): garantia is GarantiaCodigo => Boolean(garantia))
+      },
+      garantias_pdf: garantiasPdf
     };
   }
 }

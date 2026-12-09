@@ -11,9 +11,10 @@ import {
   UpdateInmuebleDTO,
   MisAlquileresDTO,
   ResumenMisAlquileresLocadorDTO,
+  TipoGarantiaItemDTO,
 } from '../dtos';
 import { getSupabaseAdmin } from '../config/supabase';
-import { lookupRepository } from './lookup.repository';
+import { getGarantiasExigidasByInmuebleId } from './garantia.helper';
 
 export interface InmuebleDisponibleRepositoryDTO extends InmuebleDTO {
   tipo_inmueble?: { id: number; descripcion: string } | null;
@@ -25,6 +26,7 @@ export interface InmuebleDisponibleRepositoryDTO extends InmuebleDTO {
   }[];
   foto_inmueble?: { url: string; es_principal: boolean; orden: number }[];
   inmueble_x_tag?: { tags_inmueble: { id: number; descripcion: string } | null }[];
+  inmueble_x_garantia?: { tipo_garantia: TipoGarantiaItemDTO | null }[];
 }
 
 export interface IInmuebleRepository {
@@ -42,6 +44,7 @@ export interface IInmuebleRepository {
   getFotosByInmuebleId(idInmueble: number): Promise<FotoInmuebleDTO[]>;
   addTags(idInmueble: number, tagIds: number[]): Promise<void>;
   getTagsByInmuebleId(idInmueble: number): Promise<TagInmuebleDTO[]>;
+  getGarantiasExigidasByInmuebleId(idInmueble: number): Promise<TipoGarantiaItemDTO[]>;
   poseeReclamosNoResueltos(idInmueble: number): Promise<boolean>;
   findDisponibleById(id: number): Promise<InmuebleDTO | null>;
   buscarDisponibles(filtros?: FiltrosInmueblesDisponiblesDTO): Promise<{
@@ -70,7 +73,7 @@ export class InmuebleRepository implements IInmuebleRepository {
     data: CreateInmuebleCompletoDTO
   ): Promise<InmuebleDTO> {
     const { data: inmuebles, error } = await getSupabaseAdmin().rpc(
-      'registrar_propiedad_completa',
+      'registrar_propiedad_completa_con_garantias',
       {
         p_id_locador: idLocador,
         p_data: data
@@ -263,6 +266,10 @@ async eliminarLogicamente(
       .filter(Boolean) as TagInmuebleDTO[];
   }
 
+  async getGarantiasExigidasByInmuebleId(idInmueble: number): Promise<TipoGarantiaItemDTO[]> {
+    return getGarantiasExigidasByInmuebleId(idInmueble);
+  }
+
   async poseeReclamosNoResueltos(idInmueble: number): Promise<boolean> {
     const { count, error } = await getSupabaseAdmin()
       .from('reclamo')
@@ -341,7 +348,8 @@ async eliminarLogicamente(
         tipo_inmueble(id, descripcion),
         contrato!inner(monto_alquiler, expensas, indice_aumento, tipo_indice(id, descripcion)),
         foto_inmueble(url, es_principal, orden),
-        inmueble_x_tag(tags_inmueble(id, descripcion))`, { count: 'exact' })
+        inmueble_x_tag(tags_inmueble(id, descripcion)),
+        inmueble_x_garantia(tipo_garantia(id, codigo, nombre))`, { count: 'exact' })
       .eq('activo', true)
       .eq('contrato.activo', true)
       // NOTA: solo la oferta (estado 1) alimenta el listado y sus filtros;
@@ -458,16 +466,17 @@ async eliminarLogicamente(
     idLocador: number,
     data: UpdateInmuebleDTO
   ): Promise<InmuebleDTO | null> {
-    const { fotos, tags, ...datosInmueble } = data;
+    const { fotos, tags, garantias_exigidas, ...datosInmueble } = data;
   
     const { data: resultado, error } = await getSupabaseAdmin()
-      .rpc('actualizar_propiedad_completa', {
+      .rpc('actualizar_propiedad_completa_con_garantias', {
         p_id_inmueble: id,
         p_id_locador: idLocador,
         p_data: {
           ...datosInmueble,
           ...(fotos !== undefined ? { fotos } : {}),
-          ...(tags !== undefined ? { tags } : {})
+          ...(tags !== undefined ? { tags } : {}),
+          ...(garantias_exigidas !== undefined ? { garantias_exigidas } : {})
         }
       });
   

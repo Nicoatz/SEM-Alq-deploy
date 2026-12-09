@@ -4,9 +4,11 @@ import {
   ContratoPdfResponse,
   EstadoContratoResponse,
   GaranteResponse,
+  GarantiaPdfResponse,
   GuardarBorradorRequest,
   MedioPagoDTO,
   ParteContratoResponse,
+  TipoGarantiaItemDTO,
   UsuarioDTO,
 } from '../dtos';
 import { getSupabaseAdmin } from '../config/supabase';
@@ -14,6 +16,10 @@ import { hoyEnArgentina } from '../services/contrato-borrador.validacion';
 import { createHash, randomUUID } from 'crypto';
 
 import { BUCKET_CONTRATOS_PDF, MAX_PDF_BYTES, nuevaRutaPdfFirmado } from '../services/contrato-pdf.validacion';
+import {
+  getGarantiasExigidasByInmuebleId,
+  getGarantiasPdfByContratoId,
+} from './garantia.helper';
 
 /** Cuánto dura la URL firmada para ver el PDF en la vista previa del paso 4. */
 const SEGUNDOS_URL_PDF = 300;
@@ -316,6 +322,9 @@ export interface FilaDetalleContrato {
   /** Ajustes ya aplicados, del más antiguo al más nuevo. */
   ajustes: { fecha_efectiva: string; monto_nuevo: number }[];
   pdf: ContratoPdfResponse | null;
+  garantias_exigidas: TipoGarantiaItemDTO[];
+  garantias_pdf: GarantiaPdfResponse[];
+  requiere_garantes: boolean;
 }
 
 /** Lo que devuelve el listado de contratos de una propiedad (US-43). */
@@ -452,7 +461,7 @@ export class ContratoRepository implements IContratoRepository {
    * contrato en curso) se validan en la función SQL, dentro de la misma transacción que el alta.
    */
   async iniciarContrato(idSolicitud: number, idLocador: number): Promise<IniciarContratoResultado> {
-    const { data, error } = await getSupabaseAdmin().rpc('iniciar_contrato', {
+    const { data, error } = await getSupabaseAdmin().rpc('iniciar_contrato_con_garantias', {
       p_id_solicitud: idSolicitud,
       p_id_locador: idLocador,
     });
@@ -463,14 +472,14 @@ export class ContratoRepository implements IContratoRepository {
   /**
    * Guarda el borrador (US-05, desde cualquier paso) en una transacción. Las reglas que
    * necesitan la base (dueño, estado, garantes distintos de las partes) las aplica la función
-   * SQL `guardar_borrador_contrato`.
+   * SQL `guardar_borrador_contrato_con_garantias`.
    */
   async guardarBorrador(
     idContrato: number,
     idLocador: number,
     data: GuardarBorradorRequest
   ): Promise<GuardarBorradorResultado> {
-    const { data: resultado, error } = await getSupabaseAdmin().rpc('guardar_borrador_contrato', {
+    const { data: resultado, error } = await getSupabaseAdmin().rpc('guardar_borrador_contrato_con_garantias', {
       p_id_contrato: idContrato,
       p_id_locador: idLocador,
       p_data: data,
@@ -504,7 +513,7 @@ export class ContratoRepository implements IContratoRepository {
     const fila = data as unknown as FilaContratoConInmueble | null;
     if (!fila?.inmueble || fila.inmueble.id_locador !== idLocador) return null;
 
-    const [partes, garantes, medios, garantias, pdf] = await Promise.all([
+    const [partes, garantes, medios, garantias, garantiasExigidas, garantiasPdf, pdf] = await Promise.all([
       supabase
         .from('contrato_x_usuario')
         .select('tipo_firmante, usuario(id, nombre, apellido, numero_documento, email, telefono)')
@@ -521,6 +530,8 @@ export class ContratoRepository implements IContratoRepository {
             .select('tipo_garantia(nombre)')
             .eq('id_solicitud', fila.id_solicitud)
         : Promise.resolve({ data: [], error: null }),
+      getGarantiasExigidasByInmuebleId(fila.inmueble.id),
+      getGarantiasPdfByContratoId(idContrato),
       this.armarPdf(fila),
     ]);
     for (const consulta of [partes, garantes, medios, garantias]) {
@@ -549,6 +560,9 @@ export class ContratoRepository implements IContratoRepository {
       garantias_ofrecidas: ((garantias.data ?? []) as unknown as { tipo_garantia: { nombre: string } | null }[])
         .map(fila => fila.tipo_garantia?.nombre)
         .filter((nombre): nombre is string => Boolean(nombre)),
+      garantias_exigidas: garantiasExigidas,
+      garantias_pdf: garantiasPdf,
+      requiere_garantes: garantiasExigidas.some(garantia => garantia.codigo === 'recibo_sueldo'),
       garantes: (garantes.data ?? []) as GaranteResponse[],
       condiciones: {
         fecha_inicio_contrato: fila.fecha_inicio_contrato ?? null,
@@ -602,7 +616,7 @@ export class ContratoRepository implements IContratoRepository {
    * El sobre de DocuSign se crea después (`registrarSobre`).
    */
   async enviarContrato(idContrato: number, idLocador: number): Promise<EnviarContratoResultado> {
-    const { data, error } = await getSupabaseAdmin().rpc('enviar_contrato', {
+    const { data, error } = await getSupabaseAdmin().rpc('enviar_contrato_con_garantias', {
       p_id_contrato: idContrato,
       p_id_locador: idLocador,
     });
@@ -1098,7 +1112,7 @@ export class ContratoRepository implements IContratoRepository {
       | null;
     if (!fila?.inmueble || fila.inmueble.id_locador !== idLocador) return null;
 
-    const [partes, garantes, medios, ajustes, pdf] = await Promise.all([
+    const [partes, garantes, medios, ajustes, garantiasExigidas, garantiasPdf, pdf] = await Promise.all([
       supabase
         .from('contrato_x_usuario')
         .select(
@@ -1117,6 +1131,8 @@ export class ContratoRepository implements IContratoRepository {
         .select('fecha_efectiva, monto_nuevo')
         .eq('id_contrato', idContrato)
         .order('fecha_efectiva', { ascending: true }),
+      getGarantiasExigidasByInmuebleId(fila.inmueble.id),
+      getGarantiasPdfByContratoId(idContrato),
       this.armarPdf(fila as unknown as FilaContratoConInmueble),
     ]);
     for (const consulta of [partes, garantes, medios, ajustes]) {
@@ -1152,6 +1168,9 @@ export class ContratoRepository implements IContratoRepository {
         monto_nuevo: Number(ajuste.monto_nuevo),
       })),
       pdf,
+      garantias_exigidas: garantiasExigidas,
+      garantias_pdf: garantiasPdf,
+      requiere_garantes: garantiasExigidas.some(garantia => garantia.codigo === 'recibo_sueldo'),
     };
   }
 

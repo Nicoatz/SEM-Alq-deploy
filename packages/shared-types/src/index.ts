@@ -67,6 +67,12 @@ export interface TipoIndice {
   valor?: number;
 }
 
+export interface TipoGarantiaItem {
+  id: number;
+  codigo: string;
+  nombre: string;
+}
+
 export interface EstadoContrato {
   id: number;
   descripcion: string;
@@ -213,6 +219,7 @@ export interface CreateInmuebleCompletoPayload {
   fecha_disponible?: string | null;
   servicios?: number | null;
   tags?: number[];
+  garantias_exigidas?: number[];
   fotos: CreateFotoPayload[];
   condiciones_contrato: CreateContratoCondicionesPayload;
 }
@@ -242,6 +249,7 @@ export interface MisAlquileresItem {
   fecha_disponible?: string | null;
   servicio?: string | null;
   tags: string[];
+  garantias_exigidas?: TipoGarantiaItem[];
   foto_principal: string | null;
   fotos: FotoInmueble[];
   posee_reclamos_no_resueltos: boolean;

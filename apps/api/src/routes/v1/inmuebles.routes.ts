@@ -6,6 +6,20 @@ import { authenticateGateway, requireRole } from "../../gateway/middlewares/auth
 const router = Router();
 
 router.get("/", inmuebleController.getAll.bind(inmuebleController));
+
+/**
+ * @openapi
+ * /api/v1/inmuebles/garantias:
+ *   get:
+ *     summary: Obtener catálogo de garantías de alquiler
+ *     description: Devuelve los tipos de garantía disponibles para exigir en una propiedad (Garantía propietaria, Seguro de caución, Garante con recibo de sueldo).
+ *     tags:
+ *       - Inmuebles
+ *     responses:
+ *       200:
+ *         description: Catálogo de garantías obtenido exitosamente.
+ */
+router.get("/garantias", inmuebleController.getGarantiasCatalogo.bind(inmuebleController));
 /**
  * @openapi
  * /api/v1/inmuebles/disponibles:
@@ -295,7 +309,7 @@ router.post(
  *                   monto_alquiler: { type: number, minimum: 1, description: 'Debe coincidir con precio_publicado si llegan los dos' }
  *                   expensas: { type: number, minimum: 0 }
  *                   indice_aumento: { type: integer, nullable: true, description: 'null = sin ajuste' }
- *                   frecuencia_ajuste: { type: string, nullable: true }
+ *                   frecuencia_ajuste: { type: string, nullable: true, description: 'Frecuencia de actualización entre 1 y 12 meses (por ejemplo, Mensual, Bimestral o 4 meses)' }
  *                   duracion_meses: { type: integer, minimum: 1, nullable: true }
  *                   deposito: { type: number, minimum: 0, nullable: true }
  *                   interes_por_dia: { type: number, nullable: true, description: 'Si es mayor a 0 hacen falta los días de gracia' }
@@ -315,6 +329,16 @@ router.post(
  *                 example:
  *                   - 1
  *                   - 3
+ *               garantias_exigidas:
+ *                 type: array
+ *                 description: |
+ *                   Lista completa de IDs de `tipo_garantia` que exige el locador para la propiedad.
+ *                   Si se envía como un array vacío, la propiedad no exige garantías.
+ *                 items:
+ *                   type: integer
+ *                 example:
+ *                   - 1
+ *                   - 4
  *           example:
  *             descripcion: Departamento luminoso con balcón.
  *             barrio: Nueva Córdoba
