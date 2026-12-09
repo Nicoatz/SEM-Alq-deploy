@@ -771,7 +771,14 @@ export interface ContratoDetalleApiResponse {
   calendario_ajustes: { fecha: string; tipo: 'inicio' | 'ajuste'; monto: number | null }[] | null
   firmas: FirmasApiDto
   pdf: ContratoPdfDto | null
-  acciones: { modificar: boolean; firmar: boolean; descargar_pdf: boolean }
+  /** `finalizar` desde 68b847a: solo con el contrato vigente. */
+  acciones: { modificar: boolean; firmar: boolean; finalizar?: boolean; descargar_pdf: boolean }
+}
+
+/** Respuesta de `POST /api/v1/contratos/:id/finalizar` (68b847a). */
+export interface FinalizarContratoResponse {
+  id: number
+  estado: 'finalizado'
 }
 
 /** Cuerpo de `POST /contratos/:id/enviar` (US-05, paso 4): la casilla de la Revisión. */
@@ -809,6 +816,7 @@ export type CodigoErrorContrato =
   | 'CONTRATO_BORRADOR'
   | 'CONTRATO_VIGENTE'
   | 'CONTRATO_FINALIZADO'
+  | 'CONTRATO_NO_VIGENTE'
   | 'CONTRATO_FIRMADO_POR_LOCATARIO'
   | 'CONTRATO_YA_EN_BORRADOR'
   | 'CONTRATO_NO_EDITABLE'
@@ -1192,6 +1200,8 @@ export type TipoNotificacionResponse =
   | 'contrato_rechazado'
   | 'contrato_reabierto'
   | 'contrato_descartado'
+  /** El locador finalizó el contrato (cfa820b); le llega al locatario. */
+  | 'contrato_finalizado'
   | 'pago_registrado'
   | 'mensaje_nuevo'
   | 'propiedad_pausada'

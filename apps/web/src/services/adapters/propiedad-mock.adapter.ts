@@ -185,9 +185,18 @@ export interface DatosAlquilerMock {
   openClaims: number
 }
 
+/**
+ * El alquiler actual de la propiedad, o `null`. Uno finalizado (el locador lo
+ * finalizó: `finalizarContrato`) queda en `rental` como historial del contrato,
+ * pero ya no es el alquiler de la propiedad: sin inquilino ni cobro del mes.
+ */
+export function alquilerVigenteMock(propiedad: Pick<PropiedadMock, 'rental'>): PropiedadMock['rental'] {
+  return propiedad.rental && propiedad.rental.contractStatus !== 'finalizado' ? propiedad.rental : null
+}
+
 /** `PropiedadMock` → `PropiedadLocador` (fila de `/panel/propiedades`, US-02). */
 export function propiedadMockToLocador(propiedad: PropiedadMock, { cobro, openClaims }: DatosAlquilerMock): PropiedadLocador {
-  const { rental } = propiedad
+  const rental = alquilerVigenteMock(propiedad)
   const pago = rental && cobro ? estadoPagoDeCobro(cobro) : null
   return {
     id: propiedad.id,
@@ -332,7 +341,7 @@ export function estaAlquiladaMock(propiedad: Pick<PropiedadMock, 'status'>): boo
  * dirección EXACTA y el contrato vigente, si lo hay.
  */
 export function propiedadMockToDetalleLocador(propiedad: PropiedadMock): PropiedadLocadorDetalle {
-  const rental = propiedad.rental
+  const rental = alquilerVigenteMock(propiedad)
   return {
     id: propiedad.id,
     title: propiedad.title,
