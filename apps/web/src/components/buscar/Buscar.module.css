@@ -178,10 +178,20 @@
   align-items: start;
 }
 
-/* Pegada arriba al hacer scroll, debajo del Header fijo. */
+/*
+ * Pegada arriba al hacer scroll, debajo del Header fijo.
+ * BUG-14 (SCRUM-254): los filtros son más altos que la pantalla, así que la
+ * barra tiene su propio scroll (alto de la ventana menos el Header y un
+ * margen) y no arrastra a la página cuando llega al final.
+ */
 .sidebar {
   position: sticky;
   top: 5.25rem;
+  align-self: start;
+  max-height: calc(100dvh - 5.25rem - var(--rentar-spacing-md));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
 }
 
 .results {
