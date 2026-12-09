@@ -9,7 +9,7 @@
  * - monto inicial (entero > 0, el precio publicado por defecto), depósito
  *   (entero ≥ 0, un mes por defecto) y plazo de vencimiento (1 a 28 días, 10 por
  *   defecto);
- * - índice (Sin ajuste, ICL, IPC o CAC) y periodicidad solo si hay índice;
+ * - índice (Sin ajuste, ICL o IPC; CAC salió el 09/12, SCRUM-245) y periodicidad solo si hay índice;
  * - cantidad de ajustes y fecha del primero;
  * - condiciones de cobro de la propiedad en solo lectura.
  * Las reglas y las cuentas están en `lib/contratos/` (validaciones y fechas).
@@ -46,6 +46,15 @@ const INDICES: { value: IndiceContrato; label: string }[] = [
   { value: 'IPC', label: 'IPC' },
   { value: 'CAC', label: 'CAC' },
 ]
+
+/**
+ * Las opciones que se ofrecen. SCRUM-245 (09/12): CAC ya no se ofrece (US-05
+ * todavía lo nombra: el criterio lo corrige el PO). NOTA: un borrador guardado
+ * con CAC la sigue mostrando, para que se vea qué tiene y se pueda cambiar.
+ */
+function indicesOfrecidos(actual: IndiceContrato): typeof INDICES {
+  return INDICES.filter((opcion) => opcion.value !== 'CAC' || actual === 'CAC')
+}
 
 /** Opciones de la periodicidad (US-05: "trimestral, semestral o anual"). */
 const PERIODOS: { value: PeriodicidadAjuste; label: string }[] = [
@@ -163,7 +172,7 @@ export function PasoCondiciones({ borrador, onCondicionesChange, mostrarErrores 
                 optionType="button"
                 value={condiciones.adjustmentIndex}
                 onChange={(evento) => cambiarIndice(INDICES.find((opcion) => opcion.value === evento.target.value)?.value ?? 'sin_ajuste')}
-                options={INDICES.map((opcion) => ({ value: opcion.value, label: <span data-testid={`contrato-indice-${opcion.value}`}>{opcion.label}</span> }))}
+                options={indicesOfrecidos(condiciones.adjustmentIndex).map((opcion) => ({ value: opcion.value, label: <span data-testid={`contrato-indice-${opcion.value}`}>{opcion.label}</span> }))}
               />
             </Form.Item>
             {conIndice && (
