@@ -134,7 +134,34 @@ function validarCondiciones(crudo: unknown, hoy: string): CondicionesBorradorReq
     salida.frecuencia_ajuste = valor as string | null;
   }
 
-  // US-05, paso 2: sin índice ("Sin ajuste") no hay periodicidad.
+  if ('interes_por_dia' in crudo) {
+    const valor = crudo.interes_por_dia;
+    if (valor !== null && (typeof valor !== 'number' || !Number.isFinite(valor) || valor < 0 || valor > MAX_MONTO)) {
+      fallar('El interés por mora debe ser un número mayor o igual a 0.');
+    }
+    salida.interes_por_dia = valor;
+  }
+
+  if ('dias_gracia' in crudo) {
+    const valor = crudo.dias_gracia;
+    if (valor !== null && (!esEntero(valor) || valor < 0 || valor > 32767)) {
+      fallar('Los días de gracia deben ser un número entero mayor o igual a 0.');
+    }
+    salida.dias_gracia = valor;
+  }
+
+  if ('medios_pago' in crudo) {
+    const valor = crudo.medios_pago;
+    if (!Array.isArray(valor) || valor.length === 0) {
+      fallar('Se debe indicar al menos un medio de pago.');
+    }
+    if (valor.some(id => !esEntero(id) || id < 1) || new Set(valor).size !== valor.length) {
+      fallar('Los medios de pago indicados no son válidos.');
+    }
+    salida.medios_pago = valor as number[];
+  }
+
+  // La periodicidad de la oferta puede no venir; al enviar el contrato se completa como condición obligatoria.
   if (salida.indice_aumento === null && salida.frecuencia_ajuste) {
     fallar('Sin índice de ajuste no se puede indicar la periodicidad.');
   }
@@ -209,4 +236,19 @@ export function validarGuardarBorrador(cuerpo: unknown, hoy: string): GuardarBor
 
   if (Object.keys(salida).length === 0) fallar('No hay datos para guardar.');
   return salida;
+}
+
+/** Valida los overrides de pago y mora que pueden venir junto al inicio del borrador. */
+export function validarCondicionesInicioContrato(
+  crudo: unknown,
+  hoy: string
+): CondicionesBorradorRequest {
+  if (!esObjeto(crudo)) fallar('Las condiciones iniciales deben enviarse como un objeto.');
+
+  const permitidas = new Set(['medios_pago', 'interes_por_dia', 'dias_gracia']);
+  if (Object.keys(crudo).some(clave => !permitidas.has(clave))) {
+    fallar('Solo se pueden ajustar medios de pago, interés por mora y días de gracia al iniciar el contrato.');
+  }
+
+  return validarCondiciones(crudo, hoy);
 }

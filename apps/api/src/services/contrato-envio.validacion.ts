@@ -71,6 +71,9 @@ export function validarContratoCompleto(contrato: ContratoBorradorResponse, hoy:
   if (condiciones.dias_para_vencimiento === null) {
     fallar('Indicá el plazo de vencimiento del pago.', 'FALTAN_CONDICIONES');
   }
+  if ((condiciones.interes_por_dia ?? 0) > 0 && condiciones.dias_gracia === null) {
+    fallar('Indicá los días de gracia para aplicar interés por mora.', 'FALTAN_CONDICIONES');
+  }
   // La oferta puede no tener ajuste; al enviar el contrato se deben definir ambos datos.
   if (condiciones.indice_aumento === null) {
     fallar('Indicá un índice de ajuste (ICL o IPC).', 'FALTAN_CONDICIONES');

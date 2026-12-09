@@ -32,6 +32,15 @@ const router = Router();
  *               id_solicitud:
  *                 type: integer
  *                 minimum: 1
+ *               condiciones:
+ *                 type: object
+ *                 properties:
+ *                   medios_pago:
+ *                     type: array
+ *                     minItems: 1
+ *                     items: { type: integer, minimum: 1 }
+ *                   interes_por_dia: { type: number, minimum: 0, nullable: true }
+ *                   dias_gracia: { type: integer, minimum: 0, nullable: true }
  *     responses:
  *       201:
  *         description: Contrato creado en estado borrador.
@@ -305,6 +314,13 @@ router.get(
  *                   dias_para_vencimiento: { type: integer, minimum: 1, maximum: 28, nullable: true, description: 'Plazo de pago en días (como en US-27), no el día del mes' }
  *                   indice_aumento: { type: integer, nullable: true, description: null = Sin ajuste }
  *                   frecuencia_ajuste: { type: string, nullable: true, description: 'Frecuencia heredada de la oferta, entre 1 y 12 meses (por ejemplo, Mensual, Bimestral o 4 meses)' }
+ *                   interes_por_dia: { type: number, minimum: 0, nullable: true, description: 'Interés por mora diario; null lo desactiva' }
+ *                   dias_gracia: { type: integer, minimum: 0, nullable: true, description: 'Días antes de aplicar el interés por mora' }
+ *                   medios_pago:
+ *                     type: array
+ *                     minItems: 1
+ *                     items: { type: integer, minimum: 1 }
+ *                     description: Reemplaza la lista de medios de pago heredada de la oferta.
  *               garantes:
  *                 type: array
  *                 maxItems: 3

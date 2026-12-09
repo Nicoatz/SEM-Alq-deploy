@@ -8,6 +8,7 @@ import {
   ContratosInmuebleResponse,
   EnviarContratoResponse,
   FinalizarContratoResponse,
+  IniciarContratoRequest,
   UrlSubidaPdfResponse,
 } from '../dtos';
 import { AuthenticatedUser } from '../gateway/middlewares/auth.middleware';
@@ -289,7 +290,7 @@ export class ContratoController {
    * Body: { id_solicitud: number }
    */
   async iniciar(
-    req: Request<unknown, unknown, { id_solicitud?: unknown }>,
+    req: Request<unknown, unknown, IniciarContratoRequest>,
     res: Response<ApiResponse<ContratoDTO>>,
     next: NextFunction
   ): Promise<void> {
@@ -305,7 +306,7 @@ export class ContratoController {
       }
 
       const user = (req as any).user as AuthenticatedUser;
-      const contrato = await contratoService.iniciar(user, idSolicitud);
+      const contrato = await contratoService.iniciar(user, req.body);
 
       res.status(201).json({
         success: true,

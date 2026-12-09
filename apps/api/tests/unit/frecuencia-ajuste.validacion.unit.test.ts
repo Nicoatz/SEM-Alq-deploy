@@ -1,5 +1,8 @@
 import { mesesDeFrecuenciaAjuste } from '../../src/services/frecuencia-ajuste.validacion';
-import { validarGuardarBorrador } from '../../src/services/contrato-borrador.validacion';
+import {
+  validarCondicionesInicioContrato,
+  validarGuardarBorrador
+} from '../../src/services/contrato-borrador.validacion';
 
 describe('frecuencia de actualización', () => {
   it.each([
@@ -36,5 +39,45 @@ describe('frecuencia de actualización', () => {
       { condiciones: { frecuencia_ajuste: '13 meses' } },
       '2026-12-09'
     )).toThrow('La frecuencia de actualización debe ser de 1 a 12 meses.');
+  });
+
+  it('permite editar medios de pago, interés por mora y días de gracia en el borrador', () => {
+    expect(validarGuardarBorrador({
+      condiciones: {
+        medios_pago: [1, 3],
+        interes_por_dia: 0.5,
+        dias_gracia: 5
+      }
+    }, '2026-12-09')).toEqual({
+      condiciones: {
+        medios_pago: [1, 3],
+        interes_por_dia: 0.5,
+        dias_gracia: 5
+      }
+    });
+  });
+
+  it('rechaza medios de pago vacíos y valores de mora negativos', () => {
+    expect(() => validarGuardarBorrador({ condiciones: { medios_pago: [] } }, '2026-12-09'))
+      .toThrow('Se debe indicar al menos un medio de pago.');
+    expect(() => validarGuardarBorrador({ condiciones: { interes_por_dia: -1 } }, '2026-12-09'))
+      .toThrow('El interés por mora debe ser un número mayor o igual a 0.');
+    expect(() => validarGuardarBorrador({ condiciones: { dias_gracia: -1 } }, '2026-12-09'))
+      .toThrow('Los días de gracia deben ser un número entero mayor o igual a 0.');
+  });
+
+  it('valida los overrides de pago y mora del inicio del contrato', () => {
+    expect(validarCondicionesInicioContrato({
+      medios_pago: [1, 3],
+      interes_por_dia: 0.75,
+      dias_gracia: 0
+    }, '2026-12-09')).toEqual({
+      medios_pago: [1, 3],
+      interes_por_dia: 0.75,
+      dias_gracia: 0
+    });
+
+    expect(() => validarCondicionesInicioContrato({ condiciones: { medios_pago: [1] } }, '2026-12-09'))
+      .toThrow('Solo se pueden ajustar medios de pago, interés por mora y días de gracia al iniciar el contrato.');
   });
 });

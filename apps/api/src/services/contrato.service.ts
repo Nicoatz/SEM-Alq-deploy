@@ -13,6 +13,7 @@ import type {
   FinalizarContratoResponse,
   FirmanteDetalleResponse,
   IndiceContratoResponse,
+  IniciarContratoRequest,
   UrlSubidaPdfResponse,
 } from '../dtos';
 import { AuthenticatedUser } from '../gateway/middlewares/auth.middleware';
@@ -26,7 +27,7 @@ import {
 } from '../repositories/contrato.repository';
 import { DocusignError } from '../config/docusign';
 import { calcularFechaProximoAjuste } from './alquiler-locatario.service';
-import { hoyEnArgentina, validarGuardarBorrador } from './contrato-borrador.validacion';
+import { hoyEnArgentina, validarCondicionesInicioContrato, validarGuardarBorrador } from './contrato-borrador.validacion';
 import { validarContratoCompleto, validarEnviar } from './contrato-envio.validacion';
 import { ISincronizadorFirmas, sincronizadorFirmas } from './contrato-sincronizacion.service';
 import { armarFirmantes, nombreFirmante } from './contrato-firmantes';
@@ -704,7 +705,7 @@ export class ContratoService {
    * fila nueva. Las reglas de negocio las valida la función SQL `iniciar_contrato`, que además
    * hace el alta en una sola transacción.
    */
-  async iniciar(user: AuthenticatedUser, idSolicitud: number): Promise<ContratoDTO> {
+  async iniciar(user: AuthenticatedUser, request: IniciarContratoRequest): Promise<ContratoDTO> {
     if (!user?.id) {
       this.throwError('Debe iniciar sesión para iniciar un contrato.', 401);
     }
@@ -713,11 +714,14 @@ export class ContratoService {
       this.throwError('Se requiere el rol locador para iniciar un contrato.', 403);
     }
 
-    if (!Number.isInteger(idSolicitud) || idSolicitud < 1) {
+    if (!Number.isInteger(request.id_solicitud) || request.id_solicitud < 1) {
       this.throwError('El identificador de la solicitud no es válido.', 400);
     }
 
-    const resultado = await this.contratoRepo.iniciarContrato(idSolicitud, user.id);
+    const condiciones = request.condiciones === undefined
+      ? {}
+      : validarCondicionesInicioContrato(request.condiciones, hoyEnArgentina());
+    const resultado = await this.contratoRepo.iniciarContrato(request.id_solicitud, user.id, condiciones);
 
     if (!resultado.success || resultado.contrato_id === undefined) {
       this.throwError(resultado.message, resultado.statusCode, resultado.codigo);

@@ -356,7 +356,11 @@ export interface IContratoRepository {
   findById(id: number): Promise<ContratoDTO | null>;
   findOfertaByInmuebleId(inmuebleId: number): Promise<ContratoDTO | null>;
   findEnCursoByInmuebleId(inmuebleId: number): Promise<ContratoDTO | null>;
-  iniciarContrato(idSolicitud: number, idLocador: number): Promise<IniciarContratoResultado>;
+  iniciarContrato(
+    idSolicitud: number,
+    idLocador: number,
+    condiciones?: import('../dtos').CondicionesInicioContratoRequest
+  ): Promise<IniciarContratoResultado>;
   guardarBorrador(
     idContrato: number,
     idLocador: number,
@@ -469,10 +473,15 @@ export class ContratoRepository implements IContratoRepository {
    * Las reglas (solicitud aceptada y propia, un solo contrato por solicitud, propiedad sin
    * contrato en curso) se validan en la función SQL, dentro de la misma transacción que el alta.
    */
-  async iniciarContrato(idSolicitud: number, idLocador: number): Promise<IniciarContratoResultado> {
-    const { data, error } = await getSupabaseAdmin().rpc('iniciar_contrato_con_garantias', {
+  async iniciarContrato(
+    idSolicitud: number,
+    idLocador: number,
+    condiciones: import('../dtos').CondicionesInicioContratoRequest = {}
+  ): Promise<IniciarContratoResultado> {
+    const { data, error } = await getSupabaseAdmin().rpc('iniciar_contrato_con_garantias_y_condiciones', {
       p_id_solicitud: idSolicitud,
       p_id_locador: idLocador,
+      p_condiciones: condiciones
     });
     if (error) throw error;
     return data as IniciarContratoResultado;
@@ -488,7 +497,7 @@ export class ContratoRepository implements IContratoRepository {
     idLocador: number,
     data: GuardarBorradorRequest
   ): Promise<GuardarBorradorResultado> {
-    const { data: resultado, error } = await getSupabaseAdmin().rpc('guardar_borrador_contrato_con_garantias', {
+    const { data: resultado, error } = await getSupabaseAdmin().rpc('guardar_borrador_con_garantias_y_pagos', {
       p_id_contrato: idContrato,
       p_id_locador: idLocador,
       p_data: data,

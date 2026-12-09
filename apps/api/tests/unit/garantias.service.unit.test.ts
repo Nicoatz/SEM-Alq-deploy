@@ -481,6 +481,18 @@ describe('SolicitudService - garantías con PDF y prohibición de checkboxes', (
 });
 
 describe('Contratos - garantes obligatorios solo con Garante con recibo de sueldo', () => {
+  it('requiere días de gracia al enviar si el interés por mora es positivo', () => {
+    const borrador = borradorContratoBase({
+      condiciones: {
+        ...borradorContratoBase().condiciones,
+        interes_por_dia: 0.5,
+        dias_gracia: null,
+      },
+    });
+
+    expect(() => validarContratoCompleto(borrador, '2026-12-09')).toThrow(/días de gracia/);
+  });
+
   it('exige índice y frecuencia al enviar aunque la oferta no tuviera ajuste', () => {
     const sinIndice = borradorContratoBase({
       condiciones: {

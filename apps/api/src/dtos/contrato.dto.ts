@@ -28,6 +28,12 @@ export interface CondicionesBorradorRequest {
   /** `null` = "Sin ajuste". */
   indice_aumento?: number | null;
   frecuencia_ajuste?: string | null;
+  /** Tasa diaria de interés moratorio; `null` desactiva el interés. */
+  interes_por_dia?: number | null;
+  /** Días de gracia antes de aplicar interés; permite cero. */
+  dias_gracia?: number | null;
+  /** Reemplaza la lista completa de medios de pago del contrato. */
+  medios_pago?: number[];
 }
 
 /**
@@ -40,6 +46,17 @@ export interface GuardarBorradorRequest {
   paso?: number;
   condiciones?: CondicionesBorradorRequest;
   garantes?: GaranteRequest[];
+}
+
+/** Ajustes opcionales que el locador puede aplicar al crear el borrador desde una solicitud. */
+export type CondicionesInicioContratoRequest = Pick<
+  CondicionesBorradorRequest,
+  'medios_pago' | 'interes_por_dia' | 'dias_gracia'
+>;
+
+export interface IniciarContratoRequest {
+  id_solicitud: number;
+  condiciones?: CondicionesInicioContratoRequest;
 }
 
 /** Respuesta de `POST /contratos/:id/pdf/url-subida`: datos para subir el PDF directo a Storage. */
