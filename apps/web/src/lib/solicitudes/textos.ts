@@ -77,14 +77,20 @@ function garantiaEnResumen(garantia: GarantiaOfrecida): string {
  * posee mascotas, tipo de garantía, si declaró o no ingresos"):
  * "2 personas · Sin mascotas · Garantía propietaria y seguro de caución · Declaró ingresos: sí".
  * - Personas: "1 persona" en singular.
- * - Garantías: con " y " entre dos, y con comas si son más ("…, … y …");
- *   sin ninguna, "Sin garantía".
+ * - Garantías (SCRUM-256, desde el 09/12): cuántos PDF adjuntó ("1 PDF de
+ *   garantía", "Sin garantía adjunta"). Las solicitudes viejas, que marcaban
+ *   garantías, las nombran: con " y " entre dos y con comas si son más.
  * - Ingresos: solo sí o no. NOTA: nunca el monto (dato sensible, solo en el detalle).
+ * @param pdfs Cuántos PDF de garantía adjuntó (`Solicitud.guaranteePdfs`); `undefined` si la vista no los trae.
  */
-export function textoResumen(resumen: ResumenSolicitud): string {
+export function textoResumen(resumen: ResumenSolicitud, pdfs?: number): string {
   const personas = `${resumen.residents} ${resumen.residents === 1 ? 'persona' : 'personas'}`
   const mascotas = resumen.hasPets ? 'Con mascotas' : 'Sin mascotas'
-  const garantias = resumen.guarantees.length ? unirConY(resumen.guarantees.map(garantiaEnResumen)) : 'Sin garantía'
+  const garantias = resumen.guarantees.length
+    ? unirConY(resumen.guarantees.map(garantiaEnResumen))
+    : pdfs
+      ? `${pdfs} PDF de garantía`
+      : 'Sin garantía adjunta'
   const ingresos = `Declaró ingresos: ${resumen.declaredIncome ? 'sí' : 'no'}`
   return [personas, mascotas, garantias, ingresos].join(' · ')
 }

@@ -35,6 +35,7 @@ import type { Solicitud } from '@rentar/shared-types'
 import { DetailList, formatARS, StatusTag } from '@rentar/ui'
 import { enviadaHace, fechaLargaNumerica, lineaRecibida } from '@/lib/solicitudes/textos'
 import { iniciales } from '@/lib/utils/iniciales'
+import { ListaGarantiasPdf } from '@/components/garantias/ListaGarantiasPdf'
 import { formatoE123, GARANTIA_LABEL, OCUPACION_LABEL, type AccionSolicitud } from '@/lib/validation/solicitud.rules'
 import { AVISO_ACEPTADA_SIN_BAJA_MESSAGE, puedeCancelarAceptada } from '@/services/solicitudes.service'
 import { AccionesSolicitudRecibida } from './FilaSolicitudRecibida'
@@ -87,7 +88,8 @@ function filasLegajo(solicitud: Solicitud): { label: string; value: ReactNode }[
     },
     { label: 'Van a vivir', value: personas(legajo.residents) },
     { label: 'Mascotas', value: legajo.hasPets ? (legajo.petsDetail ? `Sí: ${legajo.petsDetail}` : 'Sí') : 'No' },
-    { label: 'Garantía que ofrece', value: legajo.guarantees.length ? legajo.guarantees.map((garantia) => GARANTIA_LABEL[garantia]).join(' · ') : 'Ninguna' },
+    // SCRUM-256: desde el 09/12 ya no se marcan garantías (van los PDF, abajo); solo las solicitudes viejas las traen.
+    ...(legajo.guarantees.length ? [{ label: 'Garantía que ofreció', value: legajo.guarantees.map((garantia) => GARANTIA_LABEL[garantia]).join(' · ') }] : []),
   ]
 }
 
@@ -154,6 +156,20 @@ export function DetallePostulante({ solicitud, detalle, otraAceptada, onAccion, 
             </span>
           )}
         </div>
+
+        {/* SCRUM-256: los PDF de garantía que adjuntó (vienen con el detalle: la URL vence a los 5 minutos). */}
+        {detalle.estado === 'listo' && detalle.solicitud && (
+          <div className={styles.detailField}>
+            <span className={styles.detailLabel}>Garantías adjuntas</span>
+            {detalle.solicitud.guaranteePdfs?.length ? (
+              <ListaGarantiasPdf pdfs={detalle.solicitud.guaranteePdfs} testIdPrefix="solicitudes-detalle-garantias" />
+            ) : (
+              <span className={styles.detailEmpty} data-testid="solicitudes-detalle-sin-garantias">
+                No adjuntó garantías.
+              </span>
+            )}
+          </div>
+        )}
 
         <div className={styles.detailField}>
           <span className={styles.detailLabel}>Su mensaje</span>

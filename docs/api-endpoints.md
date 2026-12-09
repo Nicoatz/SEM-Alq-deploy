@@ -154,6 +154,10 @@ Garantías de alquiler (SCRUM-256, back 872d821 del 09/12; migraciones `20261209
   solicitud devuelve `garantias_pdf: { id, nombre, tamano_bytes, subido_en, url }[]` con URL firmada que
   **vence a los 5 minutos**. En mock se guardan solo los datos del archivo y se abren con
   `public/mocks/garantia-ejemplo.pdf`.
+- **Solicitudes recibidas y mis solicitudes (US-36):** los PDF salen en `garantias_pdf` de cada solicitud
+  (`/recibidas`, `/mias`). El detalle del postulante los lista con "Ver" (`ListaGarantiasPdf`, pide el
+  detalle al abrirlo, así la URL es nueva) y la fila del locador dice "N PDF de garantía". Las solicitudes
+  viejas, que marcaban garantías, las siguen mostrando ("Garantía que ofreció").
 
 Búsqueda (US-34), `GET /inmuebles/disponibles`:
 

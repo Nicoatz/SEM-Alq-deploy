@@ -269,7 +269,7 @@ export function FilaSolicitudRecibida({ solicitud, otraAceptada, seleccionada, c
         {/* US-36: el resumen, sin datos sensibles. `undefined` no pasa en esta lista (siempre es la vista del locador). */}
         {solicitud.summary !== undefined && (
           <span className={styles.rowSummary} data-testid="solicitudes-fila-resumen">
-            {solicitud.summary ? textoResumen(solicitud.summary) : 'Sin datos de legajo'}
+            {solicitud.summary ? textoResumen(solicitud.summary, solicitud.guaranteePdfs?.length) : 'Sin datos de legajo'}
           </span>
         )}
         {/* Extracto de 2 líneas (CSS): el mensaje completo está en el detalle. */}
