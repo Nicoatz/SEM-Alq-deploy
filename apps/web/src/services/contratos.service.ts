@@ -115,6 +115,7 @@ import {
 import { formatAddress, mainPhotoSrc } from './adapters/propiedad-mock.adapter'
 import { perfilMockDe } from './perfil.service'
 import { apiRequest } from './shared/apiClient'
+import { saveMockRecord } from './shared/mockStore'
 import type {
   AlquilerLocatarioDetalleResponse,
   AlquilerLocatarioItemResponse,
@@ -129,6 +130,7 @@ import type {
   RegistrarPdfRequest,
   UrlSubidaPdfResponse,
   ContratosInmuebleResponse,
+  FinalizarContratoResponse,
   RechazarContratoResponse,
   RechazarFirmaRequest,
 } from './shared/backend-dtos'
@@ -532,6 +534,7 @@ function detalleDeContratoMock(contrato: ContratoMock, userId?: string): Contrat
     firmadoPorTodasEl: contrato.firmadoPorTodasEl ?? null,
     firmasRegistradas: Boolean(firmas),
     modificarDelBack: null,
+    finalizarDelBack: null,
     firmantes,
     puedoFirmar: contrato.status === 'pendiente_firma' && miFirma?.estado === 'pendiente',
     endDate: fechaFin(contrato.condiciones.startDate, contrato.condiciones.durationMonths),
@@ -624,6 +627,7 @@ function detalleDeAlquilerMock(propiedad: PropiedadMock): ContratoDetalleConAjus
     firmadoPorTodasEl: null,
     firmasRegistradas: false,
     modificarDelBack: null,
+    finalizarDelBack: null,
     firmantes: [],
     puedoFirmar: false,
     montoActual: rental.currentAmount,
@@ -960,6 +964,71 @@ export async function reabrirContrato(id: string): Promise<void> {
   } catch (error) {
     throw errorDeContrato(error, { porDefecto409: 'CONTRATO_NO_EDITABLE', prohibido: SOLO_LOCADOR_MESSAGE, generico: FIRMA_ERROR_GENERICO_MESSAGE })
   }
+}
+
+// ─── Finalizar un contrato vigente (sin US en Sprint 0) ────────────────
+
+/** 200 de finalizar: lo que se avisa en la pantalla. */
+export const CONTRATO_FINALIZADO_OK_MESSAGE = 'El contrato quedó finalizado.'
+
+/**
+ * Finalizar un contrato vigente (sin US en Sprint 0; back 68b847a). Lo hace solo
+ * el locador dueño, y la pantalla pide confirmación antes: no se puede deshacer.
+ * El contrato pasa a finalizado y queda de historial para las dos partes; la
+ * propiedad deja de figurar como alquilada (queda pausada, o publicada si ya
+ * estaba "publicada/alquilada"); los cobros dejan de poder registrarse. Al
+ * locatario le llega el aviso `contrato_finalizado` (cfa820b).
+ * @backend POST /api/v1/contratos/:id/finalizar   (existe desde 68b847a · rol locador) → 200 `{ id, estado: 'finalizado' }`
+ * @throws {ServiceError}
+ *   - `conflict` (`apiCode`): `CONTRATO_NO_VIGENTE` (borrador o pendiente de firma) o `CONTRATO_FINALIZADO`.
+ *   - `not_found`: no existe o no es suyo (sin distinguir).
+ */
+export async function finalizarContrato(id: string): Promise<void> {
+  if (USE_MOCKS) {
+    await delay()
+    const userId = requireSessionUserId()
+    const guardado = buscarContratoMock(id)
+    if (guardado) {
+      const contrato = contratoDelLocadorMock(id, userId)
+      validarFinalizableMock(contrato.status)
+      if (!guardarContratoMock({ ...contrato, status: 'finalizado' })) throw new ServiceError('server', MOCK_STORAGE_FULL_MESSAGE)
+      liberarPropiedadMock(contrato.propertyId, contrato.code ?? contrato.id)
+      return
+    }
+    // Un alquiler del elenco: el contrato vive en `propiedad.rental`.
+    const propiedad = readPropiedadesContratoMock().find((item) => item.rental?.contractId === id && item.ownerId === userId)
+    if (!propiedad?.rental) throw new ServiceError('not_found', CONTRATO_NO_ENCONTRADO_MESSAGE)
+    validarFinalizableMock(propiedad.rental.contractStatus)
+    liberarPropiedadMock(propiedad.id, id)
+    return
+  }
+  try {
+    await apiRequest<FinalizarContratoResponse>(`/contratos/${encodeURIComponent(id)}/finalizar`, { method: 'POST' })
+  } catch (error) {
+    throw errorDeContrato(error, { porDefecto409: 'CONTRATO_NO_VIGENTE', prohibido: SOLO_LOCADOR_MESSAGE, generico: FINALIZAR_ERROR_MESSAGE })
+  }
+}
+
+/** No pudimos finalizar (5xx o algo inesperado). */
+const FINALIZAR_ERROR_MESSAGE = 'No pudimos finalizar el contrato. Probá de nuevo en un momento.'
+
+/** Mismas reglas que `finalizar_contrato` del back: solo un vigente. */
+function validarFinalizableMock(estado: ContractStatus): void {
+  if (estado === 'finalizado') throw new ServiceError('conflict', 'El contrato ya está finalizado.', 'CONTRATO_FINALIZADO')
+  if (estado !== 'vigente') throw new ServiceError('conflict', 'Solo se puede finalizar un contrato vigente.', 'CONTRATO_NO_VIGENTE')
+}
+
+/**
+ * Como el back: la propiedad deja de figurar como alquilada (alquilada →
+ * pausada; alquilada/publicada → publicada) y su alquiler queda finalizado, de
+ * historial (`rental.contractStatus`).
+ */
+function liberarPropiedadMock(propiedadId: string, contratoId: string): void {
+  const propiedad = readPropiedadesContratoMock().find((item) => item.id === propiedadId)
+  if (!propiedad) return
+  const status = propiedad.status === 'alquilada_publicada' ? 'publicada' : propiedad.status === 'alquilada' ? 'pausada' : propiedad.status
+  const rental = propiedad.rental && propiedad.rental.contractId === contratoId ? { ...propiedad.rental, contractStatus: 'finalizado' as const } : propiedad.rental
+  if (!saveMockRecord('propiedades', { ...propiedad, status, rental })) throw new ServiceError('server', MOCK_STORAGE_FULL_MESSAGE)
 }
 
 /**

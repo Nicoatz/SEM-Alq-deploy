@@ -43,7 +43,7 @@
  */
 import { useCallback, useEffect, useState } from 'react'
 import { Alert, Button, Skeleton } from 'antd'
-import { DownloadOutlined, EditOutlined, LoadingOutlined } from '@ant-design/icons'
+import { DownloadOutlined, EditOutlined, LoadingOutlined, StopOutlined } from '@ant-design/icons'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import type { ContratoDetalle, EventoFirma, FirmanteContrato, RolFirmante } from '@rentar/shared-types'
@@ -59,7 +59,7 @@ import { useAuth } from '@/lib/auth/AuthProvider'
 import { useRegresoDeFirma, useEventoDeFirma, type FaseRegreso } from '@/lib/hooks/useRegresoDeFirma'
 import { useServiceCall } from '@/lib/hooks/useServiceCall'
 import { dniParaMostrar, telefonoParaMostrar } from '@/lib/perfil/formato'
-import { getDetalleContrato, reabrirContrato, urlPdfDeContrato } from '@/services/contratos.service'
+import { CONTRATO_FINALIZADO_OK_MESSAGE, finalizarContrato, getDetalleContrato, reabrirContrato, urlPdfDeContrato } from '@/services/contratos.service'
 import { ServiceError } from '@/services/shared/errors'
 import { AvisoFirmaDePrueba } from './AvisoFirmaDePrueba'
 import { BotonPdf } from './BotonPdf'
@@ -209,6 +209,9 @@ export function VistaContrato({ inicial, miRol, miga, titulo: tituloPagina, vist
   const [errorAccion, setErrorAccion] = useState<string | null>(null)
   const [confirmarModificar, setConfirmarModificar] = useState(false)
   const [reabriendo, setReabriendo] = useState(false)
+  const [confirmarFinalizar, setConfirmarFinalizar] = useState(false)
+  const [finalizando, setFinalizando] = useState(false)
+  const [finalizadoOk, setFinalizadoOk] = useState(false)
   /** El locatario rechazó (o el contrato volvió a borrador): ya no lo puede ver. */
   const [yaNoDisponible, setYaNoDisponible] = useState(false)
 
@@ -220,6 +223,8 @@ export function VistaContrato({ inicial, miRol, miga, titulo: tituloPagina, vist
   const soyLocador = miRol === 'locador'
   const faltan = firmasQueFaltan(contrato.firmantes)
   const modificable = puedeModificar(contrato)
+  // Finalizar (68b847a): solo el locador, desde su detalle, con el contrato vigente (en real, `acciones.finalizar`).
+  const finalizable = soyLocador && !esFicha && (contrato.finalizarDelBack ?? contrato.status === 'vigente')
 
   // ─── Handlers ───────────────────────────────────────────────────────
   /**
@@ -260,6 +265,26 @@ export function VistaContrato({ inicial, miRol, miga, titulo: tituloPagina, vist
       }
       setErrorAccion(error instanceof ServiceError ? error.message : 'No pudimos reabrir el contrato. Probá de nuevo.')
       setReabriendo(false)
+    }
+  }
+
+  /**
+   * Finalizar un contrato vigente (sin US en Sprint 0, back 68b847a). Se confirma
+   * antes porque no se puede deshacer. Al terminar, la pantalla queda en
+   * finalizado (sin volver a pedir el detalle, así se ve el aviso).
+   */
+  async function finalizar(): Promise<void> {
+    setFinalizando(true)
+    setErrorAccion(null)
+    try {
+      await finalizarContrato(contratoId)
+      setContrato((actual) => ({ ...actual, status: 'finalizado', finalizarDelBack: false }))
+      setFinalizadoOk(true)
+    } catch (error) {
+      setErrorAccion(error instanceof ServiceError ? error.message : 'No pudimos finalizar el contrato. Probá de nuevo.')
+    } finally {
+      setConfirmarFinalizar(false)
+      setFinalizando(false)
     }
   }
 
@@ -387,8 +412,30 @@ export function VistaContrato({ inicial, miRol, miga, titulo: tituloPagina, vist
             : `${propiedad.address} · ${nombreDe(locatario) || 'Sin locatario'}${condiciones.startDate && contrato.endDate ? ` · del ${fechaCorta(condiciones.startDate)} al ${fechaCorta(contrato.endDate)}` : ''}`
         }
         breadcrumb={miga}
-        actions={botonPdf}
+        actions={
+          finalizable ? (
+            <span className={styles.accionesEncabezado}>
+              {botonPdf}
+              <Button danger icon={<StopOutlined />} onClick={() => setConfirmarFinalizar(true)} data-testid="contrato-finalizar">
+                Finalizar contrato
+              </Button>
+            </span>
+          ) : (
+            botonPdf
+          )
+        }
       />
+      {finalizadoOk && (
+        <Alert
+          type="success"
+          showIcon
+          closable={{ 'aria-label': 'Cerrar el aviso' }}
+          onClose={() => setFinalizadoOk(false)}
+          title={CONTRATO_FINALIZADO_OK_MESSAGE}
+          description="La propiedad ya no figura como alquilada: quedó pausada (o publicada, si la habías publicado para el próximo inquilino). Le avisamos al locatario."
+          data-testid="contrato-finalizado-ok"
+        />
+      )}
 
       <AvisoRegreso fase={fase} onActualizar={actualizar} />
       {errorAccion && <Alert type="error" showIcon closable={{ 'aria-label': 'Cerrar el error' }} onClose={() => setErrorAccion(null)} title={errorAccion} data-testid="contrato-detalle-error" />}
@@ -550,6 +597,20 @@ export function VistaContrato({ inicial, miRol, miga, titulo: tituloPagina, vist
         onConfirm={() => void modificar()}
         onCancel={() => setConfirmarModificar(false)}
         data-testid="contrato-modificar-modal"
+      />
+
+      {/* Finalizar: "el cliente debe pedir confirmación al locador antes de llamar: no se puede deshacer" (68b847a). */}
+      <ConfirmActionModal
+        open={confirmarFinalizar}
+        title={`¿Finalizar el contrato con ${nombreDe(locatario) || 'el locatario'}?`}
+        description="El contrato pasa a finalizado y queda en el historial de los dos. La propiedad deja de figurar como alquilada: queda pausada, o publicada si ya la habías publicado para el próximo inquilino. Ya no se pueden registrar cobros. No se puede deshacer."
+        confirmLabel="Finalizar contrato"
+        cancelLabel="Volver"
+        danger
+        confirmLoading={finalizando}
+        onConfirm={() => void finalizar()}
+        onCancel={() => !finalizando && setConfirmarFinalizar(false)}
+        data-testid="contrato-finalizar-modal"
       />
     </div>
   )

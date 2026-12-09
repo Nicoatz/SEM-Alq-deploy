@@ -345,6 +345,11 @@ export interface ContratoDetalle extends ContratoBorrador {
   firmasRegistradas: boolean
   /** `acciones.modificar` del back (US-06); `null` en mock y en la ficha del locatario. */
   modificarDelBack: boolean | null
+  /**
+   * `acciones.finalizar` del back (68b847a): `true` solo con el contrato vigente.
+   * `null` en mock y en la ficha del locatario (en mock se decide por el estado).
+   */
+  finalizarDelBack: boolean | null
   /** Locador, locatario y garantes, en ese orden. Vacío si `firmasRegistradas` es `false`. */
   firmantes: FirmanteContrato[]
   /**

@@ -48,6 +48,8 @@ export function enlaceDeNotificacion(aviso: Pick<Notificacion, 'tipo' | 'rolDest
     case 'contrato_enviado_firma':
     case 'contrato_firmado_parte':
     case 'contrato_vigente':
+    // contrato_finalizado (cfa820b): le llega al locatario; el contrato queda de historial.
+    case 'contrato_finalizado':
       if (rolDestino === 'locador') return conId('/panel/contratos', contratoId)
       return contratoId ? `/panel/alquiler?contrato=${encodeURIComponent(contratoId)}` : '/panel/alquiler'
 
