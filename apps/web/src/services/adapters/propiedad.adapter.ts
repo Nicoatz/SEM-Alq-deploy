@@ -159,19 +159,19 @@ function adjustmentIndexFromDescripcion(descripcion: string | null | undefined):
  * Medio de pago del front → `medio_pago.id` del back.
  *
  * NOTA: los catálogos no coinciden:
- * - Front: transferencia, MercadoPago débito, MercadoPago crédito y efectivo.
+ * - Front: transferencia y efectivo.
  * - Back: Transferencia bancaria (1), Efectivo (2), Mercado Pago (3) y
  *   Débito automático (4).
- * Los dos de MercadoPago van al mismo id (3, se deduplica al armar el
- * cuerpo). "Débito automático" no se ofrece en el front.
+ * "Mercado Pago" y "Débito automático" no se ofrecen en el front: las dos
+ * opciones de MercadoPago se sacaron el 09/12 (pedido del PO, la pasarela no
+ * está integrada). Si una propiedad vieja del back trae el id 3 o el 4,
+ * {@link medioPagoFromId} lo descarta, y al editarla ya no se vuelve a mandar.
  * NOTA: no hay recargo por medio de pago (SCRUM-259, 09/12, decisión del PO):
  * `surchargePct` del tipo de `shared-types` va siempre en 0.
  */
 const MEDIO_PAGO_ID: Record<MedioPagoPreferido, number> = {
   transferencia: 1,
   efectivo: 2,
-  mercadopago_debito: 3,
-  mercadopago_credito: 3,
 }
 
 /** Saca tildes y pasa a minúsculas, para comparar textos del back. */
@@ -752,7 +752,8 @@ export function propiedadNuevaToCreateInmueble(nueva: PropiedadNueva, fotos: Cre
 // ─── Detalle del locador y edición (US-03, US-04) ───────────────────────
 
 /**
- * `medio_pago.id` → medio del front. Los dos de MercadoPago comparten id: vuelve como débito (ver {@link MEDIO_PAGO_ID}).
+ * `medio_pago.id` → medio del front. `null` para los que el front no ofrece
+ * (Mercado Pago, 3, y Débito automático, 4: ver {@link MEDIO_PAGO_ID}).
  * Lo usa también `contrato.adapter.ts` (condiciones de cobro del paso 2, US-05).
  */
 export function medioPagoFromId(id: number): MedioPagoConRecargo | null {
@@ -777,8 +778,8 @@ function numeroONull(valor: number | string | null | undefined): number | null {
  * Nombre de un medio de pago (`medio_pago.nombre`, como lo devuelve
  * `/mis-alquileres`) → `medio_pago.id`. `null` si no se reconoce.
  * NOTA: se compara por el comienzo del texto, sin tildes ni mayúsculas, como
- * {@link characteristicFromTagDescripcion}. "Débito automático" (4) no se
- * ofrece en el front: {@link medioPagoFromId} lo descarta.
+ * {@link characteristicFromTagDescripcion}. "Mercado Pago" (3) y "Débito
+ * automático" (4) no se ofrecen en el front: {@link medioPagoFromId} los descarta.
  */
 function medioPagoIdFromNombre(nombre: string): number | null {
   const texto = sinTildes(nombre)

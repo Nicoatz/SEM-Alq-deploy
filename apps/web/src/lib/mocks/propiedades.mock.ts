@@ -202,7 +202,6 @@ function fotos(...imagenes: { src: string }[]): FotoMock[] {
 
 /** Medios de pago del elenco, todos sin recargo. */
 const TRANSFERENCIA: MedioPagoConRecargo = { method: 'transferencia', surchargePct: 0 }
-const MP_DEBITO: MedioPagoConRecargo = { method: 'mercadopago_debito', surchargePct: 0 }
 const EFECTIVO: MedioPagoConRecargo = { method: 'efectivo', surchargePct: 0 }
 
 /** Campos comunes de las 16 propiedades "de otros locadores". */
@@ -345,7 +344,7 @@ const elenco: PropiedadMock[] = [
     expenses: 85000,
     adjustmentIndex: 'ICL',
     adjustmentEveryMonths: 12,
-    paymentMethods: [TRANSFERENCIA, MP_DEBITO],
+    paymentMethods: [TRANSFERENCIA, EFECTIVO],
     dailyInterestPct: 0.5,
     graceDays: 5,
     contractMonths: 36,
@@ -399,7 +398,7 @@ const elenco: PropiedadMock[] = [
     expenses: 62000,
     adjustmentIndex: 'IPC',
     adjustmentEveryMonths: 3,
-    paymentMethods: [TRANSFERENCIA, MP_DEBITO],
+    paymentMethods: [TRANSFERENCIA, EFECTIVO],
     dailyInterestPct: 0.5,
     graceDays: 5,
     contractMonths: 36,

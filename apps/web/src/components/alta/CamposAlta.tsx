@@ -133,10 +133,7 @@ export function MediosPagoField({ value = [], onChange }: MediosPagoFieldProps) 
               data-testid={`alta-medio-${medio.method}-check`}
             >
               <span className={styles.paymentText}>
-                <span className={styles.paymentTitle}>
-                  {medio.label}
-                  {medio.simulado && <span className={styles.simulatedBadge}>Simulado</span>}
-                </span>
+                <span className={styles.paymentTitle}>{medio.label}</span>
                 <span className={styles.paymentHelp}>{medio.ayuda}</span>
               </span>
             </Checkbox>
