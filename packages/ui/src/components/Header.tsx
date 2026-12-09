@@ -16,6 +16,7 @@ import type { UserRole } from '@rentar/shared-types'
 import { seed } from '../tokens/primitives'
 import { useNextBridge } from '../providers/NextBridge'
 import { LOGO } from '../assets/logo'
+import { NotificationBell, type NotificationItem } from './feedback/NotificationBell'
 import { UserMenu, type UserMenuItem } from './feedback/UserMenu'
 import styles from './Header.module.css'
 
@@ -51,6 +52,22 @@ export interface HeaderSession {
   /** Ítems del `UserMenu` por arriba de "Cerrar sesión" (Mi panel, Publicar propiedad, Mi perfil…). */
   menuItems: UserMenuItem[]
   onLogout: () => void
+  /**
+   * La campanita, la misma del `AppShell` (SCRUM-257: "visible a lo largo de
+   * todo el sistema"). Opcional: sin ella, el Header de siempre. La arma
+   * `apps/web` con sus avisos; este componente no sabe de dónde salen.
+   */
+  notifications?: HeaderNotifications
+}
+
+/** Datos de la campanita del Header (ver `NotificationBell`). */
+export interface HeaderNotifications {
+  items: NotificationItem[]
+  unreadCount?: number
+  /** Página con todas: "Ver todas" y, en móvil, la campana como link directo. */
+  href?: string
+  onSelect?: (id: string) => void
+  onMarkAllRead?: () => void
 }
 
 /** Props de {@link Header}. Todas son opcionales: sin ellas, el Header sin sesión de siempre. */
@@ -70,6 +87,21 @@ interface HeaderProps {
    * este paquete no depende de `next/navigation`.
    */
   loginHref?: string
+}
+
+/** La campanita con los datos del Header, o nada si no llegaron. */
+function campanita(datos: HeaderNotifications | undefined, testId: string) {
+  if (!datos) return null
+  return (
+    <NotificationBell
+      notifications={datos.items}
+      unreadCount={datos.unreadCount}
+      href={datos.href}
+      onSelect={datos.onSelect}
+      onMarkAllRead={datos.onMarkAllRead}
+      data-testid={testId}
+    />
+  )
 }
 
 /** Iniciales para el avatar sin foto: "Sofía Ledesma" → "SL". */
@@ -137,6 +169,7 @@ export function Header({ session, sessionPending = false, loginHref = '/login' }
         <Button type="primary" href={session.panelHref} className={styles.panelButton} data-testid="header-panel-button">
           Ir a mi panel
         </Button>
+        {campanita(session.notifications, 'header-notificaciones')}
         <UserMenu
           name={session.name}
           role={session.role}
@@ -168,6 +201,9 @@ export function Header({ session, sessionPending = false, loginHref = '/login' }
         </nav>
 
         <div className={styles.desktopActions}>{desktopActions}</div>
+
+        {/* En móvil, la campanita queda a la vista, al lado del menú (como en el panel). */}
+        {conSesion && session?.notifications && <div className={styles.mobileBell}>{campanita(session.notifications, 'header-notificaciones-movil')}</div>}
 
         <button
           type="button"

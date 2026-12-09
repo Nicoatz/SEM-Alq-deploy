@@ -928,3 +928,15 @@ su tarjeta al catálogo y al bundle de `/design-sync`.
   `--rentar-status-error-bg` + borde; eje desde $0 con escala "redonda"; mes en curso resaltado.
 - En móvil (< 640 px) pasa a filas con barras horizontales, solo de los meses con períodos.
 - Al imprimir mantiene los colores (`print-color-adjust: exact`) y la versión de escritorio.
+
+## `PhotoGallery` y `Header` (09/12/2026): cambios de `@rentar/ui` con OK del PO, sin subir
+
+- **`PhotoGallery` (BUG-15, SCRUM-255):** el `Image` de antd envuelve la foto en un `div` (`.ant-image`) sin
+  alto, así que una foto más apaisada que 16:10 dejaba un hueco abajo del recuadro. `PhotoGallery.module.css`
+  le da `width/height: 100%` a ese `div` (`.mainWrap :global(.ant-image)`). Sin cambios de API.
+- **`Header` (SCRUM-257, "la campana visible en todo el sistema"):** `HeaderSession` suma `notifications?`
+  (`HeaderNotifications`: `items`, `unreadCount`, `href`, `onSelect`, `onMarkAllRead`). Con sesión, la
+  campanita (`NotificationBell`) va entre "Ir a mi panel" y el `UserMenu`; debajo de 992 px, al lado del menú
+  hamburguesa. Sin la prop, el Header de siempre. `apps/web` la arma con `components/notificaciones/useCampanita`,
+  el mismo hook que usa el panel. Nuevos `data-testid`: `header-notificaciones` y `header-notificaciones-movil`.
+- Al volver a subir con `/design-sync`: sumar al catálogo la variante del Header con campanita.
