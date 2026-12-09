@@ -228,8 +228,16 @@ export interface CrearSolicitudRequest {
   mascotas: boolean
   /** Hasta 300 caracteres; `null` si no tiene mascotas. */
   detalle_mascotas: string | null
-  /** Al menos una de las que exige el inmueble, si exige alguna. */
-  garantias: GarantiaDto[]
+  /**
+   * Histórico: desde 872d821 el postulante no marca garantías y el back
+   * rechaza la lista si llega con algo. El front no lo manda.
+   */
+  garantias?: GarantiaDto[]
+  /**
+   * PDF de garantía ya subidos a `garantias-solicitud` (SCRUM-256): al menos
+   * uno si el inmueble exige garantías, hasta 10.
+   */
+  garantias_pdf?: { path: string; nombre: string }[]
   /** Siempre `true` desde el front (US-35: aceptación obligatoria). */
   acepta_condiciones: true
 }
@@ -304,6 +312,27 @@ export interface SolicitudResponse {
     detalle_mascotas: string | null
     garantias: GarantiaDto[]
   } | null
+  /** PDF de garantía adjuntos (872d821), con URL firmada que vence a los 5 minutos. */
+  garantias_pdf?: GarantiaPdfDto[]
+}
+
+/** Un PDF de garantía como lo manda el back (`GarantiaPdfResponse`, 872d821). */
+export interface GarantiaPdfDto {
+  id: number
+  nombre: string
+  tamano_bytes: number
+  subido_en: string
+  /** URL firmada: vence a los 5 minutos (`SEGUNDOS_URL_GARANTIA_PDF`). */
+  url: string
+}
+
+/** Respuesta de `POST /api/v1/solicitudes/garantias/url-subida` (872d821): dónde subir un PDF. */
+export interface UrlSubidaGarantiaResponse {
+  /** `<carpeta del usuario>/<uuid>.pdf` en el bucket `garantias-solicitud`. */
+  path: string
+  token: string
+  url_firmada: string
+  tamano_maximo_bytes: number
 }
 
 /** Query de `GET /solicitudes/mias` y `GET /solicitudes/recibidas` (existen). */
@@ -332,11 +361,12 @@ export interface SolicitudPreparacionResponse {
   situaciones_ocupacionales: { id: number; codigo: OcupacionDto; nombre: string }[]
   /** Catálogo de garantías. NOTA: el front no lo usa; tiene sus etiquetas (`GARANTIA_LABEL`). */
   garantias: { id: number; codigo: GarantiaDto; nombre: string }[]
-  /**
-   * Ids (de `garantias`) que exige el inmueble.
-   * TODO(db): el esquema no guarda las garantías exigidas: hoy llega siempre vacío.
-   */
+  /** Ids (de `garantias`) que exige el inmueble (872d821). */
   garantias_exigidas: number[]
+  /** Las exigidas con su código (872d821); incluye las que el catálogo ya no ofrece. */
+  garantias_exigidas_detalle?: { id: number; codigo: GarantiaDto; nombre: string }[]
+  /** `true` si exige alguna: hay que adjuntar al menos un PDF. */
+  requiere_garantia_pdf?: boolean
   /** NOTA: el front no lo usa: arma los suyos con `valoresIniciales` (mismos valores por defecto). */
   valores_iniciales: {
     telefono: string

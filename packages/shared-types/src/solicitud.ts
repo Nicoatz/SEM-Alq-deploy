@@ -162,6 +162,11 @@ export interface Solicitud {
    */
   legajo?: LegajoSolicitud | null
   /**
+   * PDF de garantía que adjuntó el postulante (SCRUM-256). Los ven él y el
+   * locador de la propiedad. Sin definir = la vista no los trae.
+   */
+  guaranteePdfs?: GarantiaPdf[]
+  /**
    * El contrato que originó esta solicitud aceptada (US-05: "una solicitud
    * aceptada puede originar un solo contrato"). Solo en la vista del
    * locador; `null` = no originó ninguno; sin definir = no se sabe (en

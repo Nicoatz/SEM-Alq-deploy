@@ -33,7 +33,7 @@ import type { PropiedadDetalle } from '@rentar/shared-types'
 import { useAuth } from '@/lib/auth/AuthProvider'
 import { useServiceCall } from '@/lib/hooks/useServiceCall'
 import { hrefBuscarEnBarrio } from '@/lib/search/busquedaParams'
-import { aSolicitudNueva, valoresIniciales, type ValoresSolicitud } from '@/lib/solicitudes/formulario'
+import { archivosDeGarantia, aSolicitudNueva, valoresIniciales, type ValoresSolicitud } from '@/lib/solicitudes/formulario'
 import { avisaPorMail, contarMisSolicitudesPendientes, enviarSolicitud, prepararSolicitud } from '@/services/solicitudes.service'
 import { ServiceError } from '@/services/shared/errors'
 import { hrefLoginParaSolicitar } from './estadoAccion'
@@ -74,7 +74,7 @@ const ETIQUETA: Record<string, string> = {
   ingresos: 'Ingresos',
   convivientes: 'Personas a residir',
   detalleMascotas: 'Detalle de las mascotas',
-  garantias: 'Garantías',
+  garantiasPdf: 'Garantías',
   mensaje: 'Mensaje',
   acepto: 'Confirmación',
 }
@@ -139,7 +139,7 @@ export function SolicitarAlquilerModal({ open, propiedad, onClose }: SolicitarAl
     setEnviando(true)
     setFase({ tipo: 'formulario', error: null })
     try {
-      await enviarSolicitud(aSolicitudNueva(propiedad.id, valores))
+      await enviarSolicitud(aSolicitudNueva(propiedad.id, valores), archivosDeGarantia(valores))
       setFase({ tipo: 'exito' })
     } catch (error) {
       if (error instanceof ServiceError && error.code === 'conflict') {

@@ -16,10 +16,10 @@
  * Supabase (brechas anotadas en HANDOFF §7): solo pasa tal cual un texto que
  * está en la lista de {@link TEXTOS_DEL_BACK_QUE_PASAN}.
  */
-import type { EstadoSolicitud, GarantiaOfrecida, LegajoSolicitud, PreparacionSolicitud, ResumenSolicitud, Solicitud, SolicitudNueva } from '@rentar/shared-types'
+import type { EstadoSolicitud, GarantiaOfrecida, GarantiaPdf, LegajoSolicitud, PreparacionSolicitud, ResumenSolicitud, Solicitud, SolicitudNueva } from '@rentar/shared-types'
 import { PLACEHOLDER_PHOTO_SRC } from '@/lib/imagenes/fotoConRespaldo'
 import { MENSAJES_SOLICITUD, normalizarMensajeRechazo, SOLICITUD_MENSAJE_LARGO_MESSAGE, SOLICITUD_MENSAJE_RECHAZO_LARGO_MESSAGE } from '@/lib/validation/solicitud.rules'
-import type { CrearSolicitudRequest, SolicitudPreparacionResponse, SolicitudResponse } from '../shared/backend-dtos'
+import type { CrearSolicitudRequest, GarantiaPdfDto, SolicitudPreparacionResponse, SolicitudResponse } from '../shared/backend-dtos'
 import { ServiceError } from '../shared/errors'
 import { formatExactAddress } from './direccion'
 import { barrioDe } from './propiedad.adapter'
@@ -174,7 +174,13 @@ function aVista(dto: SolicitudResponse, status: EstadoSolicitud, vista: VistaSol
     createdAt: dto.fecha_creacion,
     respondedAt: dto.fecha_respuesta ?? null,
     rejectionMessage: normalizarMensajeRechazo(dto.mensaje_rechazo),
+    ...(dto.garantias_pdf ? { guaranteePdfs: dto.garantias_pdf.map(garantiaPdfDeApi) } : {}),
   }
+}
+
+/** Un PDF de garantía del back → vista (SCRUM-256). La URL vence a los 5 minutos: cada pedido trae una nueva. */
+export function garantiaPdfDeApi(dto: GarantiaPdfDto): GarantiaPdf {
+  return { id: String(dto.id), nombre: dto.nombre, tamanoBytes: dto.tamano_bytes, subidoEn: dto.subido_en, url: dto.url || null }
 }
 
 /** Contacto y legajo de la respuesta (solo en el detalle del postulante). */
@@ -233,10 +239,13 @@ export function resumenDeLegajo(legajo: LegajoSolicitud | null | undefined): Res
  */
 export function preparacionResponseToPreparacion(dto: SolicitudPreparacionResponse): PreparacionSolicitud {
   const { usuario } = dto
-  const garantiasExigidas = dto.garantias_exigidas.flatMap((id): GarantiaOfrecida[] => {
-    const garantia = dto.garantias.find((item) => item.id === id)
-    return garantia ? [garantia.codigo] : []
-  })
+  // NOTA: el detalle trae el código aun de las que el catálogo ya no ofrece; si no llega, se busca por id.
+  const garantiasExigidas = dto.garantias_exigidas_detalle
+    ? dto.garantias_exigidas_detalle.map((garantia) => garantia.codigo)
+    : dto.garantias_exigidas.flatMap((id): GarantiaOfrecida[] => {
+        const garantia = dto.garantias.find((item) => item.id === id)
+        return garantia ? [garantia.codigo] : []
+      })
   return {
     perfil: {
       nombre: usuario.nombre,
@@ -259,7 +268,7 @@ export function preparacionResponseToPreparacion(dto: SolicitudPreparacionRespon
  * que es lo que espera el back. El nombre, el apellido y el DNI no viajan:
  * salen del token.
  */
-export function solicitudNuevaToCrearRequest(nueva: SolicitudNueva): CrearSolicitudRequest {
+export function solicitudNuevaToCrearRequest(nueva: SolicitudNueva, pdfs: readonly { path: string; nombre: string }[] = []): CrearSolicitudRequest {
   return {
     id_inmueble: Number(nueva.propertyId),
     mensaje: nueva.message,
@@ -270,7 +279,8 @@ export function solicitudNuevaToCrearRequest(nueva: SolicitudNueva): CrearSolici
     convivientes: nueva.legajo.residents,
     mascotas: nueva.legajo.hasPets,
     detalle_mascotas: nueva.legajo.hasPets ? nueva.legajo.petsDetail : null,
-    garantias: nueva.legajo.guarantees,
+    // SCRUM-256: sin `garantias` (el back la rechaza con algo); van los PDF ya subidos.
+    ...(pdfs.length > 0 ? { garantias_pdf: [...pdfs] } : {}),
     acepta_condiciones: true,
   }
 }

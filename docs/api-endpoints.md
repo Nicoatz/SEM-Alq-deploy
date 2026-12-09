@@ -144,6 +144,16 @@ Garantías de alquiler (SCRUM-256, back 872d821 del 09/12; migraciones `20261209
   `/mis-alquileres` devuelven `garantias_exigidas: { id, codigo, nombre }[]`. El front: campo "Qué garantías
   pedís" en el alta y la edición (`GarantiasField`), "Garantías que pide" en el detalle público y en el del
   locador (`propiedad.adapter.ts#garantiasDeCatalogo`). En la edición va solo si cambió.
+- **Solicitud (US-35):** el postulante ya no marca garantías: adjunta PDF (hasta 10, de hasta 5 MB). Por cada
+  archivo, `POST /solicitudes/garantias/url-subida` → `{ path, token }` y el navegador lo sube con
+  `storage.from('garantias-solicitud').uploadToSignedUrl` (bucket privado, carpeta del usuario). Después,
+  `POST /solicitudes` con `garantias_pdf: { path, nombre }[]` y sin `garantias` (el back la rechaza con
+  algo). Si el alta falla, el front borra los PDF subidos. `GET /solicitudes/preparar` trae
+  `garantias_exigidas_detalle` y `requiere_garantia_pdf`. 400 si falta el PDF y la propiedad exige garantías,
+  si el archivo no es PDF o si son más de 10; 413 si pesa más de 5 MB (el front lo frena antes). La
+  solicitud devuelve `garantias_pdf: { id, nombre, tamano_bytes, subido_en, url }[]` con URL firmada que
+  **vence a los 5 minutos**. En mock se guardan solo los datos del archivo y se abren con
+  `public/mocks/garantia-ejemplo.pdf`.
 
 Búsqueda (US-34), `GET /inmuebles/disponibles`:
 

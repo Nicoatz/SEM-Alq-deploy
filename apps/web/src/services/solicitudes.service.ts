@@ -23,12 +23,15 @@
  * (solicitudes pendientes del locador). El modal de eliminar (US-04) cuenta
  * las que se rechazan con `propiedades.service#prepararBajaDePropiedad`.
  */
-import type { EstadoSolicitud, PreparacionSolicitud, Solicitud, SolicitudNueva } from '@rentar/shared-types'
+import type { EstadoSolicitud, GarantiaPdf, PreparacionSolicitud, Solicitud, SolicitudNueva } from '@rentar/shared-types'
 import { solicitudes as solicitudesElenco, type PropiedadMock, type SolicitudMock } from '@/lib/mocks'
+import { MOCK_GARANTIA_PDF_URL } from '@/lib/mocks/solicitudes.mock'
+import { getSupabaseBrowserClient } from '@/lib/auth/supabase/client'
 import { readSessionFromDocument } from '@/lib/auth/session-cookie'
 import { ahora } from '@/lib/utils/fechas'
 import {
   aceptadaDeLaPropiedad,
+  errorDeArchivosGarantia,
   errorDeSolicitudNueva,
   esSolicitudActiva,
   normalizarMensajeRechazo,
@@ -62,7 +65,8 @@ import {
 } from './adapters/solicitud.adapter'
 import { readPropiedadesMock, readPropiedadesMockConBorradas } from './propiedades.service'
 import { apiRequest } from './shared/apiClient'
-import type { FiltrosSolicitudesQuery, RechazarSolicitudRequest, SolicitudPreparacionResponse, SolicitudResponse } from './shared/backend-dtos'
+import type { FiltrosSolicitudesQuery, RechazarSolicitudRequest, SolicitudPreparacionResponse, SolicitudResponse, UrlSubidaGarantiaResponse } from './shared/backend-dtos'
+import { borrarFotosDeBucket } from './shared/fotosStorage'
 import { USE_MOCKS } from './shared/config'
 import { delay } from './shared/delay'
 import { ServiceError } from './shared/errors'
@@ -153,9 +157,14 @@ function aVista(solicitud: SolicitudMock, vista: VistaSolicitud): Solicitud {
     // necesita saber si esta solicitud ya originó un contrato y si la
     // propiedad tiene otro vigente o pendiente de firma.
     const contrato = contratoDeSolicitudMock(solicitud.id)
-    return { ...vistaBase, contrato, propiedadConContrato: !contrato && propiedadConContratoActivoMock(solicitud.propertyId) }
+    return { ...vistaBase, contrato, propiedadConContrato: !contrato && propiedadConContratoActivoMock(solicitud.propertyId), guaranteePdfs: garantiasPdfMock(solicitud) }
   }
-  return vistaBase
+  return { ...vistaBase, guaranteePdfs: garantiasPdfMock(solicitud) }
+}
+
+/** Los PDF de garantía de una solicitud mock, con el PDF de ejemplo como URL (SCRUM-256). */
+function garantiasPdfMock(solicitud: SolicitudMock): GarantiaPdf[] {
+  return (solicitud.guaranteePdfs ?? []).map((pdf) => ({ ...pdf, url: MOCK_GARANTIA_PDF_URL }))
 }
 
 /**
@@ -321,7 +330,7 @@ export async function prepararSolicitud(propertyId: string): Promise<Preparacion
  * solicitudes (409, SOL-01) y desde 7112eda no deja dos activas (índice único).
  * TODO(backend): no valida las garantías exigidas (no existen en ninguna capa, S6).
  */
-export async function enviarSolicitud(nueva: SolicitudNueva): Promise<Solicitud> {
+export async function enviarSolicitud(nueva: SolicitudNueva, archivos: readonly File[] = []): Promise<Solicitud> {
   const normalizada: SolicitudNueva = {
     ...nueva,
     message: normalizarMensajeSolicitud(nueva.message),
@@ -329,15 +338,16 @@ export async function enviarSolicitud(nueva: SolicitudNueva): Promise<Solicitud>
   }
   const { message } = normalizada
   // Se valida en las dos ramas (el formulario ya lo hace, pero las reglas son de la US).
-  // Las garantías exigidas se conocen solo en mock: en real, las valida el back.
-  const errorSinGarantias = errorDeSolicitudNueva(normalizada, [])
-  if (errorSinGarantias) throw new ServiceError('validation', errorSinGarantias)
+  // Que adjunte al menos un PDF si el dueño exige garantías se valida en mock con la
+  // propiedad; en real lo valida el back (lo de abajo revisa tipo, peso y cantidad).
+  const error = errorDeSolicitudNueva(normalizada) ?? errorDeArchivosGarantia(archivos, [])
+  if (error) throw new ServiceError('validation', error)
 
   if (USE_MOCKS) {
     await delay(800)
     const userId = requireSessionUserId()
     const propiedad = propiedadSolicitableMock(nueva.propertyId, userId)
-    const errorGarantias = errorDeSolicitudNueva(normalizada, propiedad.requiredGuarantees ?? [])
+    const errorGarantias = errorDeArchivosGarantia(archivos, propiedad.requiredGuarantees ?? [])
     if (errorGarantias) throw new ServiceError('validation', errorGarantias)
     const existentes = readSolicitudesMock()
     const repetida = existentes.some(
@@ -357,19 +367,57 @@ export async function enviarSolicitud(nueva: SolicitudNueva): Promise<Solicitud>
       respondedAt: null,
       contact: normalizada.contact,
       legajo: normalizada.legajo,
+      guaranteePdfs: archivos.map((archivo, indice) => ({ id: `pdf-${Date.now()}-${indice + 1}`, nombre: archivo.name, tamanoBytes: archivo.size, subidoEn: ahoraMock() })),
     }
     if (!saveMockRecord('solicitudes', solicitud)) throw new ServiceError('server', MOCK_STORAGE_FULL_MESSAGE)
     return aVista(solicitud, 'postulante')
   }
 
+  // SCRUM-256: primero se suben los PDF; si el alta falla, se borran (no quedan huérfanos en el bucket).
+  const subidos = await subirGarantiasPdf(archivos)
   try {
     const dto = await apiRequest<SolicitudResponse>('/solicitudes', {
       method: 'POST',
-      body: solicitudNuevaToCrearRequest(normalizada),
+      body: solicitudNuevaToCrearRequest(normalizada, subidos),
     })
     return solicitudResponseToSolicitud(dto, 'postulante')
   } catch (error) {
+    await borrarFotosDeBucket(BUCKET_GARANTIAS, subidos.map((pdf) => pdf.path)).catch(() => undefined)
     throw errorDeEnviarSolicitud(error)
+  }
+}
+
+// ─── PDF de garantía (SCRUM-256) ────────────────────────────────────────
+
+/** Bucket privado de los PDF de garantía (872d821): cada usuario sube en su carpeta. */
+const BUCKET_GARANTIAS = 'garantias-solicitud'
+
+/** No se pudo subir un PDF de garantía (red o Storage). */
+export const GARANTIA_SUBIDA_ERROR_MESSAGE = 'No pudimos subir los PDF de garantía. Probá de nuevo en un momento.'
+
+/**
+ * Sube los PDF de garantía al bucket privado, uno por uno, y devuelve sus
+ * rutas para `POST /solicitudes`.
+ * @backend POST /api/v1/solicitudes/garantias/url-subida   (existe desde 872d821 · token) → `{ path, token, url_firmada, tamano_maximo_bytes }`
+ *          Después, `storage.from('garantias-solicitud').uploadToSignedUrl(path, token, archivo)`.
+ * @throws {ServiceError} `server` con {@link GARANTIA_SUBIDA_ERROR_MESSAGE} si falla
+ *   una subida (las anteriores se borran), o el error de la URL firmada (401, red).
+ */
+async function subirGarantiasPdf(archivos: readonly File[]): Promise<{ path: string; nombre: string }[]> {
+  const subidos: { path: string; nombre: string }[] = []
+  try {
+    for (const archivo of archivos) {
+      const destino = await apiRequest<UrlSubidaGarantiaResponse>('/solicitudes/garantias/url-subida', { method: 'POST' })
+      const { error } = await getSupabaseBrowserClient()
+        .storage.from(BUCKET_GARANTIAS)
+        .uploadToSignedUrl(destino.path, destino.token, archivo, { contentType: 'application/pdf' })
+      if (error) throw new ServiceError('server', GARANTIA_SUBIDA_ERROR_MESSAGE)
+      subidos.push({ path: destino.path, nombre: archivo.name })
+    }
+    return subidos
+  } catch (error) {
+    await borrarFotosDeBucket(BUCKET_GARANTIAS, subidos.map((pdf) => pdf.path)).catch(() => undefined)
+    throw error
   }
 }
 
