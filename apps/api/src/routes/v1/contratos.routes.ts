@@ -496,7 +496,8 @@ router.post(
  *       La propiedad deja de figurar como alquilada: queda **pausada** (el locador la vuelve a
  *       publicar cuando quiera) o **publicada** si ya estaba publicada/alquilada. El contrato queda
  *       de historial para las dos partes y la solicitud aceptada que lo originó no cambia. Los
- *       cobros dejan de poder registrarse. **El cliente debe pedir confirmación al locador antes de
+ *       cobros dejan de poder registrarse. Le avisa al locatario (notificación `contrato_finalizado`).
+ *       **El cliente debe pedir confirmación al locador antes de
  *       llamar**: no se puede deshacer.
  *     tags:
  *       - Contratos

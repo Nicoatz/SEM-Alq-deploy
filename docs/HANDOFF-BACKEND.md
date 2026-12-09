@@ -472,6 +472,7 @@ el título del pago, y la propiedad en los textos de `reclamo_en_proceso` y `men
 | `contrato_rechazado` | Rechazo de firma | La otra parte; las dos si rechazó un garante o no se identifica |
 | `contrato_reabierto` | El locador reabre un contrato pendiente de firma | Locatario |
 | `contrato_descartado` | El locador descarta un borrador que ya se había enviado | Locatario |
+| `contrato_finalizado` | El locador finaliza un contrato vigente (`POST /contratos/:id/finalizar`, migración `20261209000006`) | Locatario |
 | `pago_registrado` | El locador registra un cobro | Locatario |
 | `mensaje_nuevo` | Mensaje común o de reclamo; uno por conversación mientras esté sin leer (`cantidad`) | La otra parte |
 | `propiedad_pausada`, `propiedad_eliminada` | Cambio en una propiedad con solicitudes pendientes | Postulantes |
