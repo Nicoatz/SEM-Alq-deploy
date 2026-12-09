@@ -125,21 +125,36 @@ export class SolicitudRepository implements ISolicitudRepository {
     idInmueble: number,
     idLocatario: number
   ): Promise<SolicitudDTO | null> {
-    const { data, error } = await getSupabaseAdmin()
+    const supabase = getSupabaseAdmin();
+
+    const { data, error } = await supabase
       .from('solicitud')
       .select('*')
       .eq('id_inmueble', idInmueble)
       .eq('id_locatario', idLocatario)
       .neq('id_estado_solicitud', 3)
       .neq('id_estado_solicitud', 4)
-      .order('fecha_creacion', { ascending: false })
-      // NOTA: si quedaron duplicadas viejas, alcanza con una (`maybeSingle` falla con dos).
-      .limit(1)
-      .maybeSingle();
+      .order('fecha_creacion', { ascending: false });
 
     if (error) throw error;
 
-    return (data as SolicitudDTO | null) ?? null;
+    const candidatas = (data as SolicitudDTO[] | null) ?? [];
+    if (candidatas.length === 0) return null;
+
+    // Una aceptada cuyo contrato ya finalizó (estado 3) es un alquiler anterior: no impide volver
+    // a postularse a la misma propiedad (igual que hace `aceptar_solicitud`).
+    const { data: finalizados, error: errorContratos } = await supabase
+      .from('contrato')
+      .select('id_solicitud')
+      .in('id_solicitud', candidatas.map(solicitud => solicitud.id))
+      .eq('estado', 3);
+
+    if (errorContratos) throw errorContratos;
+
+    const finalizadas = new Set((finalizados ?? []).map(contrato => contrato.id_solicitud));
+
+    // NOTA: si quedaron duplicadas viejas, alcanza con una.
+    return candidatas.find(solicitud => !finalizadas.has(solicitud.id)) ?? null;
   }
 
   async findSolicitudesPendientesByLocatario(idLocatario: number): Promise<SolicitudDTO[]> {

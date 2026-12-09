@@ -89,6 +89,12 @@ export interface RechazarContratoResponse {
   estado: 'borrador';
 }
 
+/** Respuesta de `POST /contratos/:id/finalizar`: el contrato quedó finalizado. */
+export interface FinalizarContratoResponse {
+  id: number;
+  estado: 'finalizado';
+}
+
 /** Respuesta de las rutas de firma: la URL de DocuSign donde la persona firma. */
 export interface IniciarFirmaResponse {
   /** URL de firma: dura pocos minutos y se usa una sola vez. El cliente redirige ahí. */
@@ -346,5 +352,5 @@ export interface ContratoDetalleResponse {
   /** El contrato en PDF, con URL firmada (vence a los 5 minutos). `null` si no hay archivo. */
   pdf: ContratoPdfResponse | null;
   /** Acciones disponibles según el estado (US-06, US-07). */
-  acciones: { modificar: boolean; firmar: boolean; descargar_pdf: boolean };
+  acciones: { modificar: boolean; firmar: boolean; finalizar: boolean; descargar_pdf: boolean };
 }

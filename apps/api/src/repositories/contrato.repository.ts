@@ -82,6 +82,14 @@ export interface ModificarContratoResultado {
   pdf_anterior?: string | null;
 }
 
+/** Respuesta de la función SQL `finalizar_contrato`. */
+export interface FinalizarContratoResultado {
+  success: boolean;
+  statusCode: number;
+  message: string;
+  codigo?: string;
+}
+
 /** Respuesta de la función SQL `enviar_contrato` (US-05, enviar a firmar). */
 export interface EnviarContratoResultado {
   success: boolean;
@@ -356,6 +364,7 @@ export interface IContratoRepository {
   ): Promise<GuardarBorradorResultado>;
   findBorradorCompleto(idContrato: number, idLocador: number): Promise<ContratoBorradorResponse | null>;
   reabrirContrato(idContrato: number, idLocador: number): Promise<ModificarContratoResultado>;
+  finalizarContrato(idContrato: number, idLocador: number): Promise<FinalizarContratoResultado>;
   descartarBorrador(idContrato: number, idLocador: number): Promise<ModificarContratoResultado>;
   enviarContrato(idContrato: number, idLocador: number): Promise<EnviarContratoResultado>;
   registrarSobre(
@@ -595,6 +604,19 @@ export class ContratoRepository implements IContratoRepository {
     });
     if (error) throw error;
     return data as ModificarContratoResultado;
+  }
+
+  /**
+   * Finaliza un contrato vigente y deja la propiedad sin la marca de alquilada, todo en una
+   * transacción. Dueño y estado los valida la función SQL `finalizar_contrato`.
+   */
+  async finalizarContrato(idContrato: number, idLocador: number): Promise<FinalizarContratoResultado> {
+    const { data, error } = await getSupabaseAdmin().rpc('finalizar_contrato', {
+      p_id_contrato: idContrato,
+      p_id_locador: idLocador,
+    });
+    if (error) throw error;
+    return data as FinalizarContratoResultado;
   }
 
   /**

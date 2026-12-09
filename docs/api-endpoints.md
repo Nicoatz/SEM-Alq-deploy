@@ -345,6 +345,7 @@ contrato. La tabla de equivalencias de nombres está en "Estado real de los endp
 | `POST /contratos/:id/pdf/url-subida` | **implementado** | — | `{ path, token, url_firmada, tamano_maximo_bytes }` | 404, **409** |
 | `PUT /contratos/:id/pdf` | **implementado** | `{ path, nombre }` | 200 `ContratoBorradorResponse` | 400, 404, **409**, **413** |
 | `POST /contratos/:id/reabrir` | **implementado** (US-06) | — | 200 `ContratoBorradorResponse`: el contrato vuelve a borrador (estado 5), sin firmas y con el mismo código. Solo pendiente de firma y sin la firma del locatario. El cliente confirma antes | 400, 404, **409** (`codigo`: `CONTRATO_VIGENTE`, `CONTRATO_FINALIZADO`, `CONTRATO_FIRMADO_POR_LOCATARIO`, `CONTRATO_YA_EN_BORRADOR`) |
+| `POST /contratos/:id/finalizar` | **implementado** (sin US en Sprint 0) | — | 200 `{ id, estado: 'finalizado' }`. Solo el locador dueño y solo un contrato **vigente**. En una transacción (`finalizar_contrato`): el contrato pasa a finalizado (sigue activo, de historial) y la propiedad deja de figurar como alquilada: `alquilado` → `pausado`, `publicado/alquilado` → `publicado`. La solicitud aceptada no cambia. Después no se pueden registrar cobros. No avisa al locatario (no hay un tipo de aviso para esto). El cliente confirma antes: no se deshace | 400, 401, 403, 404, **409** (`codigo`: `CONTRATO_NO_VIGENTE`, `CONTRATO_FINALIZADO`) |
 | `DELETE /contratos/:id` | **implementado** (US-06) | — | 200 sin `data`: descarta el borrador y devuelve la solicitud de origen a **pendiente**. El cliente confirma antes | 400, 404, **409** (`CONTRATO_NO_EDITABLE`) |
 | `GET /inmuebles/:id/contratos` | **implementado** (US-43) | — | `{ contratos: ContratoResumenResponse[], solicitud_para_contrato: number \| null }` (los de esa propiedad, sin la oferta, estado 1; ver abajo) | 400, 401, 403, 404 |
 | `GET /contratos/:id/detalle` | **implementado** (US-42) | — | `ContratoDetalleResponse` (el detalle para `/panel/contratos/[id]`; ver abajo) | 400, 401, 403, 404 (no existe o no es suyo), **409** `CONTRATO_BORRADOR` |
@@ -354,7 +355,7 @@ contrato. La tabla de equivalencias de nombres está en "Estado real de los endp
 **Los 409 llevan `codigo`** en el sobre (`{ success: false, message, error, codigo }`), así el cliente no
 depende del texto: `SOLICITUD_NO_ACEPTADA`, `SOLICITUD_CON_CONTRATO`, `PROPIEDAD_CON_BORRADOR`,
 `PROPIEDAD_CON_CONTRATO`, `PROPIEDAD_SIN_OFERTA`, `CONTRATO_DUPLICADO` (`POST /contratos`) y
-`CONTRATO_NO_EDITABLE` (`PATCH`, `url-subida`, `PUT /pdf` y `DELETE /contratos/:id`); `CONTRATO_VIGENTE`, `CONTRATO_FINALIZADO`, `CONTRATO_FIRMADO_POR_LOCATARIO` y `CONTRATO_YA_EN_BORRADOR` (`POST /contratos/:id/reabrir`, US-06). Los textos y los casos están en
+`CONTRATO_NO_EDITABLE` (`PATCH`, `url-subida`, `PUT /pdf` y `DELETE /contratos/:id`); `CONTRATO_VIGENTE`, `CONTRATO_FINALIZADO`, `CONTRATO_FIRMADO_POR_LOCATARIO` y `CONTRATO_YA_EN_BORRADOR` (`POST /contratos/:id/reabrir`, US-06); `CONTRATO_NO_VIGENTE` y `CONTRATO_FINALIZADO` (`POST /contratos/:id/finalizar`). Los textos y los casos están en
 El manejador de errores (`error.middleware.ts`) incluye `codigo`
 en el sobre de cualquier error que lo traiga.
 
@@ -504,7 +505,7 @@ locador. Es una ruta aparte de `GET /contratos/:id` (que sigue sirviendo el alta
     ]
   },
   "pdf": { "nombre": "contrato.pdf", "tamano_bytes": 482113, "subido_en": "2026-11-03T14:22:10+00:00", "url": "https://…" },
-  "acciones": { "modificar": true, "firmar": false, "descargar_pdf": true }
+  "acciones": { "modificar": true, "firmar": false, "finalizar": false, "descargar_pdf": true }
 }
 ```
 
@@ -525,7 +526,7 @@ locador. Es una ruta aparte de `GET /contratos/:id` (que sigue sirviendo el alta
   (`contrato.adapter.ts#detalleDeLocadorDeDto` → `calendarioAjustes`) y "a definir" solo donde `monto` es `null`.
 - **Monto:** `monto_actual` = `monto_nuevo` del último ajuste aplicado; si no hubo, `monto_inicial`.
 - **Acciones:** `modificar` y `firmar` solo con el contrato `pendiente_firma` (`firmar`, además, si el locador
-  no firmó todavía); `descargar_pdf` si el contrato tiene archivo. Las acciones en sí son de US-06 y US-07.
+  no firmó todavía); `finalizar` si el contrato está vigente; `descargar_pdf` si el contrato tiene archivo. Las acciones en sí son de US-06 y US-07.
 - **PDF / documento:** `pdf.url` es una URL firmada (vence a los 5 minutos) del mismo archivo; sirve para
   paginarlo en un visor y para descargarlo. No hay endpoint de descarga aparte; el front pide el detalle
   de nuevo si la URL venció. Las cláusulas viven dentro del PDF (no hay tabla de cláusulas).

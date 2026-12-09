@@ -7,6 +7,7 @@ import {
   ContratoDTO,
   ContratosInmuebleResponse,
   EnviarContratoResponse,
+  FinalizarContratoResponse,
   UrlSubidaPdfResponse,
 } from '../dtos';
 import { AuthenticatedUser } from '../gateway/middlewares/auth.middleware';
@@ -197,6 +198,36 @@ export class ContratoController {
       res.status(200).json({
         success: true,
         message: 'El contrato volvió a borrador.',
+        data: contrato
+      });
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  /**
+   * POST /contratos/:id/finalizar · pasa un contrato vigente a finalizado. Lo hace el locador y el
+   * cliente confirma antes.
+   */
+  async finalizar(
+    req: Request,
+    res: Response<ApiResponse<FinalizarContratoResponse>>,
+    next: NextFunction
+  ): Promise<void> {
+    try {
+      const idContrato = this.parseContratoId(req);
+
+      if (idContrato === null) {
+        res.status(400).json({ success: false, error: 'El identificador del contrato no es válido.' });
+        return;
+      }
+
+      const user = (req as any).user as AuthenticatedUser;
+      const contrato = await contratoService.finalizar(user, idContrato);
+
+      res.status(200).json({
+        success: true,
+        message: 'El contrato quedó finalizado.',
         data: contrato
       });
     } catch (error) {

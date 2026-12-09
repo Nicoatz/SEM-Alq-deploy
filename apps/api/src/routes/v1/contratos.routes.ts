@@ -204,6 +204,7 @@ router.post(
  *                       properties:
  *                         modificar: { type: boolean }
  *                         firmar: { type: boolean }
+ *                         finalizar: { type: boolean, description: Solo con el contrato vigente. }
  *                         descargar_pdf: { type: boolean }
  *       400:
  *         description: Identificador inválido.
@@ -483,6 +484,64 @@ router.post(
   authenticateGateway,
   requireRole('locador'),
   contratoController.reabrir.bind(contratoController)
+);
+
+/**
+ * @openapi
+ * /api/v1/contratos/{id}/finalizar:
+ *   post:
+ *     summary: Finalizar un contrato vigente
+ *     description: >
+ *       Pasa un contrato **vigente** a finalizado. Solo lo hace el locador dueño de la propiedad.
+ *       La propiedad deja de figurar como alquilada: queda **pausada** (el locador la vuelve a
+ *       publicar cuando quiera) o **publicada** si ya estaba publicada/alquilada. El contrato queda
+ *       de historial para las dos partes y la solicitud aceptada que lo originó no cambia. Los
+ *       cobros dejan de poder registrarse. **El cliente debe pedir confirmación al locador antes de
+ *       llamar**: no se puede deshacer.
+ *     tags:
+ *       - Contratos
+ *     security:
+ *       - bearerAuth: []
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         schema:
+ *           type: integer
+ *           minimum: 1
+ *     responses:
+ *       200:
+ *         description: El contrato quedó finalizado.
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 success: { type: boolean }
+ *                 message: { type: string }
+ *                 data:
+ *                   type: object
+ *                   properties:
+ *                     id: { type: integer }
+ *                     estado: { type: string, enum: [finalizado] }
+ *       400:
+ *         description: Identificador inválido.
+ *       401:
+ *         description: No autorizado.
+ *       403:
+ *         description: El usuario no tiene rol locador.
+ *       404:
+ *         description: No existe o no es del locador ("No encontramos este contrato.").
+ *       409:
+ *         description: >
+ *           No se puede finalizar. Trae `codigo` con el motivo: CONTRATO_NO_VIGENTE (borrador o
+ *           pendiente de firma) o CONTRATO_FINALIZADO (ya estaba finalizado).
+ */
+router.post(
+  '/:id/finalizar',
+  authenticateGateway,
+  requireRole('locador'),
+  contratoController.finalizar.bind(contratoController)
 );
 
 /**
