@@ -181,17 +181,21 @@
 /*
  * Pegada arriba al hacer scroll, debajo del Header fijo.
  * BUG-14 (SCRUM-254): los filtros son más altos que la pantalla, así que la
- * barra tiene su propio scroll (alto de la ventana menos el Header y un
- * margen) y no arrastra a la página cuando llega al final.
+ * barra mide como mucho el alto de la ventana menos el Header y un margen.
+ * NOTA: el scroll no es de la barra entera sino del cuerpo de los filtros
+ * (`SearchSidebarFilters`): la barra es una columna flex y el panel se achica
+ * a su alto, con el encabezado ("Limpiar") y el pie ("Aplicar filtros") fijos.
+ * Así "Aplicar filtros" se ve siempre, también en una notebook de 768px.
+ * `100vh` va primero como respaldo para navegadores sin `dvh`.
  */
 .sidebar {
   position: sticky;
   top: 5.25rem;
   align-self: start;
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100vh - 5.25rem - var(--rentar-spacing-md));
   max-height: calc(100dvh - 5.25rem - var(--rentar-spacing-md));
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  scrollbar-width: thin;
 }
 
 .results {

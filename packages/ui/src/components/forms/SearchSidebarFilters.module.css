@@ -15,12 +15,64 @@
   box-shadow: 0 1px 2px rgba(var(--rentar-color-ink-rgb), 0.05);
 }
 
+/*
+ * Encabezado y pie fijos, cuerpo con scroll propio. El alto máximo lo pone
+ * quien lo contiene (en /buscar, la barra lateral sticky: alto de la ventana
+ * menos el Header). Con `min-height: 0` el panel se achica a ese alto en vez de
+ * desbordar, y solo el cuerpo scrollea: "Aplicar filtros" queda siempre a la
+ * vista (antes quedaba al final de la lista y en una notebook había que
+ * scrollear todos los filtros para llegar).
+ */
+.sidebar {
+  min-height: 0;
+}
+
+.body {
+  display: flex;
+  flex-direction: column;
+  gap: 1.125rem;
+}
+
+.sidebar .body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  /* Aire a los costados para que el foco de los campos no quede recortado. */
+  margin: 0 -0.25rem;
+  padding: 0 0.25rem 0.25rem;
+}
+
+.footer {
+  flex: none;
+}
+
+/*
+ * NOTA: además de quedar al pie del panel, el pie es sticky contra el borde de
+ * abajo de la ventana. Hace falta con la página arriba de todo: la barra
+ * todavía no se pegó al Header (arranca más abajo, después del título y los
+ * chips), así que su pie cae fuera de la pantalla. El margen negativo lo
+ * estira sobre el padding del panel para que, al flotar, tape lo de abajo.
+ */
+.sidebar .footer {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  margin: -0.25rem -1.125rem -1.125rem;
+  padding: 0.875rem 1.125rem 1.125rem;
+  border-top: 1px solid rgba(var(--rentar-color-ink-rgb), 0.08);
+  border-radius: 0 0 var(--rentar-radius-lg) var(--rentar-radius-lg);
+  background: var(--rentar-color-bg-surface);
+}
+
 /* Móvil: vive dentro del Drawer, que ya pone el fondo y el padding. */
 .drawer {
   padding: 0;
 }
 
 .header {
+  flex: none;
   display: flex;
   align-items: center;
   justify-content: space-between;

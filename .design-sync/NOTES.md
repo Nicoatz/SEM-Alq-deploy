@@ -940,3 +940,14 @@ su tarjeta al catálogo y al bundle de `/design-sync`.
   hamburguesa. Sin la prop, el Header de siempre. `apps/web` la arma con `components/notificaciones/useCampanita`,
   el mismo hook que usa el panel. Nuevos `data-testid`: `header-notificaciones` y `header-notificaciones-movil`.
 - Al volver a subir con `/design-sync`: sumar al catálogo la variante del Header con campanita.
+
+## `SearchSidebarFilters`: "Aplicar filtros" siempre a la vista (09/12/2026), sin subir
+
+- En una notebook (1366x768, 1440x800) el botón quedaba al final de la barra lateral de `/buscar` y había
+  que scrollear todos los filtros para llegarle. Ahora el panel tiene encabezado ("Limpiar") y pie
+  ("Aplicar filtros") fijos y un cuerpo con scroll propio (`<div className={styles.body}>` envuelve las
+  secciones; el botón va dentro de `.footer`). En la variante `sidebar` el pie además es sticky contra el
+  borde de abajo de la ventana, para cuando la barra todavía no se pegó al Header. El alto máximo lo pone
+  quien lo contiene (`apps/web/src/components/buscar/Buscar.module.css`, `.sidebar`: columna flex con
+  `max-height` = ventana menos Header). La variante `drawer` no cambia (el pie es el del Drawer).
+  Sin cambios de API ni de `data-testid`. Consultar con el PO antes de subirlo con `/design-sync`.
