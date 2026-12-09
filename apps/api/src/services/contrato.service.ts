@@ -327,6 +327,9 @@ export class ContratoService {
       inmueble: fila.inmueble,
       locador: locador?.usuario ?? null,
       locatario: locatario?.usuario ?? null,
+      garantias_exigidas: fila.garantias_exigidas,
+      garantias_pdf: fila.garantias_pdf,
+      requiere_garantes: fila.requiere_garantes,
       garantes: fila.garantes.map(({ id, nombre, apellido, dni, email }) => ({ id, nombre, apellido, dni, email })),
       condiciones: {
         fecha_inicio_contrato: fila.fecha_inicio_contrato,

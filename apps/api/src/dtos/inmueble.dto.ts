@@ -7,6 +7,7 @@ import type {
   InmuebleXTag as SharedInmuebleXTag,
   MisAlquileresItem,
   ResumenMisAlquileresLocador as SharedResumenMisAlquileresLocador,
+  TipoGarantiaItem,
 } from '@rentar/shared-types';
 
 export type EstadoAlquiler = SharedEstadoAlquiler;
@@ -57,6 +58,8 @@ export interface InmuebleDetalleDTO {
     id: number;
     descripcion: string;
   }[];
+
+  garantias_exigidas: TipoGarantiaItem[];
 
   servicio: {
     id: number;
@@ -125,6 +128,7 @@ export interface UpdateInmuebleDTO {
   // Colecciones completas para reemplazar las existentes
   fotos?: CreateFotoDTO[];
   tags?: number[];
+  garantias_exigidas?: number[];
 }
 
 export type CreateInmuebleCompletoDTO = CreateInmuebleCompletoPayload;
@@ -203,6 +207,8 @@ export interface InmuebleDisponibleDTO {
     id: number;
     descripcion: string;
   }[];
+
+  garantias_exigidas: TipoGarantiaItem[];
 
   foto_principal: string | null;
 }

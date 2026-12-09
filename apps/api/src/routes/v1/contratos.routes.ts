@@ -107,6 +107,25 @@ router.post(
  *                         ciudad: { type: string, nullable: true }
  *                     locador: { type: object, nullable: true, description: 'id, nombre, apellido, numero_documento, email, telefono' }
  *                     locatario: { type: object, nullable: true, description: 'id, nombre, apellido, numero_documento, email, telefono' }
+ *                     garantias_exigidas:
+ *                       type: array
+ *                       items:
+ *                         type: object
+ *                         properties:
+ *                           id: { type: integer }
+ *                           codigo: { type: string }
+ *                           nombre: { type: string }
+ *                     garantias_pdf:
+ *                       type: array
+ *                       items:
+ *                         type: object
+ *                         properties:
+ *                           id: { type: integer }
+ *                           nombre: { type: string }
+ *                           tamano_bytes: { type: integer }
+ *                           subido_en: { type: string, format: date-time }
+ *                           url: { type: string, format: uri }
+ *                     requiere_garantes: { type: boolean, description: 'true únicamente si la propiedad exige Garante con recibo de sueldo' }
  *                     garantes:
  *                       type: array
  *                       items:
@@ -522,7 +541,8 @@ router.post(
  *       400:
  *         description: >
  *           Falta la confirmación de revisión (`FALTA_CONFIRMAR_REVISION`) o el contrato está
- *           incompleto: `FALTA_PDF`, `FALTAN_CONDICIONES`, `FALTAN_PARTES` o `FECHA_INICIO_VENCIDA`.
+ *           incompleto / inconsistente: `FALTA_PDF`, `FALTAN_CONDICIONES`, `FALTAN_PARTES`,
+ *           `FALTAN_GARANTES`, `GARANTES_NO_EXIGIDOS` o `FECHA_INICIO_VENCIDA`.
  *       401:
  *         description: No autorizado.
  *       403:

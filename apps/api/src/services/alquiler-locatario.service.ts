@@ -251,6 +251,8 @@ export class AlquilerLocatarioService {
           email: participant.email,
           telefono: participant.telefono
         })),
+      garantias_exigidas: record.garantias_exigidas ?? [],
+      garantias_pdf: record.garantias_pdf ?? [],
       firmas: record.participantes
         .filter(participant => [1, 2, 3].includes(participant.tipo_firmante))
         .map(participant => ({

@@ -72,7 +72,20 @@ const options: swaggerJsdoc.Options = {
                 detalle_mascotas: { type: 'string', nullable: true, maxLength: 300 },
                 garantias: {
                   type: 'array',
-                  items: { type: 'string', enum: ['propietaria', 'caucion', 'otra'] }
+                  items: { type: 'string', enum: ['propietaria', 'caucion', 'recibo_sueldo', 'otra'] }
+                }
+              }
+            },
+            garantias_pdf: {
+              type: 'array',
+              items: {
+                type: 'object',
+                properties: {
+                  id: { type: 'integer' },
+                  nombre: { type: 'string' },
+                  tamano_bytes: { type: 'integer' },
+                  subido_en: { type: 'string', format: 'date-time' },
+                  url: { type: 'string', format: 'uri' }
                 }
               }
             }
@@ -155,7 +168,31 @@ const options: swaggerJsdoc.Options = {
                   }
                 },
                 puede_firmar: { type: 'boolean' },
-                monto_proximo_ajuste: { type: 'string', enum: ['a definir'], nullable: true }
+                monto_proximo_ajuste: { type: 'string', enum: ['a definir'], nullable: true },
+                garantias_exigidas: {
+                  type: 'array',
+                  items: {
+                    type: 'object',
+                    properties: {
+                      id: { type: 'integer' },
+                      codigo: { type: 'string' },
+                      nombre: { type: 'string' }
+                    }
+                  }
+                },
+                garantias_pdf: {
+                  type: 'array',
+                  items: {
+                    type: 'object',
+                    properties: {
+                      id: { type: 'integer' },
+                      nombre: { type: 'string' },
+                      tamano_bytes: { type: 'integer' },
+                      subido_en: { type: 'string', format: 'date-time' },
+                      url: { type: 'string', format: 'uri' }
+                    }
+                  }
+                }
               }
             }
           ]

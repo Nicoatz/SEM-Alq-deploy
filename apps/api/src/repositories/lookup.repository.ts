@@ -5,6 +5,7 @@ import {
   RolDTO,
   UsuarioDTO,
   TipoIndiceDTO,
+  TipoGarantiaItemDTO,
   EstadoContratoDTO,
   MedioPagoDTO
 } from '../dtos';
@@ -69,6 +70,30 @@ export class LookupRepository {
     const { data, error } = await getSupabaseAdmin().from('medio_pago').select('*').order('id');
     if (error) throw error;
     return (data ?? []) as MedioPagoDTO[];
+  }
+
+  async getAllGarantias(soloActivas = true): Promise<TipoGarantiaItemDTO[]> {
+    let query = getSupabaseAdmin()
+      .from('tipo_garantia')
+      .select('id, codigo, nombre')
+      .order('id');
+    if (soloActivas) query = query.eq('activo', true);
+    const { data, error } = await query;
+    if (error) throw error;
+    return (data ?? []) as TipoGarantiaItemDTO[];
+  }
+
+  async getGarantiasByIds(ids: number[], soloActivas = true): Promise<TipoGarantiaItemDTO[]> {
+    if (ids.length === 0) return [];
+    let query = getSupabaseAdmin()
+      .from('tipo_garantia')
+      .select('id, codigo, nombre')
+      .in('id', ids)
+      .order('id');
+    if (soloActivas) query = query.eq('activo', true);
+    const { data, error } = await query;
+    if (error) throw error;
+    return (data ?? []) as TipoGarantiaItemDTO[];
   }
 
   async getRolById(id: number): Promise<RolDTO | null> {

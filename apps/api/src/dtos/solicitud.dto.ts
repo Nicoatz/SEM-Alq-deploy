@@ -9,9 +9,33 @@ export interface SituacionOcupacionalDTO {
   nombre: string;
 }
 
+export type GarantiaCodigo = 'propietaria' | 'caucion' | 'recibo_sueldo' | 'otra';
+
 export interface TipoGarantiaDTO {
   id: number;
+  codigo?: GarantiaCodigo;
   nombre: string;
+  activo?: boolean;
+}
+
+export interface GarantiaPdfInput {
+  path: string;
+  nombre: string;
+}
+
+export interface GarantiaPdfResponse {
+  id: number;
+  nombre: string;
+  tamano_bytes: number;
+  subido_en: string;
+  url: string;
+}
+
+export interface UrlSubidaGarantiaPdfResponse {
+  path: string;
+  token: string;
+  url_firmada: string;
+  tamano_maximo_bytes: number;
 }
 
 export interface SolicitudDTO {
@@ -45,7 +69,10 @@ export interface CrearSolicitudRequest {
   convivientes: number;
   mascotas: boolean;
   detalle_mascotas: string | null;
-  garantias: ('propietaria' | 'caucion' | 'otra')[];
+  /** Campo histórico: el locatario ya no marca garantías al solicitar; si llega no vacío se rechaza. */
+  garantias?: GarantiaCodigo[];
+  /** PDFs de garantías adjuntos (obligatorio al menos uno si el locador exige garantías). */
+  garantias_pdf?: GarantiaPdfInput[];
   acepta_condiciones: boolean;
 }
 
@@ -78,8 +105,9 @@ export interface SolicitudResponse {
     convivientes: number;
     mascotas: boolean;
     detalle_mascotas: string | null;
-    garantias: ('propietaria' | 'caucion' | 'otra')[];
+    garantias: GarantiaCodigo[];
   } | null;
+  garantias_pdf: GarantiaPdfResponse[];
 }
 
 export interface RechazarSolicitudRequest {
@@ -107,10 +135,16 @@ export interface SolicitudPreparacionResponse {
   }>;
   garantias: Array<{
     id: number;
-    codigo: 'propietaria' | 'caucion' | 'otra';
+    codigo: GarantiaCodigo;
     nombre: string;
   }>;
   garantias_exigidas: number[];
+  garantias_exigidas_detalle: Array<{
+    id: number;
+    codigo: GarantiaCodigo;
+    nombre: string;
+  }>;
+  requiere_garantia_pdf: boolean;
   valores_iniciales: {
     telefono: string;
     email: string;
@@ -120,6 +154,7 @@ export interface SolicitudPreparacionResponse {
     mascotas: false;
     detalle_mascotas: null;
     garantias: [];
+    garantias_pdf: [];
     acepto: false;
   };
 }

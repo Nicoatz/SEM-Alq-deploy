@@ -1,3 +1,6 @@
+import type { TipoGarantiaItemDTO } from './catalogos.dto';
+import type { GarantiaPdfResponse } from './solicitud.dto';
+
 export type EstadoContratoLocatarioDTO =
   | 'pendiente_firma'
   | 'vigente'
@@ -64,6 +67,8 @@ export interface DetalleAlquilerLocatarioDTO extends AlquilerLocatarioItemDTO {
     email: string;
     telefono: string | null;
   }>;
+  garantias_exigidas?: TipoGarantiaItemDTO[];
+  garantias_pdf?: GarantiaPdfResponse[];
   firmas: ParticipanteFirmaAlquilerDTO[];
   puede_firmar: boolean;
   monto_proximo_ajuste: 'a definir' | null;

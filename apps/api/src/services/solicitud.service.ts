@@ -1,19 +1,30 @@
+import { createHash, randomUUID } from 'crypto';
+
 import type {
   CrearSolicitudRequest,
   FiltrosMisSolicitudesDTO,
+  GarantiaCodigo,
   RechazarSolicitudRequest,
   SolicitudPreparacionResponse,
-  SolicitudResponse
+  SolicitudResponse,
+  UrlSubidaGarantiaPdfResponse
 } from '../dtos';
 
 import { AuthenticatedUser } from '../gateway/middlewares/auth.middleware';
 import { IInmuebleRepository, inmuebleRepository } from '../repositories/inmueble.repository';
 import {
+  GarantiaPdfCreateMetadata,
   ISolicitudRepository,
   solicitudRepository
 } from '../repositories/solicitud.repository';
 import { lookupRepository } from '../repositories/lookup.repository';
 import { MAX_NUMERO_ENDPOINT } from '../validation/numeros.validacion';
+import {
+  MAX_GARANTIA_PDF_BYTES,
+  nuevaRutaGarantiaPdf,
+  validarArchivoGarantiaPdf,
+  validarGarantiasPdfInput
+} from './garantia-pdf.validacion';
 
 export class SolicitudService {
   constructor(
@@ -58,10 +69,11 @@ export class SolicitudService {
 
     this.validarRecibeSolicitudes(inmueble.estado_alquiler);
 
-    const [usuario, situaciones, garantias] = await Promise.all([
+    const [usuario, situaciones, garantias, garantiasExigidas] = await Promise.all([
       lookupRepository.getUsuarioById(user.id),
       this.solicitudRepo.getSituaciones(),
-      this.solicitudRepo.getGarantias()
+      this.solicitudRepo.getGarantias(true),
+      this.solicitudRepo.getGarantiasExigidasByInmuebleId(idInmueble)
     ]);
 
     if (!usuario) {
@@ -76,9 +88,10 @@ export class SolicitudService {
       estudiante: 'estudiante',
       jubilada: 'jubilada'
     };
-    const garantiaCodigo: Record<string, SolicitudPreparacionResponse['garantias'][number]['codigo']> = {
+    const garantiaCodigo: Record<string, GarantiaCodigo> = {
       'garantía propietaria': 'propietaria',
       'seguro de caución': 'caucion',
+      'garante con recibo de sueldo': 'recibo_sueldo',
       otra: 'otra'
     };
 
@@ -98,11 +111,16 @@ export class SolicitudService {
       })),
       garantias: garantias.map(garantia => ({
         id: garantia.id,
-        codigo: garantiaCodigo[garantia.nombre] ?? 'otra',
+        codigo: garantia.codigo ?? garantiaCodigo[garantia.nombre.toLowerCase()] ?? 'otra',
         nombre: garantia.nombre
       })),
-      // NOTA: el esquema actual todavía no persiste garantías exigidas por inmueble.
-      garantias_exigidas: [],
+      garantias_exigidas: garantiasExigidas.map(garantia => garantia.id),
+      garantias_exigidas_detalle: garantiasExigidas.map(garantia => ({
+        id: garantia.id,
+        codigo: (garantia.codigo as GarantiaCodigo) ?? 'otra',
+        nombre: garantia.nombre
+      })),
+      requiere_garantia_pdf: garantiasExigidas.length > 0,
       valores_iniciales: {
         telefono: usuario.telefono ?? '',
         email: usuario.email,
@@ -112,9 +130,25 @@ export class SolicitudService {
         mascotas: false,
         detalle_mascotas: null,
         garantias: [],
+        garantias_pdf: [],
         acepto: false
       }
     };
+  }
+
+  private carpetaUsuarioParaStorage(user: AuthenticatedUser): string {
+    return user.authUserId?.trim() || `usuario-${user.id}`;
+  }
+
+  async urlSubidaGarantiaPdf(user: AuthenticatedUser): Promise<UrlSubidaGarantiaPdfResponse> {
+    if (!user?.id) {
+      this.throwValidationError('Debe iniciar sesión para subir un PDF de garantía.', 401);
+    }
+
+    const ruta = nuevaRutaGarantiaPdf(this.carpetaUsuarioParaStorage(user), randomUUID());
+    const subida = await this.solicitudRepo.crearUrlSubidaGarantiaPdf(ruta);
+
+    return { ...subida, tamano_maximo_bytes: MAX_GARANTIA_PDF_BYTES };
   }
 
   async create(
@@ -199,17 +233,64 @@ export class SolicitudService {
       this.throwValidationError('Debés aceptar lo que implica el envío de la solicitud.', 400);
     }
 
-    const garantiaNombres: Record<string, string> = {
-      propietaria: 'garantía propietaria',
-      caucion: 'seguro de caución',
-      otra: 'otra'
-    };
-    const garantias = [...new Set(payload.garantias ?? [])];
-    const nombresGarantias = garantias.map(garantia => garantiaNombres[garantia]);
-    const garantiasExistentes = await this.solicitudRepo.findGarantiasByNames(nombresGarantias);
+    if (payload.garantias !== undefined) {
+      if (!Array.isArray(payload.garantias)) {
+        this.throwValidationError('El campo garantías no es válido.', 400);
+      }
+      if (payload.garantias.length > 0) {
+        this.throwValidationError(
+          'El locatario no debe marcar garantías ofrecidas; adjuntá los comprobantes en PDF.',
+          400
+        );
+      }
+    }
 
-    if (garantias.length !== garantiasExistentes.length) {
-      this.throwValidationError('Al menos una garantía indicada no existe.', 400);
+    const pdfsInput = validarGarantiasPdfInput(
+      payload.garantias_pdf,
+      this.carpetaUsuarioParaStorage(user)
+    );
+    const garantiasExigidas = await this.solicitudRepo.getGarantiasExigidasByInmuebleId(
+      payload.id_inmueble
+    );
+
+    if (garantiasExigidas.length > 0 && pdfsInput.length === 0) {
+      this.throwValidationError(
+        'Debés adjuntar al menos un PDF con la o las garantías solicitadas.',
+        400,
+        'FALTA_GARANTIA_PDF'
+      );
+    }
+
+    const pdfsMetadata: GarantiaPdfCreateMetadata[] = [];
+    for (const pdf of pdfsInput) {
+      const descarga = await this.solicitudRepo.descargarGarantiaPdf(pdf.path);
+
+      if (descarga.estado === 'no_encontrado') {
+        this.throwValidationError(
+          'No encontramos el PDF de garantía subido. Volvé a adjuntarlo.',
+          400
+        );
+      }
+
+      if (descarga.estado === 'demasiado_grande') {
+        await this.solicitudRepo.eliminarGarantiasPdf([pdf.path]);
+        this.throwValidationError('Cada PDF de garantía no puede superar los 5 MB.', 413);
+      }
+
+      try {
+        validarArchivoGarantiaPdf(descarga.archivo);
+      } catch (error) {
+        await this.solicitudRepo.eliminarGarantiasPdf([pdf.path]);
+        throw error;
+      }
+
+      pdfsMetadata.push({
+        storage_path: pdf.path,
+        nombre_original: pdf.nombre,
+        tamano_bytes: descarga.archivo.length,
+        formato: 'pdf',
+        sha256: createHash('sha256').update(descarga.archivo).digest('hex')
+      });
     }
 
     const nombresOcupacion: Record<string, string> = {
@@ -246,11 +327,14 @@ export class SolicitudService {
       posee_mascotas: payload.mascotas,
       detalles_mascotas: payload.mascotas ? (payload.detalle_mascotas?.trim() ?? null) : null,
       acepta_condiciones: payload.acepta_condiciones
-    }, garantiasExistentes.map(garantia => garantia.id));
+    }, [], pdfsMetadata);
 
     // Otro envío simultáneo pudo ganar después del control de más arriba.
     if (!alta.success) {
-      this.throwValidationError(alta.message, alta.statusCode);
+      if (pdfsMetadata.length > 0) {
+        await this.solicitudRepo.eliminarGarantiasPdf(pdfsMetadata.map(pdf => pdf.storage_path));
+      }
+      this.throwValidationError(alta.message, alta.statusCode, alta.codigo);
     }
 
     const solicitudCompleta = await this.solicitudRepo.findByIdWithRelations(alta.id);

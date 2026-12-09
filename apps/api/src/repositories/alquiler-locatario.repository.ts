@@ -1,5 +1,13 @@
-import type { EstadoContratoLocatarioDTO } from '../dtos';
+import type {
+  EstadoContratoLocatarioDTO,
+  GarantiaPdfResponse,
+  TipoGarantiaItemDTO,
+} from '../dtos';
 import { getSupabaseAdmin } from '../config/supabase';
+import {
+  getGarantiasExigidasByInmuebleId,
+  getGarantiasPdfByContratoId,
+} from './garantia.helper';
 
 const ESTADO_CONTRATO_ID: Record<EstadoContratoLocatarioDTO, number> = {
   pendiente_firma: 4,
@@ -85,6 +93,8 @@ export interface AlquilerLocatarioRecord {
   participantes: ParticipanteRelacionado[];
   fecha_ultimo_ajuste: string | null;
   monto_ultimo_ajuste: number | null;
+  garantias_exigidas?: TipoGarantiaItemDTO[];
+  garantias_pdf?: GarantiaPdfResponse[];
 }
 
 export interface IAlquilerLocatarioRepository {
@@ -303,16 +313,27 @@ export class AlquilerLocatarioRepository implements IAlquilerLocatarioRepository
       motivo_rechazo: garante.motivo_rechazo
     }));
 
-    return contratos.map(contrato => ({
-      contrato,
-      participantes: [...participantesMapeados, ...garantesMapeados].filter(
-        participante => participante.id_contrato === contrato.id
-      ),
-      fecha_ultimo_ajuste: ultimoAjustePorContrato.get(contrato.id)?.fecha_efectiva ?? null,
-      monto_ultimo_ajuste: ultimoAjustePorContrato.has(contrato.id)
-        ? Number(ultimoAjustePorContrato.get(contrato.id)?.monto_nuevo)
-        : null
-    }));
+    return Promise.all(
+      contratos.map(async contrato => {
+        const property = firstRelation(contrato.inmueble);
+        const [garantiasExigidas, garantiasPdf] = await Promise.all([
+          property ? getGarantiasExigidasByInmuebleId(property.id) : Promise.resolve([]),
+          getGarantiasPdfByContratoId(contrato.id)
+        ]);
+        return {
+          contrato,
+          participantes: [...participantesMapeados, ...garantesMapeados].filter(
+            participante => participante.id_contrato === contrato.id
+          ),
+          fecha_ultimo_ajuste: ultimoAjustePorContrato.get(contrato.id)?.fecha_efectiva ?? null,
+          monto_ultimo_ajuste: ultimoAjustePorContrato.has(contrato.id)
+            ? Number(ultimoAjustePorContrato.get(contrato.id)?.monto_nuevo)
+            : null,
+          garantias_exigidas: garantiasExigidas,
+          garantias_pdf: garantiasPdf
+        };
+      })
+    );
   }
 }
 

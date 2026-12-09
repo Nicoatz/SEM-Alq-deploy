@@ -1,7 +1,7 @@
 import { Request, Response, NextFunction } from 'express';
 import { inmuebleService } from '../services/inmueble.service';
 import { ApiResponse, InmuebleDTO, InmuebleDetalleDTO, FiltrosInmueblesDisponiblesDTO,
-  InmueblesDisponiblesResultadoDTO, } from '../dtos';
+  InmueblesDisponiblesResultadoDTO, TipoGarantiaItemDTO, } from '../dtos';
 import { validarNumeroEndpoint } from '../validation/numeros.validacion';
 
 function numeroOpcionalQuery(
@@ -48,6 +48,23 @@ export class InmuebleController {
         success: true,
         message: 'Inmuebles obtenidos exitosamente',
         data: inmuebles
+      });
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  async getGarantiasCatalogo(
+    _req: Request,
+    res: Response<ApiResponse<TipoGarantiaItemDTO[]>>,
+    next: NextFunction
+  ): Promise<void> {
+    try {
+      const garantias = await inmuebleService.getGarantiasCatalogo();
+      res.status(200).json({
+        success: true,
+        message: 'Tipos de garantía obtenidos exitosamente',
+        data: garantias
       });
     } catch (error) {
       next(error);

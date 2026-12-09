@@ -6,6 +6,20 @@ import { authenticateGateway, requireRole } from "../../gateway/middlewares/auth
 const router = Router();
 
 router.get("/", inmuebleController.getAll.bind(inmuebleController));
+
+/**
+ * @openapi
+ * /api/v1/inmuebles/garantias:
+ *   get:
+ *     summary: Obtener catálogo de garantías de alquiler
+ *     description: Devuelve los tipos de garantía disponibles para exigir en una propiedad (Garantía propietaria, Seguro de caución, Garante con recibo de sueldo).
+ *     tags:
+ *       - Inmuebles
+ *     responses:
+ *       200:
+ *         description: Catálogo de garantías obtenido exitosamente.
+ */
+router.get("/garantias", inmuebleController.getGarantiasCatalogo.bind(inmuebleController));
 /**
  * @openapi
  * /api/v1/inmuebles/disponibles:
@@ -315,6 +329,16 @@ router.post(
  *                 example:
  *                   - 1
  *                   - 3
+ *               garantias_exigidas:
+ *                 type: array
+ *                 description: |
+ *                   Lista completa de IDs de `tipo_garantia` que exige el locador para la propiedad.
+ *                   Si se envía como un array vacío, la propiedad no exige garantías.
+ *                 items:
+ *                   type: integer
+ *                 example:
+ *                   - 1
+ *                   - 4
  *           example:
  *             descripcion: Departamento luminoso con balcón.
  *             barrio: Nueva Córdoba
