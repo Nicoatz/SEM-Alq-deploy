@@ -77,7 +77,8 @@ function textosDe(estado: EstadoAccionSolicitud, actor: ActorSolicitud): TextosM
           : avisaPorMail
             ? 'Le avisamos por mail que aceptaste su solicitud. Mientras siga aceptada, no vas a poder aceptar otra de esta propiedad.'
             : 'Mientras siga aceptada, no vas a poder aceptar otra de esta propiedad.',
-        confirmLabel: 'Aceptar solicitud',
+        // BUG-06 (SCRUM-246): al aceptar se pasa directo al alta del contrato (`SolicitudesRecibidas`).
+        confirmLabel: 'Aceptar e iniciar contrato',
         cancelLabel: 'Volver',
         verbo: 'aceptar',
       }

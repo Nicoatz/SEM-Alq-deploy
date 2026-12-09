@@ -67,9 +67,6 @@ export const AJUSTE_MESES_OPTIONS: { value: number; label: string }[] = Array.fr
 
 // ─── Medios de pago ─────────────────────────────────────────────────────
 
-/** Recargo máximo que se le puede trasladar al locatario por medio de pago (Alta · 04). */
-export const RECARGO_MAXIMO_PCT = 3
-
 /** Los cuatro medios de pago del alta, con su explicación (Alta · 04). */
 export const MEDIOS_PAGO: { method: MedioPagoPreferido; label: string; ayuda: string; simulado?: boolean }[] = [
   { method: 'transferencia', label: 'Transferencia bancaria', ayuda: 'El locatario transfiere y sube el comprobante. Vos confirmás.' },
@@ -83,7 +80,7 @@ export const MEDIOS_PAGO: { method: MedioPagoPreferido; label: string; ayuda: st
   {
     method: 'mercadopago_credito',
     label: 'MercadoPago · tarjeta de crédito',
-    ayuda: 'La pasarela te cobra comisión: podés trasladarla al locatario.',
+    ayuda: 'Se acredita al instante y el comprobante se genera solo.',
     simulado: true,
   },
   { method: 'efectivo', label: 'Efectivo', ayuda: 'Se paga en mano y queda pendiente hasta que vos lo confirmes.' },

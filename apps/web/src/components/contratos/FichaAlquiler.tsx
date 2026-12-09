@@ -166,7 +166,7 @@ export function CondicionesAlquiler({ contrato }: FichaProps) {
   // En real, los nombres de `medio_pago` del contrato, tal como los manda el back.
   const medios = datosApi
     ? datosApi.mediosPago
-    : propiedad.cobro.paymentMethods.map((medio) => MEDIO_PAGO_CORTO[medio.method] + (medio.surchargePct > 0 ? ` (+${medio.surchargePct} %)` : ''))
+    : propiedad.cobro.paymentMethods.map((medio) => MEDIO_PAGO_CORTO[medio.method])
   /**
    * En real el back no guarda un día fijo (US-05: de 1 a 28) sino un plazo en
    * días desde que el monto está disponible: se dice eso, sin convertirlo en

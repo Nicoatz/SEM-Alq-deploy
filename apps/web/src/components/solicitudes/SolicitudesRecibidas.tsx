@@ -22,6 +22,8 @@
  * - Una sola aceptada por propiedad: mientras haya una, el "Aceptar" de las
  *   demás pendientes queda deshabilitado con el motivo.
  * - Aceptar no rechaza a las demás: siguen pendientes.
+ * - Después de aceptar, va directo al alta del contrato con esa solicitud
+ *   (BUG-06, SCRUM-246): antes había que ir a la pestaña Aceptadas e iniciarlo.
  * - El locador ve la dirección EXACTA (son sus propiedades).
  *
  * De dónde saca los datos: `listarSolicitudesRecibidas` (la lista, sin datos
@@ -33,6 +35,7 @@ import { Alert, Button, Drawer, Select, Skeleton } from 'antd'
 import { useRouter, useSearchParams } from 'next/navigation'
 import type { PropiedadLocador, Solicitud } from '@rentar/shared-types'
 import { breakpoints, EmptyState, PageHeader } from '@rentar/ui'
+import { iniciarContratoHref } from '@/lib/contratos/rutas'
 import { useServiceCall } from '@/lib/hooks/useServiceCall'
 import {
   agruparPorPropiedad,
@@ -248,6 +251,7 @@ export function SolicitudesRecibidas() {
   const [cambios, setCambios] = useState<CambiosSolicitudes>({})
   // `?pestania=aceptadas` (desde "Ver solicitudes aceptadas" del alta, US-05) abre esa pestaña.
   // `?propiedad=<id>` (desde la pestaña Contratos de la propiedad, US-43) la deja filtrada.
+  const router = useRouter()
   const parametros = useSearchParams()
   const pestaniaInicial = parametros.get('pestania')
   const [pestania, setPestania] = useState<PestaniaSolicitudes>(() => PESTANIAS_RECIBIDAS.find((opcion) => opcion.value === pestaniaInicial)?.value ?? 'pendientes')
@@ -274,7 +278,15 @@ export function SolicitudesRecibidas() {
 
   // ─── Acciones (US-37, US-38) ────────────────────────────────────────
   const accion = useAccionSolicitud({
-    onExito: (actualizada) => {
+    onExito: (actualizada, pedida) => {
+      // BUG-06: aceptar lleva directo al alta del contrato (US-05), sin pasar por Aceptadas.
+      // Con la misma condición que "Iniciar contrato": si la propiedad ya tiene un contrato
+      // vigente o pendiente de firma, se queda acá (en real ese dato no llega y lo frena
+      // `/contratos/preparar` con su 409, igual que el botón).
+      if (pedida.accion === 'aceptar' && !pedida.solicitud.propiedadConContrato) {
+        router.push(iniciarContratoHref(actualizada.id, actualizada.property.id))
+        return
+      }
       setConflicto(null)
       // La fila se actualiza con la respuesta (sin recargar la lista) y el detalle abierto se vuelve a pedir.
       setCambios((actual) => ({ ...actual, [actualizada.id]: { status: actualizada.status, respondedAt: actualizada.respondedAt, rejectionMessage: actualizada.rejectionMessage } }))

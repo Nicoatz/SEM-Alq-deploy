@@ -25,7 +25,9 @@
  * sin guardar, pregunta antes (US-21), igual que "Viendo como".
  *
  * Quién lo usa: `app/(app)/panel/layout.tsx` (lo monta y lee contador y
- * recientes), `components/notificaciones/*`, `ChatReclamo` y `PanelConversacion`.
+ * recientes), `components/PublicHeader.tsx` (lo monta para la campanita del
+ * Header público con sesión, SCRUM-257), `components/notificaciones/*`,
+ * `ChatReclamo` y `PanelConversacion`.
  */
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { usePathname, useRouter } from 'next/navigation'

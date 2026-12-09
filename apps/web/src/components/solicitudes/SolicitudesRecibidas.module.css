@@ -160,6 +160,13 @@
   background: color-mix(in srgb, var(--rentar-color-blue) 6%, var(--rentar-color-bg-surface));
 }
 
+/* BUG-07 (SCRUM-247): la última fila del grupo toca sus esquinas redondeadas;
+   sin esto, el borde azul quedaba recto y recortado por el `overflow: hidden`
+   del grupo. Las esquinas siguen las del grupo (menos su borde de 1 px). */
+.rowSelected:last-child {
+  border-radius: 0 0 calc(var(--rentar-radius-lg) - 1px) calc(var(--rentar-radius-lg) - 1px);
+}
+
 .avatar.avatar {
   flex: none;
   background: var(--rentar-color-sky-light);

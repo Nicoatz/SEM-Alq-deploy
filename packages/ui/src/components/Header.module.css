@@ -62,6 +62,12 @@
   gap: 0.75rem;
 }
 
+.mobileBell {
+  display: flex;
+  align-items: center;
+  margin-left: auto;
+}
+
 .menuButton {
   display: grid;
   height: 2.5rem;
@@ -85,6 +91,9 @@
     display: flex;
   }
   .menuButton {
+    display: none;
+  }
+  .mobileBell {
     display: none;
   }
 }

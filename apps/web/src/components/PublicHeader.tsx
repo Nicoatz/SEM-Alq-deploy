@@ -24,14 +24,21 @@
  * NOTA: no muestra "Viendo como": el diseño del Header no lo tiene (el cambio
  * de rol vive en el panel).
  *
- * De dónde saca los datos: `useAuth()` (`lib/auth/AuthProvider.tsx`).
+ * - Con sesión, también la campanita de notificaciones, la misma del panel
+ *   (SCRUM-257: "visible a lo largo de todo el sistema"). Por eso el Header va
+ *   dentro de su propio `NotificacionesProvider`: sin sesión no pide nada.
+ *
+ * De dónde saca los datos: `useAuth()` (`lib/auth/AuthProvider.tsx`) y
+ * `useCampanita()` (las notificaciones).
  * Quién lo usa: `app/(public)/layout.tsx`.
  */
 import { usePathname, useSearchParams } from 'next/navigation'
 import { HomeOutlined, PlusOutlined, UserOutlined } from '@ant-design/icons'
 import { Header, type HeaderSession, type UserMenuItem } from '@rentar/ui'
+import { useCampanita } from '@/components/notificaciones/useCampanita'
 import { useAuth } from '@/lib/auth/AuthProvider'
 import { loginHrefDesde } from '@/lib/auth/redirect'
+import { NotificacionesProvider } from '@/lib/notificaciones/NotificacionesProvider'
 
 /** Rutas del panel a las que lleva el Header con sesión. */
 const PANEL_PATH = '/panel'
@@ -54,8 +61,18 @@ interface PublicHeaderProps {
 }
 
 /** Header público con la variante de sesión según `useAuth()`. */
-export function PublicHeader({ sesionProbable }: PublicHeaderProps) {
+export function PublicHeader(props: PublicHeaderProps) {
+  return (
+    <NotificacionesProvider>
+      <HeaderConSesion {...props} />
+    </NotificacionesProvider>
+  )
+}
+
+/** El Header con la sesión y la campanita (dentro del `NotificacionesProvider`). */
+function HeaderConSesion({ sesionProbable }: PublicHeaderProps) {
   const { user, activeRole, isLoading, logout } = useAuth()
+  const campanita = useCampanita('header-notificaciones')
   // NOTA: `useSearchParams` sin `Suspense` es válido acá: el layout público lee
   // cookies, así que estas páginas se renderizan en cada pedido (no se prerenderizan).
   const pathname = usePathname()
@@ -72,9 +89,15 @@ export function PublicHeader({ sesionProbable }: PublicHeaderProps) {
           publishHref: ALTA_PATH,
           menuItems: MENU_ITEMS,
           onLogout: () => logout({ quedarse: true }),
+          notifications: campanita.datos,
         }
       : null
 
   // Sin cookie de sesión no se espera nada: la variante sin sesión sale de entrada.
-  return <Header session={session} sessionPending={isLoading && sesionProbable} loginHref={loginHref} />
+  return (
+    <>
+      <Header session={session} sessionPending={isLoading && sesionProbable} loginHref={loginHref} />
+      {session && campanita.modal}
+    </>
+  )
 }

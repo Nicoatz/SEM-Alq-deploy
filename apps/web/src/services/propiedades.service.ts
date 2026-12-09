@@ -139,8 +139,11 @@ export function misPropiedadesMock(ownerId: string): PropiedadLocador[] {
 
 /**
  * Cuántas propiedades devuelve el back por pedido, como máximo: desde
- * c80e716 (08/12) corta `limit` en 9, que es también la página de `/buscar`
- * (US-34: "paginar cuando haya más de 9 resultados").
+ * c80e716 (08/12) corta `limit` en 10, que es también la página de `/buscar`
+ * (US-34: "paginar cuando haya más de 10 resultados").
+ * TODO(backend): 07e53f9 (08/12) bajó el tope del back a 9. El PO confirmó 10
+ * (09/12): hasta que el back vuelva a 10, en real cada página trae 9 y la
+ * paginación usa el `limit` que devuelve el back (ver `disponiblesToPaginado`).
  */
 const LIMITE_POR_PEDIDO = PAGE_SIZE
 
@@ -181,7 +184,7 @@ async function pedirTodasLasPaginas(): Promise<PropiedadResumen[]> {
  * pedido en curso, los demás esperan esa misma respuesta en vez de hacer otro.
  * No es un caché: cuando termina (bien o mal), la próxima llamada vuelve a
  * pedir. Cada quien recibe su propia copia del arreglo.
- * NOTA: con N publicadas son N/9 pedidos. Sirve para el piloto; con muchas
+ * NOTA: con N publicadas son N/10 pedidos. Sirve para el piloto; con muchas
  * propiedades conviene `GET /catalogos/ubicaciones` (ver {@link listarUbicaciones}).
  */
 async function todasLasDisponibles(): Promise<PropiedadResumen[]> {
@@ -211,7 +214,7 @@ async function consultaReal(filtros: BusquedaFiltros, orden: OrdenBusqueda, pagi
 /**
  * US-34 Consultar propiedades a alquilar — todas las buscables, sin filtros
  * ni paginación (de acá salen las opciones de ubicación, ver {@link listarUbicaciones}).
- * @backend GET /api/v1/inmuebles/disponibles?page=N&limit=9   (existe · todas las páginas, ver `todasLasDisponibles`)
+ * @backend GET /api/v1/inmuebles/disponibles?page=N&limit=10   (existe · todas las páginas, ver `todasLasDisponibles`)
  * @returns PropiedadResumen[]
  */
 export async function listarPropiedadesPublicadas(): Promise<PropiedadResumen[]> {
@@ -225,7 +228,7 @@ export async function listarPropiedadesPublicadas(): Promise<PropiedadResumen[]>
 /**
  * US-34 Consultar propiedades a alquilar — las `cantidad` publicaciones más
  * recientes, para "Recién publicadas" de la landing.
- * @backend GET /api/v1/inmuebles/disponibles?page=1&limit=<cantidad>&orden=recientes   (existe · hasta 9)
+ * @backend GET /api/v1/inmuebles/disponibles?page=1&limit=<cantidad>&orden=recientes   (existe · hasta 10)
  * @returns PropiedadResumen[]
  *
  * NOTA: `orden=recientes` ordena por `inmueble.publicado_en` (y después por id
@@ -246,8 +249,8 @@ export async function listarPropiedadesRecientes(cantidad: number): Promise<Prop
 
 /**
  * US-34 Consultar propiedades a alquilar — la búsqueda de `/buscar`: filtros,
- * orden y una página de 9 resultados.
- * @backend GET /api/v1/inmuebles/disponibles?<filtros>&orden=&direccion=&page=&limit=9   (existe · filtra, ordena y pagina desde c80e716 y ae7de03)
+ * orden y una página de 10 resultados.
+ * @backend GET /api/v1/inmuebles/disponibles?<filtros>&orden=&direccion=&page=&limit=10   (existe · filtra, ordena y pagina desde c80e716 y ae7de03)
  * @returns Paginado<PropiedadResumen>
  * @throws {ServiceError} `network`, `server` o `validation` si falla el pedido.
  *
@@ -364,7 +367,7 @@ export async function getPropiedad(id: string, opciones: { conSesion?: boolean }
 /**
  * US-41 — "Propiedades similares": otras publicadas del mismo barrio (hasta
  * {@link CANTIDAD_SIMILARES}), sin la que se está mirando.
- * @backend GET /api/v1/inmuebles/disponibles?barrio=<nombre>&page=1&limit=9   (existe · ver `buscarPropiedades`)
+ * @backend GET /api/v1/inmuebles/disponibles?barrio=<nombre>&page=1&limit=10   (existe · ver `buscarPropiedades`)
  * @returns PropiedadResumen[] (vacío si no hay o la propiedad no tiene barrio)
  *
  * NOTA: reutiliza la búsqueda de `/buscar` (mismo filtro por barrio, orden

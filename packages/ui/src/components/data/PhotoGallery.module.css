@@ -10,7 +10,19 @@
   aspect-ratio: 16 / 10;
 }
 
+/*
+ * BUG-15 (SCRUM-255): el `Image` de antd envuelve la foto en un `div` (`.ant-image`)
+ * sin alto. Sin esto, el `height: 100%` de la foto no tenía de qué tomarse y una
+ * foto más apaisada que 16:10 dejaba un hueco abajo del recuadro.
+ */
+.mainWrap :global(.ant-image) {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
 .main {
+  display: block;
   width: 100%;
   height: 100%;
   object-fit: cover;
