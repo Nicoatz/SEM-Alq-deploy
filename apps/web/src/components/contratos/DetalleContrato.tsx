@@ -21,6 +21,9 @@
  * - El locador firma acá (`FirmaContrato`): la firma se hace en DocuSign y
  *   vuelve con `?event=` (`useRegresoDeFirma`: "Estamos registrando tu firma…").
  * - Vigente: "Firmado por todas las partes el dd/mm/aaaa"; sin firma ni "Modificar".
+ * - "Finalizar contrato" (sin US en Sprint 0, back 68b847a): solo el locador y
+ *   solo con `acciones.finalizar`; confirma con las tres consecuencias y, al
+ *   terminar, vuelve a pedir el detalle y refresca el caché de rutas.
  * - Inexistente o ajeno: "No encontramos este contrato", sin distinguir.
  * - Un borrador abierto por esta URL va a `/[id]/editar` (después de un
  *   rechazo, con el aviso `?envio=rechazado`).
@@ -38,7 +41,8 @@
  *
  * De dónde saca los datos: `contratos.service#getDetalleContrato` (y la
  * función que pase Mi alquiler para volver a pedir la ficha); "Modificar",
- * `#reabrirContrato` (firmar y rechazar, en `FirmaContrato`).
+ * `#reabrirContrato` (firmar y rechazar, en `FirmaContrato`); "Finalizar",
+ * `#finalizarContrato`.
  * Quién lo usa: `app/(app)/panel/contratos/[id]/page.tsx` y `MiAlquiler.tsx`.
  */
 import { useCallback, useEffect, useState } from 'react'
@@ -59,7 +63,7 @@ import { useAuth } from '@/lib/auth/AuthProvider'
 import { useRegresoDeFirma, useEventoDeFirma, type FaseRegreso } from '@/lib/hooks/useRegresoDeFirma'
 import { useServiceCall } from '@/lib/hooks/useServiceCall'
 import { dniParaMostrar, telefonoParaMostrar } from '@/lib/perfil/formato'
-import { CONTRATO_FINALIZADO_OK_MESSAGE, finalizarContrato, getDetalleContrato, reabrirContrato, urlPdfDeContrato } from '@/services/contratos.service'
+import { CONTRATO_FINALIZADO_OK_MESSAGE, CONTRATO_YA_FINALIZADO_MESSAGE, finalizarContrato, getDetalleContrato, reabrirContrato, urlPdfDeContrato } from '@/services/contratos.service'
 import { ServiceError } from '@/services/shared/errors'
 import { AvisoFirmaDePrueba } from './AvisoFirmaDePrueba'
 import { BotonPdf } from './BotonPdf'
@@ -211,7 +215,12 @@ export function VistaContrato({ inicial, miRol, miga, titulo: tituloPagina, vist
   const [reabriendo, setReabriendo] = useState(false)
   const [confirmarFinalizar, setConfirmarFinalizar] = useState(false)
   const [finalizando, setFinalizando] = useState(false)
-  const [finalizadoOk, setFinalizadoOk] = useState(false)
+  /**
+   * Aviso después de finalizar: `'ok'` (el 200) o `'ya_estaba'` (409
+   * `CONTRATO_FINALIZADO`: doble clic u otra pestaña; no es un error, el
+   * resultado que se quería ya está).
+   */
+  const [avisoFinalizar, setAvisoFinalizar] = useState<'ok' | 'ya_estaba' | null>(null)
   /** El locatario rechazó (o el contrato volvió a borrador): ya no lo puede ver. */
   const [yaNoDisponible, setYaNoDisponible] = useState(false)
 
@@ -223,8 +232,9 @@ export function VistaContrato({ inicial, miRol, miga, titulo: tituloPagina, vist
   const soyLocador = miRol === 'locador'
   const faltan = firmasQueFaltan(contrato.firmantes)
   const modificable = puedeModificar(contrato)
-  // Finalizar (68b847a): solo el locador, desde su detalle, con el contrato vigente (en real, `acciones.finalizar`).
-  const finalizable = soyLocador && !esFicha && (contrato.finalizarDelBack ?? contrato.status === 'vigente')
+  // Finalizar (68b847a): solo el locador, desde su detalle, y solo si el back lo habilita
+  // (`acciones.finalizar`, `true` solo con el contrato vigente). No se deduce del estado.
+  const finalizable = soyLocador && !esFicha && contrato.finalizarDelBack === true
 
   // ─── Handlers ───────────────────────────────────────────────────────
   /**
@@ -270,22 +280,45 @@ export function VistaContrato({ inicial, miRol, miga, titulo: tituloPagina, vist
 
   /**
    * Finalizar un contrato vigente (sin US en Sprint 0, back 68b847a). Se confirma
-   * antes porque no se puede deshacer. Al terminar, la pantalla queda en
-   * finalizado (sin volver a pedir el detalle, así se ve el aviso).
+   * antes porque no se puede deshacer. Después del 200 se vuelve a pedir el
+   * detalle (pedido del back) y se refresca el caché de rutas: la propiedad pasó
+   * de alquilada a pausada en Mis propiedades y en su pestaña Contratos.
+   * Un 409 `CONTRATO_FINALIZADO` (doble clic, otra pestaña) se trata igual que
+   * el 200, con un aviso informativo: el resultado que se quería ya está.
    */
   async function finalizar(): Promise<void> {
     setFinalizando(true)
     setErrorAccion(null)
     try {
       await finalizarContrato(contratoId)
-      setContrato((actual) => ({ ...actual, status: 'finalizado', finalizarDelBack: false }))
-      setFinalizadoOk(true)
+      await refrescarFinalizado('ok')
     } catch (error) {
-      setErrorAccion(error instanceof ServiceError ? error.message : 'No pudimos finalizar el contrato. Probá de nuevo.')
+      if (error instanceof ServiceError && error.apiCode === 'CONTRATO_FINALIZADO') {
+        await refrescarFinalizado('ya_estaba')
+      } else {
+        setErrorAccion(error instanceof ServiceError ? error.message : 'No pudimos finalizar el contrato. Probá de nuevo.')
+      }
     } finally {
       setConfirmarFinalizar(false)
       setFinalizando(false)
     }
+  }
+
+  /**
+   * Vuelve a pedir el detalle después de finalizar. Si esa lectura falla, la
+   * pantalla queda en finalizado igual (el back ya confirmó el cambio).
+   * NOTA: `router.refresh()` vacía el caché de rutas de Next, como al quedar
+   * vigente (`useRegresoDeFirma`): Mis propiedades, Mis alquileres y el detalle
+   * de la propiedad se vuelven a pedir al entrar.
+   */
+  async function refrescarFinalizado(aviso: 'ok' | 'ya_estaba'): Promise<void> {
+    try {
+      setContrato(await recargar())
+    } catch {
+      setContrato((actual) => ({ ...actual, status: 'finalizado', finalizarDelBack: false }))
+    }
+    setAvisoFinalizar(aviso)
+    router.refresh()
   }
 
   // ─── Render: ya no disponible (locatario, después de un rechazo) ────
@@ -425,15 +458,25 @@ export function VistaContrato({ inicial, miRol, miga, titulo: tituloPagina, vist
           )
         }
       />
-      {finalizadoOk && (
+      {avisoFinalizar === 'ok' && (
         <Alert
           type="success"
           showIcon
           closable={{ 'aria-label': 'Cerrar el aviso' }}
-          onClose={() => setFinalizadoOk(false)}
+          onClose={() => setAvisoFinalizar(null)}
           title={CONTRATO_FINALIZADO_OK_MESSAGE}
-          description="La propiedad ya no figura como alquilada: quedó pausada (o publicada, si la habías publicado para el próximo inquilino). Le avisamos al locatario."
+          description="La propiedad ya no figura como alquilada: quedó pausada (o publicada, si la habías publicado para el próximo inquilino). Para recibir solicitudes, volvé a publicarla desde Mis propiedades. Le avisamos al locatario."
           data-testid="contrato-finalizado-ok"
+        />
+      )}
+      {avisoFinalizar === 'ya_estaba' && (
+        <Alert
+          type="info"
+          showIcon
+          closable={{ 'aria-label': 'Cerrar el aviso' }}
+          onClose={() => setAvisoFinalizar(null)}
+          title={CONTRATO_YA_FINALIZADO_MESSAGE}
+          data-testid="contrato-ya-finalizado"
         />
       )}
 
@@ -603,7 +646,7 @@ export function VistaContrato({ inicial, miRol, miga, titulo: tituloPagina, vist
       <ConfirmActionModal
         open={confirmarFinalizar}
         title={`¿Finalizar el contrato con ${nombreDe(locatario) || 'el locatario'}?`}
-        description="El contrato pasa a finalizado y queda en el historial de los dos. La propiedad deja de figurar como alquilada: queda pausada, o publicada si ya la habías publicado para el próximo inquilino. Ya no se pueden registrar cobros. No se puede deshacer."
+        description="El contrato queda en el historial de los dos. Antes de confirmar, tené en cuenta que:"
         confirmLabel="Finalizar contrato"
         cancelLabel="Volver"
         danger
@@ -611,7 +654,14 @@ export function VistaContrato({ inicial, miRol, miga, titulo: tituloPagina, vist
         onConfirm={() => void finalizar()}
         onCancel={() => !finalizando && setConfirmarFinalizar(false)}
         data-testid="contrato-finalizar-modal"
-      />
+      >
+        {/* Las tres consecuencias que pide avisar el back (FINALIZAR-CONTRATO-FRONT, "Qué pedirle a la pantalla"). */}
+        <ul className={styles.consecuencias} data-testid="contrato-finalizar-consecuencias">
+          <li>El contrato queda finalizado y no se puede reactivar.</li>
+          <li>La propiedad queda pausada: para recibir solicitudes, tenés que volver a publicarla. Si ya la habías publicado para el próximo inquilino, sigue publicada.</li>
+          <li>Ya no vas a poder registrar cobros de este contrato.</li>
+        </ul>
+      </ConfirmActionModal>
     </div>
   )
 }

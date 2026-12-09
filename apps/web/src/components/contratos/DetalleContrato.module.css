@@ -30,6 +30,15 @@
   }
 }
 
+/* Las consecuencias de finalizar, dentro del modal de confirmación. */
+.consecuencias {
+  margin: 0.75rem 0 0;
+  padding-left: 1.25rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
+}
+
 .bloqueado {
   padding: 1rem;
   border: 1px solid rgba(var(--rentar-color-ink-rgb), 0.1);

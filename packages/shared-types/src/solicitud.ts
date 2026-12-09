@@ -168,9 +168,11 @@ export interface Solicitud {
   guaranteePdfs?: GarantiaPdf[]
   /**
    * El contrato que originó esta solicitud aceptada (US-05: "una solicitud
-   * aceptada puede originar un solo contrato"). Solo en la vista del
-   * locador; `null` = no originó ninguno; sin definir = no se sabe (en
-   * real, mientras el back no lo mande: TODO(backend)).
+   * aceptada puede originar un solo contrato"). En la vista del locador;
+   * en la de quien la envió, solo cuando ese contrato ya finalizó (mock,
+   * `getMiSolicitudParaPropiedad`: deja volver a postularse). `null` = no
+   * originó ninguno; sin definir = no se sabe (en real, mientras el back no
+   * lo mande: TODO(backend)).
    */
   contrato?: ContratoDeSolicitud | null
   /**

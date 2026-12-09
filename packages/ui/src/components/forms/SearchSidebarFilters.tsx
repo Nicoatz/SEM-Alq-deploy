@@ -175,199 +175,205 @@ export function SearchSidebarFilters({
         </div>
       </div>
 
-      <Section title="Ubicación">
-        <label className={styles.field}>
-          <span className={styles.fieldLabel}>Provincia</span>
-          <Select
-            value={value.province ?? undefined}
-            placeholder="Todas"
-            // `label`: nombre del botón de borrar (antd lo deja en inglés, "Clear").
-            allowClear={{ label: 'Borrar la provincia' }}
-            showSearch
-            options={locations.provinces.map((item) => ({ value: item.name, label: item.name }))}
-            // Cambiar de provincia vacía la ciudad y los barrios: dependen de ella.
-            onChange={(next?: string) => onChange({ ...value, province: next ?? null, city: null, neighborhoodSlugs: [] })}
-            data-testid={`${tid}-province`}
-          />
-        </label>
-        <label className={styles.field}>
-          <span className={styles.fieldLabel}>Ciudad</span>
-          <Select
-            value={value.city ?? undefined}
-            placeholder="Todas"
-            allowClear={{ label: 'Borrar la ciudad' }}
-            showSearch
-            // Se habilita recién con una provincia, y lista solo sus ciudades.
-            disabled={!province}
-            options={(province?.cities ?? []).map((item) => ({ value: item.name, label: item.name }))}
-            onChange={(next?: string) => onChange({ ...value, city: next ?? null, neighborhoodSlugs: [] })}
-            data-testid={`${tid}-city`}
-          />
-        </label>
-        <label className={styles.field}>
-          <span className={styles.fieldLabel}>Barrio</span>
-          <Select
-            mode="multiple"
-            value={value.neighborhoodSlugs}
-            placeholder="Todos"
-            allowClear={{ label: 'Borrar los barrios' }}
-            showSearch
-            optionFilterProp="label"
-            maxTagCount="responsive"
-            disabled={!city}
-            options={(city?.neighborhoods ?? []).map((item) => ({ value: item.slug, label: item.name }))}
-            onChange={(next: string[]) => set('neighborhoodSlugs', next)}
-            data-testid={`${tid}-neighborhoods`}
-          />
-        </label>
-      </Section>
-
-      <Section title="Precio mensual">
-        {variant === 'drawer' ? (
-          <>
-            <Slider
-              range
-              min={0}
-              max={PRICE_SLIDER_MAX}
-              step={PRICE_STEP}
-              value={[value.minPrice ?? 0, value.maxPrice ?? PRICE_SLIDER_MAX]}
-              onChange={([min, max]) => onChange({ ...value, minPrice: min > 0 ? min : null, maxPrice: max < PRICE_SLIDER_MAX ? max : null })}
-              tooltip={{ formatter: (price) => formatPrice(price) }}
-              data-testid={`${tid}-price-slider`}
+      {/* Cuerpo: en la barra lateral es lo único que scrollea; el encabezado y el pie quedan fijos. */}
+      <div className={styles.body}>
+        <Section title="Ubicación">
+          <label className={styles.field}>
+            <span className={styles.fieldLabel}>Provincia</span>
+            <Select
+              value={value.province ?? undefined}
+              placeholder="Todas"
+              // `label`: nombre del botón de borrar (antd lo deja en inglés, "Clear").
+              allowClear={{ label: 'Borrar la provincia' }}
+              showSearch
+              options={locations.provinces.map((item) => ({ value: item.name, label: item.name }))}
+              // Cambiar de provincia vacía la ciudad y los barrios: dependen de ella.
+              onChange={(next?: string) => onChange({ ...value, province: next ?? null, city: null, neighborhoodSlugs: [] })}
+              data-testid={`${tid}-province`}
             />
-            <div className={styles.priceValues}>
-              <span>{value.minPrice ? formatPrice(value.minPrice) : 'Sin mínimo'}</span>
-              <span>{value.maxPrice ? formatPrice(value.maxPrice) : 'Sin máximo'}</span>
-            </div>
-          </>
-        ) : (
-          <div className={styles.pair}>
-            <label className={styles.pairField}>
-              <span className={styles.pairLabel}>Mínimo</span>
-              <InputNumber
-                className={styles.moneyInput}
-                controls={false}
-                min={0}
-                step={PRICE_STEP}
-                value={value.minPrice}
-                placeholder="Sin mínimo"
-                formatter={formatPrice}
-                parser={parsePrice}
-                onChange={(next) => set('minPrice', next || null)}
-                data-testid={`${tid}-price-min`}
-              />
-            </label>
-            <label className={styles.pairField}>
-              <span className={styles.pairLabel}>Máximo</span>
-              <InputNumber
-                className={styles.moneyInput}
-                controls={false}
-                min={0}
-                step={PRICE_STEP}
-                value={value.maxPrice}
-                placeholder="Sin máximo"
-                formatter={formatPrice}
-                parser={parsePrice}
-                onChange={(next) => set('maxPrice', next || null)}
-                data-testid={`${tid}-price-max`}
-              />
-            </label>
-          </div>
-        )}
-      </Section>
+          </label>
+          <label className={styles.field}>
+            <span className={styles.fieldLabel}>Ciudad</span>
+            <Select
+              value={value.city ?? undefined}
+              placeholder="Todas"
+              allowClear={{ label: 'Borrar la ciudad' }}
+              showSearch
+              // Se habilita recién con una provincia, y lista solo sus ciudades.
+              disabled={!province}
+              options={(province?.cities ?? []).map((item) => ({ value: item.name, label: item.name }))}
+              onChange={(next?: string) => onChange({ ...value, city: next ?? null, neighborhoodSlugs: [] })}
+              data-testid={`${tid}-city`}
+            />
+          </label>
+          <label className={styles.field}>
+            <span className={styles.fieldLabel}>Barrio</span>
+            <Select
+              mode="multiple"
+              value={value.neighborhoodSlugs}
+              placeholder="Todos"
+              allowClear={{ label: 'Borrar los barrios' }}
+              showSearch
+              optionFilterProp="label"
+              maxTagCount="responsive"
+              disabled={!city}
+              options={(city?.neighborhoods ?? []).map((item) => ({ value: item.slug, label: item.name }))}
+              onChange={(next: string[]) => set('neighborhoodSlugs', next)}
+              data-testid={`${tid}-neighborhoods`}
+            />
+          </label>
+        </Section>
 
-      <Section title="Tipología">
-        {variant === 'drawer' ? (
-          <div className={styles.pills} role="group" aria-label="Tipología" data-testid={`${tid}-types`}>
-            {TYPE_OPTIONS.map((option) => (
-              <button
-                key={option.value}
-                type="button"
-                className={`${styles.pill} ${value.types.includes(option.value) ? styles.pillOn : ''}`}
-                aria-pressed={value.types.includes(option.value)}
-                onClick={() => set('types', toggle(value.types, option.value))}
-              >
-                {option.label}
-              </button>
-            ))}
+        <Section title="Precio mensual">
+          {variant === 'drawer' ? (
+            <>
+              <Slider
+                range
+                min={0}
+                max={PRICE_SLIDER_MAX}
+                step={PRICE_STEP}
+                value={[value.minPrice ?? 0, value.maxPrice ?? PRICE_SLIDER_MAX]}
+                onChange={([min, max]) => onChange({ ...value, minPrice: min > 0 ? min : null, maxPrice: max < PRICE_SLIDER_MAX ? max : null })}
+                tooltip={{ formatter: (price) => formatPrice(price) }}
+                data-testid={`${tid}-price-slider`}
+              />
+              <div className={styles.priceValues}>
+                <span>{value.minPrice ? formatPrice(value.minPrice) : 'Sin mínimo'}</span>
+                <span>{value.maxPrice ? formatPrice(value.maxPrice) : 'Sin máximo'}</span>
+              </div>
+            </>
+          ) : (
+            <div className={styles.pair}>
+              <label className={styles.pairField}>
+                <span className={styles.pairLabel}>Mínimo</span>
+                <InputNumber
+                  className={styles.moneyInput}
+                  controls={false}
+                  min={0}
+                  step={PRICE_STEP}
+                  value={value.minPrice}
+                  placeholder="Sin mínimo"
+                  formatter={formatPrice}
+                  parser={parsePrice}
+                  onChange={(next) => set('minPrice', next || null)}
+                  data-testid={`${tid}-price-min`}
+                />
+              </label>
+              <label className={styles.pairField}>
+                <span className={styles.pairLabel}>Máximo</span>
+                <InputNumber
+                  className={styles.moneyInput}
+                  controls={false}
+                  min={0}
+                  step={PRICE_STEP}
+                  value={value.maxPrice}
+                  placeholder="Sin máximo"
+                  formatter={formatPrice}
+                  parser={parsePrice}
+                  onChange={(next) => set('maxPrice', next || null)}
+                  data-testid={`${tid}-price-max`}
+                />
+              </label>
+            </div>
+          )}
+        </Section>
+
+        <Section title="Tipología">
+          {variant === 'drawer' ? (
+            <div className={styles.pills} role="group" aria-label="Tipología" data-testid={`${tid}-types`}>
+              {TYPE_OPTIONS.map((option) => (
+                <button
+                  key={option.value}
+                  type="button"
+                  className={`${styles.pill} ${value.types.includes(option.value) ? styles.pillOn : ''}`}
+                  aria-pressed={value.types.includes(option.value)}
+                  onClick={() => set('types', toggle(value.types, option.value))}
+                >
+                  {option.label}
+                </button>
+              ))}
+            </div>
+          ) : (
+            <Checkbox.Group
+              className={styles.checkList}
+              value={value.types}
+              options={TYPE_OPTIONS}
+              onChange={(next) => set('types', next as PropertyType[])}
+              data-testid={`${tid}-types`}
+            />
+          )}
+        </Section>
+
+        <div className={styles.section}>
+          <CountToggle label="Dormitorios" value={value.bedrooms} onChange={(next) => set('bedrooms', next)} testId={`${tid}-bedrooms`} />
+          <CountToggle label="Ambientes" value={value.rooms} onChange={(next) => set('rooms', next)} testId={`${tid}-rooms`} />
+        </div>
+
+        <Section title="Superficie total" unit="m²">
+          <div className={styles.pairInline}>
+            <InputNumber
+              className={styles.areaInput}
+              controls={false}
+              min={0}
+              value={value.minAreaM2}
+              placeholder="Sin mínimo"
+              aria-label="Superficie mínima en m²"
+              onChange={(next) => set('minAreaM2', next || null)}
+              data-testid={`${tid}-area-min`}
+            />
+            <span className={styles.pairSeparator}>a</span>
+            <InputNumber
+              className={styles.areaInput}
+              controls={false}
+              min={0}
+              value={value.maxAreaM2}
+              placeholder="Sin límite"
+              aria-label="Superficie máxima en m²"
+              onChange={(next) => set('maxAreaM2', next || null)}
+              data-testid={`${tid}-area-max`}
+            />
           </div>
-        ) : (
+        </Section>
+
+        <Section title="Características">
           <Checkbox.Group
             className={styles.checkList}
-            value={value.types}
-            options={TYPE_OPTIONS}
-            onChange={(next) => set('types', next as PropertyType[])}
-            data-testid={`${tid}-types`}
+            value={value.characteristics}
+            options={characteristics.map((option) => ({ value: option.key, label: option.label }))}
+            onChange={(next) => set('characteristics', next as BusquedaFiltros['characteristics'])}
+            data-testid={`${tid}-characteristics`}
           />
-        )}
-      </Section>
+        </Section>
 
-      <div className={styles.section}>
-        <CountToggle label="Dormitorios" value={value.bedrooms} onChange={(next) => set('bedrooms', next)} testId={`${tid}-bedrooms`} />
-        <CountToggle label="Ambientes" value={value.rooms} onChange={(next) => set('rooms', next)} testId={`${tid}-rooms`} />
+        <Section title="Índice de ajuste">
+          <div className={styles.badges} aria-hidden="true">
+            <IndexBadge index="ICL" />
+            <IndexBadge index="IPC" />
+          </div>
+          <Radio.Group
+            className={styles.checkList}
+            value={value.adjustmentIndex ?? 'cualquiera'}
+            onChange={(event) => {
+              const next = event.target.value as AdjustmentIndex | 'cualquiera'
+              set('adjustmentIndex', next === 'cualquiera' ? null : next)
+            }}
+            options={[
+              { value: 'ICL', label: 'ICL (Banco Central)' },
+              { value: 'IPC', label: 'IPC (INDEC)' },
+              { value: 'cualquiera', label: 'Cualquiera' },
+            ]}
+            data-testid={`${tid}-index`}
+          />
+        </Section>
       </div>
 
-      <Section title="Superficie total" unit="m²">
-        <div className={styles.pairInline}>
-          <InputNumber
-            className={styles.areaInput}
-            controls={false}
-            min={0}
-            value={value.minAreaM2}
-            placeholder="Sin mínimo"
-            aria-label="Superficie mínima en m²"
-            onChange={(next) => set('minAreaM2', next || null)}
-            data-testid={`${tid}-area-min`}
-          />
-          <span className={styles.pairSeparator}>a</span>
-          <InputNumber
-            className={styles.areaInput}
-            controls={false}
-            min={0}
-            value={value.maxAreaM2}
-            placeholder="Sin límite"
-            aria-label="Superficie máxima en m²"
-            onChange={(next) => set('maxAreaM2', next || null)}
-            data-testid={`${tid}-area-max`}
-          />
-        </div>
-      </Section>
-
-      <Section title="Características">
-        <Checkbox.Group
-          className={styles.checkList}
-          value={value.characteristics}
-          options={characteristics.map((option) => ({ value: option.key, label: option.label }))}
-          onChange={(next) => set('characteristics', next as BusquedaFiltros['characteristics'])}
-          data-testid={`${tid}-characteristics`}
-        />
-      </Section>
-
-      <Section title="Índice de ajuste">
-        <div className={styles.badges} aria-hidden="true">
-          <IndexBadge index="ICL" />
-          <IndexBadge index="IPC" />
-        </div>
-        <Radio.Group
-          className={styles.checkList}
-          value={value.adjustmentIndex ?? 'cualquiera'}
-          onChange={(event) => {
-            const next = event.target.value as AdjustmentIndex | 'cualquiera'
-            set('adjustmentIndex', next === 'cualquiera' ? null : next)
-          }}
-          options={[
-            { value: 'ICL', label: 'ICL (Banco Central)' },
-            { value: 'IPC', label: 'IPC (INDEC)' },
-            { value: 'cualquiera', label: 'Cualquiera' },
-          ]}
-          data-testid={`${tid}-index`}
-        />
-      </Section>
-
+      {/* Pie fijo: en escritorio "Aplicar filtros" queda siempre a la vista (ver `.footer`). */}
       {onApply && (
-        <Button type="primary" block className={styles.apply} onClick={onApply} disabled={applyDisabled} data-testid={`${tid}-apply`}>
-          Aplicar filtros
-        </Button>
+        <div className={styles.footer}>
+          <Button type="primary" block className={styles.apply} onClick={onApply} disabled={applyDisabled} data-testid={`${tid}-apply`}>
+            Aplicar filtros
+          </Button>
+        </div>
       )}
     </div>
   )

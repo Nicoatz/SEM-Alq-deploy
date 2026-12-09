@@ -772,7 +772,7 @@ export interface ContratoDetalleApiResponse {
   firmas: FirmasApiDto
   pdf: ContratoPdfDto | null
   /** `finalizar` desde 68b847a: solo con el contrato vigente. */
-  acciones: { modificar: boolean; firmar: boolean; finalizar?: boolean; descargar_pdf: boolean }
+  acciones: { modificar: boolean; firmar: boolean; finalizar: boolean; descargar_pdf: boolean }
 }
 
 /** Respuesta de `POST /api/v1/contratos/:id/finalizar` (68b847a). */
@@ -1182,7 +1182,8 @@ export interface MensajeResponse extends Mensaje {
 // ─── Notificaciones (US-22 y US-23, Sprint 6) ───────────────────────────
 
 /**
- * Los 18 tipos de aviso que crea la base (migración `20261201000000_us22_notificaciones.sql`).
+ * Los 19 tipos de aviso que crea la base (migración `20261201000000_us22_notificaciones.sql`;
+ * `contrato_finalizado`, de `20261209000006_notificar_contrato_finalizado.sql`).
  * Copia de `TipoNotificacionDTO` (`apps/api/src/dtos/notificacion.dto.ts`).
  */
 export type TipoNotificacionResponse =

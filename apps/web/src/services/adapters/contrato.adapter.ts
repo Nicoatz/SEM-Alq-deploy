@@ -354,7 +354,8 @@ export function detalleDeLocadorDeDto(dto: ContratoDetalleApiResponse): Contrato
     firmadoPorTodasEl: dto.firmas?.firmado_por_todos_el ?? null,
     firmasRegistradas: firmantes !== null,
     modificarDelBack: dto.acciones.modificar,
-    finalizarDelBack: dto.acciones.finalizar ?? dto.estado === 'vigente',
+    // `acciones.finalizar` manda: la pantalla no lo deduce del estado (FINALIZAR-CONTRATO-FRONT).
+    finalizarDelBack: dto.acciones.finalizar,
     firmantes: firmantes ?? [],
     puedoFirmar: dto.acciones.firmar,
     endDate: condiciones.fecha_fin_contrato,

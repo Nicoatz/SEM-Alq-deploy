@@ -50,7 +50,7 @@ import { cabeceraDe, errorDeArchivoPdf } from '@/lib/contratos/pdfCarga'
 import { separarContratos } from '@/lib/contratos/propiedad'
 import { PLAZO_VENCIMIENTO_POR_DEFECTO, DURACION_POR_DEFECTO, errorParaEnviar } from '@/lib/contratos/validaciones'
 import { hoy } from '@/lib/utils/fechas'
-import { PLAZO_POR_CONTRATO, type ContratoMock, type FirmaMock, type FirmasMock, type PropiedadMock } from '@/lib/mocks'
+import { PLAZO_POR_CONTRATO, type ContratoMock, type FirmaMock, type FirmasMock, type NotificacionMock, type PropiedadMock } from '@/lib/mocks'
 import { MOCK_GARANTIA_PDF_URL } from '@/lib/mocks/solicitudes.mock'
 import { exigeGarantes } from '@/lib/catalogs/garantias'
 import {
@@ -655,18 +655,26 @@ export async function getDetalleContrato(id: string): Promise<ContratoDetalleCon
     const guardado = buscarContratoMock(id)
     // Como el back: un borrador no tiene detalle (409); la pantalla lo manda al alta.
     if (guardado?.status === 'borrador' && guardado.ownerId === userId) throw new ServiceError('conflict', 'Este contrato es un borrador: se sigue editando en el alta.', 'CONTRATO_BORRADOR')
-    if (guardado) return detalleDeContratoMock(contratoDeParteMock(id, userId).contrato, userId)
+    if (guardado) return conAccionFinalizarMock(detalleDeContratoMock(contratoDeParteMock(id, userId).contrato, userId))
     const propiedad = readPropiedadesContratoMock().find((item) => item.rental?.contractId === id)
     const esParte = propiedad && (propiedad.ownerId === userId || propiedad.rental?.tenantUserId === userId)
     const detalle = esParte ? detalleDeAlquilerMock(propiedad) : null
     if (!detalle) throw new ServiceError('not_found', CONTRATO_NO_ENCONTRADO_MESSAGE)
-    return detalle
+    return conAccionFinalizarMock(detalle)
   }
   try {
     return detalleDeLocadorDeDto(await apiRequest<ContratoDetalleApiResponse>(`/contratos/${encodeURIComponent(id)}/detalle`))
   } catch (error) {
     throw errorDeContrato(error, { porDefecto409: 'CONTRATO_BORRADOR', prohibido: SOLO_LOCADOR_MESSAGE, generico: DETALLE_CONTRATO_ERROR_MESSAGE, idInvalidoEsNoEncontrado: true })
   }
+}
+
+/**
+ * Como `acciones.finalizar` del back (68b847a): `true` solo con el contrato
+ * vigente. La pantalla además exige que mire el locador.
+ */
+function conAccionFinalizarMock<T extends ContratoDetalle>(detalle: T): T {
+  return { ...detalle, finalizarDelBack: detalle.status === 'vigente' }
 }
 
 // ─── US-43: los contratos de una propiedad ──────────────────────────────
@@ -972,6 +980,12 @@ export async function reabrirContrato(id: string): Promise<void> {
 export const CONTRATO_FINALIZADO_OK_MESSAGE = 'El contrato quedó finalizado.'
 
 /**
+ * 409 `CONTRATO_FINALIZADO` de finalizar (doble clic, dos pestañas). La pantalla
+ * no lo muestra como error: vuelve a pedir el detalle y lo avisa como información.
+ */
+export const CONTRATO_YA_FINALIZADO_MESSAGE = 'El contrato ya está finalizado.'
+
+/**
  * Finalizar un contrato vigente (sin US en Sprint 0; back 68b847a). Lo hace solo
  * el locador dueño, y la pantalla pide confirmación antes: no se puede deshacer.
  * El contrato pasa a finalizado y queda de historial para las dos partes; la
@@ -980,8 +994,14 @@ export const CONTRATO_FINALIZADO_OK_MESSAGE = 'El contrato quedó finalizado.'
  * locatario le llega el aviso `contrato_finalizado` (cfa820b).
  * @backend POST /api/v1/contratos/:id/finalizar   (existe desde 68b847a · rol locador) → 200 `{ id, estado: 'finalizado' }`
  * @throws {ServiceError}
- *   - `conflict` (`apiCode`): `CONTRATO_NO_VIGENTE` (borrador o pendiente de firma) o `CONTRATO_FINALIZADO`.
- *   - `not_found`: no existe o no es suyo (sin distinguir).
+ *   - `conflict` (`apiCode`): `CONTRATO_NO_VIGENTE` ("Solo se puede finalizar un contrato
+ *     vigente.": borrador o pendiente de firma) o `CONTRATO_FINALIZADO`
+ *     ({@link CONTRATO_YA_FINALIZADO_MESSAGE}: la pantalla lo trata como un 200).
+ *   - `forbidden`: la cuenta no tiene el rol locador (403).
+ *   - `not_found`: no existe o no es suyo (sin distinguir, 404).
+ *   - `validation`: el id no es válido (400, con el texto del back).
+ * NOTA (mock): además del cambio de estado, deja el aviso `contrato_finalizado`
+ * al locatario, como el trigger de cfa820b (si el locatario tiene cuenta).
  */
 export async function finalizarContrato(id: string): Promise<void> {
   if (USE_MOCKS) {
@@ -992,7 +1012,8 @@ export async function finalizarContrato(id: string): Promise<void> {
       const contrato = contratoDelLocadorMock(id, userId)
       validarFinalizableMock(contrato.status)
       if (!guardarContratoMock({ ...contrato, status: 'finalizado' })) throw new ServiceError('server', MOCK_STORAGE_FULL_MESSAGE)
-      liberarPropiedadMock(contrato.propertyId, contrato.code ?? contrato.id)
+      const propiedad = liberarPropiedadMock(contrato.propertyId, contrato.code ?? contrato.id)
+      avisarFinalizadoMock(contrato.tenantUserId, contrato.id, propiedad)
       return
     }
     // Un alquiler del elenco: el contrato vive en `propiedad.rental`.
@@ -1000,12 +1021,19 @@ export async function finalizarContrato(id: string): Promise<void> {
     if (!propiedad?.rental) throw new ServiceError('not_found', CONTRATO_NO_ENCONTRADO_MESSAGE)
     validarFinalizableMock(propiedad.rental.contractStatus)
     liberarPropiedadMock(propiedad.id, id)
+    avisarFinalizadoMock(propiedad.rental.tenantUserId, id, propiedad)
     return
   }
   try {
     await apiRequest<FinalizarContratoResponse>(`/contratos/${encodeURIComponent(id)}/finalizar`, { method: 'POST' })
   } catch (error) {
-    throw errorDeContrato(error, { porDefecto409: 'CONTRATO_NO_VIGENTE', prohibido: SOLO_LOCADOR_MESSAGE, generico: FINALIZAR_ERROR_MESSAGE })
+    throw errorDeContrato(error, {
+      porDefecto409: 'CONTRATO_NO_VIGENTE',
+      prohibido: SOLO_LOCADOR_MESSAGE,
+      generico: FINALIZAR_ERROR_MESSAGE,
+      // NOTA: `MENSAJE_DE_CODIGO` dice "No se puede modificar un contrato finalizado." (es el de reabrir).
+      mensajesPorCodigo: { CONTRATO_FINALIZADO: CONTRATO_YA_FINALIZADO_MESSAGE },
+    })
   }
 }
 
@@ -1014,7 +1042,7 @@ const FINALIZAR_ERROR_MESSAGE = 'No pudimos finalizar el contrato. Probá de nue
 
 /** Mismas reglas que `finalizar_contrato` del back: solo un vigente. */
 function validarFinalizableMock(estado: ContractStatus): void {
-  if (estado === 'finalizado') throw new ServiceError('conflict', 'El contrato ya está finalizado.', 'CONTRATO_FINALIZADO')
+  if (estado === 'finalizado') throw new ServiceError('conflict', CONTRATO_YA_FINALIZADO_MESSAGE, 'CONTRATO_FINALIZADO')
   if (estado !== 'vigente') throw new ServiceError('conflict', 'Solo se puede finalizar un contrato vigente.', 'CONTRATO_NO_VIGENTE')
 }
 
@@ -1023,12 +1051,40 @@ function validarFinalizableMock(estado: ContractStatus): void {
  * pausada; alquilada/publicada → publicada) y su alquiler queda finalizado, de
  * historial (`rental.contractStatus`).
  */
-function liberarPropiedadMock(propiedadId: string, contratoId: string): void {
+function liberarPropiedadMock(propiedadId: string, contratoId: string): PropiedadMock | null {
   const propiedad = readPropiedadesContratoMock().find((item) => item.id === propiedadId)
-  if (!propiedad) return
+  if (!propiedad) return null
   const status = propiedad.status === 'alquilada_publicada' ? 'publicada' : propiedad.status === 'alquilada' ? 'pausada' : propiedad.status
   const rental = propiedad.rental && propiedad.rental.contractId === contratoId ? { ...propiedad.rental, contractStatus: 'finalizado' as const } : propiedad.rental
   if (!saveMockRecord('propiedades', { ...propiedad, status, rental })) throw new ServiceError('server', MOCK_STORAGE_FULL_MESSAGE)
+  return propiedad
+}
+
+/**
+ * El aviso `contrato_finalizado` para el locatario (el trigger de cfa820b): solo
+ * a él, con el rol locatario y los textos del back. El locador no recibe ninguno.
+ * Sin cuenta del locatario en el elenco, no hay a quién avisar. Si el navegador
+ * no deja guardarlo, se sigue: el contrato ya quedó finalizado.
+ */
+function avisarFinalizadoMock(locatarioId: string | null, contratoId: string, propiedad: PropiedadMock | null): void {
+  if (!locatarioId) return
+  const fecha = ahoraIsoMock()
+  saveMockRecord<NotificacionMock>('notificaciones', {
+    id: `NTF-FIN-${contratoId}`,
+    userId: locatarioId,
+    rolDestino: 'locatario',
+    tipo: 'contrato_finalizado',
+    titulo: 'Contrato finalizado',
+    mensaje: `El locador finalizó el contrato de ${propiedad ? formatAddress(propiedad) : 'tu alquiler'}.`,
+    propertyId: propiedad?.id ?? null,
+    solicitudId: null,
+    reclamoId: null,
+    contractId: contratoId,
+    conversationId: null,
+    cantidad: 1,
+    leida: false,
+    fecha,
+  })
 }
 
 /**

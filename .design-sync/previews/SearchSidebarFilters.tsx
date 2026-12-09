@@ -28,7 +28,6 @@ const characteristics = [
   { key: 'mascotas' as const, label: 'Acepta mascotas' },
   { key: 'cochera' as const, label: 'Cochera' },
   { key: 'balcon' as const, label: 'Balcón' },
-  { key: 'apto-profesional' as const, label: 'Apto profesional' },
 ]
 
 const iniciales = {
@@ -42,7 +41,7 @@ const iniciales = {
   rooms: [] as number[],
   minAreaM2: null as number | null,
   maxAreaM2: null as number | null,
-  characteristics: [] as ('amoblado' | 'mascotas' | 'cochera' | 'balcon' | 'apto-profesional')[],
+  characteristics: [] as ('amoblado' | 'mascotas' | 'cochera' | 'balcon')[],
   adjustmentIndex: null as 'IPC' | 'ICL' | null,
 }
 

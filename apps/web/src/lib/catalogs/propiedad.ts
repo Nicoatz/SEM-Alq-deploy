@@ -4,7 +4,7 @@
  *
  * Qué es: catálogos (opciones de un select y sus textos visibles), no datos
  * de prueba. Un solo lugar para que "Departamento", "ICL anual" o
- * "MercadoPago · tarjeta de crédito" se escriban igual en todas las
+ * "Transferencia bancaria" se escriban igual en todas las
  * pantallas.
  *
  * Quién lo usa: `/panel`, `/panel/propiedades` (US-02), el alta (US-01) y
@@ -67,30 +67,20 @@ export const AJUSTE_MESES_OPTIONS: { value: number; label: string }[] = Array.fr
 
 // ─── Medios de pago ─────────────────────────────────────────────────────
 
-/** Los cuatro medios de pago del alta, con su explicación (Alta · 04). */
-export const MEDIOS_PAGO: { method: MedioPagoPreferido; label: string; ayuda: string; simulado?: boolean }[] = [
+/**
+ * Los medios de pago del alta, con su explicación (Alta · 04).
+ * NOTA: las dos opciones de MercadoPago (débito y crédito, con el badge
+ * "Simulado") se sacaron el 09/12 por pedido del PO: la pasarela no está
+ * integrada. Ver el tipo `MedioPagoPreferido` en `shared-types`.
+ */
+export const MEDIOS_PAGO: { method: MedioPagoPreferido; label: string; ayuda: string }[] = [
   { method: 'transferencia', label: 'Transferencia bancaria', ayuda: 'El locatario transfiere y sube el comprobante. Vos confirmás.' },
-  {
-    method: 'mercadopago_debito',
-    label: 'MercadoPago · dinero en cuenta o débito',
-    ayuda: 'Se acredita al instante y el comprobante se genera solo.',
-    // La pasarela todavía es simulada (US-13 es de otro sprint).
-    simulado: true,
-  },
-  {
-    method: 'mercadopago_credito',
-    label: 'MercadoPago · tarjeta de crédito',
-    ayuda: 'Se acredita al instante y el comprobante se genera solo.',
-    simulado: true,
-  },
   { method: 'efectivo', label: 'Efectivo', ayuda: 'Se paga en mano y queda pendiente hasta que vos lo confirmes.' },
 ]
 
-/** Texto corto de cada medio, para el resumen: "Transferencia", "MercadoPago crédito". */
+/** Texto corto de cada medio, para el resumen: "Transferencia", "Efectivo". */
 export const MEDIO_PAGO_CORTO: Record<MedioPagoPreferido, string> = {
   transferencia: 'Transferencia',
-  mercadopago_debito: 'MercadoPago débito',
-  mercadopago_credito: 'MercadoPago crédito',
   efectivo: 'Efectivo',
 }
 

@@ -121,8 +121,8 @@ Sprint 2, tanda 3 (detalle de la propiedad del locador: US-03 y US-04), **pendie
   En la app, una alquilada **no muestra el formulario**: `/editar` da un aviso de bloqueo y el detalle
   no ofrece "Editar publicación" (el `PUT` rechaza con 409 cualquier cambio de una alquilada). Sin
   contrato, el estado y las condiciones del alquiler (todo menos el precio) van deshabilitados, sin
-  textos extra: el `PUT` solo modifica datos del inmueble. "Apto profesional" no se ofrece en el alta
-  ni en la edición (no existe en la base). Decisión del PO. No se tocó `@rentar/ui`.
+  textos extra: el `PUT` solo modifica datos del inmueble. "Apto profesional" se sacó del front por
+  completo el 09/12 (RentAR no alquila locales). Decisión del PO. No se tocó `@rentar/ui`.
 
 Cambios de la tanda 4 (locador: /panel, US-02 y US-01), también **pendientes de subir** al final del
 Sprint 1. Todas las props son nuevas y opcionales: los usos anteriores no cambian.
@@ -940,3 +940,14 @@ su tarjeta al catálogo y al bundle de `/design-sync`.
   hamburguesa. Sin la prop, el Header de siempre. `apps/web` la arma con `components/notificaciones/useCampanita`,
   el mismo hook que usa el panel. Nuevos `data-testid`: `header-notificaciones` y `header-notificaciones-movil`.
 - Al volver a subir con `/design-sync`: sumar al catálogo la variante del Header con campanita.
+
+## `SearchSidebarFilters`: "Aplicar filtros" siempre a la vista (09/12/2026), sin subir
+
+- En una notebook (1366x768, 1440x800) el botón quedaba al final de la barra lateral de `/buscar` y había
+  que scrollear todos los filtros para llegarle. Ahora el panel tiene encabezado ("Limpiar") y pie
+  ("Aplicar filtros") fijos y un cuerpo con scroll propio (`<div className={styles.body}>` envuelve las
+  secciones; el botón va dentro de `.footer`). En la variante `sidebar` el pie además es sticky contra el
+  borde de abajo de la ventana, para cuando la barra todavía no se pegó al Header. El alto máximo lo pone
+  quien lo contiene (`apps/web/src/components/buscar/Buscar.module.css`, `.sidebar`: columna flex con
+  `max-height` = ventana menos Header). La variante `drawer` no cambia (el pie es el del Drawer).
+  Sin cambios de API ni de `data-testid`. Consultar con el PO antes de subirlo con `/design-sync`.

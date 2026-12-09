@@ -32,8 +32,10 @@ export type AdjustmentIndex = 'IPC' | 'ICL'
 /**
  * Clave de una característica opcional de la propiedad (los "tags" de US-01).
  * Adaptador: `propiedad.adapter.ts#characteristicFromTagId` ↔ `tag_inmueble.id`.
+ * NOTA: son las 4 de `tags_inmueble`. No hay "Apto profesional": RentAR es
+ * solo alquiler residencial, no de locales ni oficinas.
  */
-export type CharacteristicKey = 'amoblado' | 'mascotas' | 'cochera' | 'balcon' | 'apto-profesional'
+export type CharacteristicKey = 'amoblado' | 'mascotas' | 'cochera' | 'balcon'
 
 /** Opción de característica tal como se muestra en filtros y tarjetas. */
 export interface CharacteristicOption {
@@ -43,13 +45,15 @@ export interface CharacteristicOption {
 
 /**
  * Medio de pago que el locador acepta para el alquiler (US-01: "métodos de
- * pago preferidos", al menos uno). MercadoPago se separa en débito (dinero en
- * cuenta) y crédito porque la comisión de la pasarela es distinta.
- * TODO(db): la tabla `medio_pago` tiene otros medios (transferencia,
- * efectivo, Mercado Pago, débito automático) y no guarda el recargo. El
- * mapeo está en `propiedad.adapter.ts#propiedadNuevaToCreateInmueble`.
+ * pago preferidos", al menos uno).
+ * NOTA: las dos opciones de MercadoPago (débito y crédito, marcadas como
+ * "Simulado") se sacaron del front el 09/12 por pedido del PO: la pasarela
+ * no está integrada. La tabla `medio_pago` del back sigue teniendo
+ * "Mercado Pago" (id 3) y "Débito automático" (id 4); el front los descarta
+ * al leer (ver `propiedad.adapter.ts#medioPagoFromId`) y nunca los manda.
+ * TODO(db): la tabla `medio_pago` no guarda el recargo.
  */
-export type MedioPagoPreferido = 'transferencia' | 'mercadopago_debito' | 'mercadopago_credito' | 'efectivo'
+export type MedioPagoPreferido = 'transferencia' | 'efectivo'
 
 /**
  * Un medio de pago habilitado, con el recargo que se le traslada al

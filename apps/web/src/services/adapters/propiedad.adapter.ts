@@ -82,10 +82,7 @@ export function tipoIdFromPropertyType(type: PropertyType): number {
 
 /**
  * `tags_inmueble.id` → `CharacteristicKey`. Mismos ids que la tabla.
- * NOTA: el back tiene 4 tags y el front 5: `apto-profesional` no existe en
- * el back. El id 4 del back, "Balcón con vista abierta", se muestra como
- * `balcon`.
- * TODO(db): sumar el tag "Apto profesional".
+ * NOTA: el id 4 del back, "Balcón con vista abierta", se muestra como `balcon`.
  */
 const CHARACTERISTIC_BY_TAG_ID: Record<number, CharacteristicKey> = {
   1: 'mascotas',
@@ -94,7 +91,11 @@ const CHARACTERISTIC_BY_TAG_ID: Record<number, CharacteristicKey> = {
   4: 'balcon',
 }
 
-/** `CharacteristicKey` → `tags_inmueble.id`; `null` si el back no tiene ese tag (`apto-profesional`). */
+/**
+ * `CharacteristicKey` → `tags_inmueble.id`.
+ * NOTA: hoy las 4 claves tienen id; el `null` queda por si el front suma una
+ * clave antes que la base.
+ */
 export function tagIdFromCharacteristic(key: CharacteristicKey): number | null {
   const entry = Object.entries(CHARACTERISTIC_BY_TAG_ID).find(([, value]) => value === key)
   return entry ? Number(entry[0]) : null
@@ -113,7 +114,6 @@ export function characteristicFromTagDescripcion(descripcion: string): Character
   if (texto.includes('cochera')) return 'cochera'
   if (texto.startsWith('amoblado') || texto.startsWith('amueblado')) return 'amoblado'
   if (texto.startsWith('balcon')) return 'balcon'
-  if (texto.includes('profesional')) return 'apto-profesional'
   return null
 }
 
@@ -159,19 +159,19 @@ function adjustmentIndexFromDescripcion(descripcion: string | null | undefined):
  * Medio de pago del front → `medio_pago.id` del back.
  *
  * NOTA: los catálogos no coinciden:
- * - Front: transferencia, MercadoPago débito, MercadoPago crédito y efectivo.
+ * - Front: transferencia y efectivo.
  * - Back: Transferencia bancaria (1), Efectivo (2), Mercado Pago (3) y
  *   Débito automático (4).
- * Los dos de MercadoPago van al mismo id (3, se deduplica al armar el
- * cuerpo). "Débito automático" no se ofrece en el front.
+ * "Mercado Pago" y "Débito automático" no se ofrecen en el front: las dos
+ * opciones de MercadoPago se sacaron el 09/12 (pedido del PO, la pasarela no
+ * está integrada). Si una propiedad vieja del back trae el id 3 o el 4,
+ * {@link medioPagoFromId} lo descarta, y al editarla ya no se vuelve a mandar.
  * NOTA: no hay recargo por medio de pago (SCRUM-259, 09/12, decisión del PO):
  * `surchargePct` del tipo de `shared-types` va siempre en 0.
  */
 const MEDIO_PAGO_ID: Record<MedioPagoPreferido, number> = {
   transferencia: 1,
   efectivo: 2,
-  mercadopago_debito: 3,
-  mercadopago_credito: 3,
 }
 
 /** Saca tildes y pasa a minúsculas, para comparar textos del back. */
@@ -406,8 +406,8 @@ const ORDEN_PARA_BACK: Record<OrdenBusqueda, Pick<DisponiblesQuery, 'orden' | 'd
  * @param nombres slug → nombre del barrio como lo guarda la base: el back
  *   compara el texto exacto y el front solo tiene el slug.
  * @returns la query, o `null` si la búsqueda no puede dar resultados en el
- *   back: una característica que el back no tiene (`apto-profesional`) o
- *   barrios sin ninguna publicación.
+ *   back: una característica sin id en `tags_inmueble` o barrios sin
+ *   ninguna publicación.
  */
 export function consultaDeDisponibles(
   filtros: BusquedaFiltros,
@@ -439,8 +439,8 @@ export function consultaDeDisponibles(
 
   if (filtros.characteristics.length > 0) {
     const tags = filtros.characteristics.map(tagIdFromCharacteristic)
-    // TODO(db): `apto-profesional` no existe en `tags_inmueble` (ver CHARACTERISTIC_BY_TAG_ID):
-    // ninguna propiedad real la tiene, así que pedirla da cero resultados.
+    // NOTA: una clave sin id en `tags_inmueble` (hoy no hay ninguna) no la
+    // tiene ninguna propiedad real: pedirla da cero resultados.
     if (tags.some((id) => id === null)) return null
     query.tags = tags.join(',')
   }
@@ -697,9 +697,7 @@ function mesesDeFrecuencia(texto: string | null | undefined): number | null {
  *   marcada (las arma `propiedades.service.ts#subirFotosPropiedad`).
  *
  * Lo que el front carga y el back guarda distinto o no guarda:
- * - `characteristics`: `apto-profesional` no existe en el back y se descarta.
- *   TODO(db): sumar el tag "Apto profesional".
- * - `paymentMethods`: los dos de MercadoPago quedan como uno (ver {@link MEDIO_PAGO_ID}).
+ * - `paymentMethods`: van como ids de `medio_pago` (ver {@link MEDIO_PAGO_ID}).
  * - `depositMonths`: el back guarda el depósito como MONTO, no en meses. Se
  *   manda meses × precio. TODO(db): guardar los meses (o confirmar el monto).
  * - `adjustmentEveryMonths`: el back lo guarda como texto (ver
@@ -752,7 +750,8 @@ export function propiedadNuevaToCreateInmueble(nueva: PropiedadNueva, fotos: Cre
 // ─── Detalle del locador y edición (US-03, US-04) ───────────────────────
 
 /**
- * `medio_pago.id` → medio del front. Los dos de MercadoPago comparten id: vuelve como débito (ver {@link MEDIO_PAGO_ID}).
+ * `medio_pago.id` → medio del front. `null` para los que el front no ofrece
+ * (Mercado Pago, 3, y Débito automático, 4: ver {@link MEDIO_PAGO_ID}).
  * Lo usa también `contrato.adapter.ts` (condiciones de cobro del paso 2, US-05).
  */
 export function medioPagoFromId(id: number): MedioPagoConRecargo | null {
@@ -777,8 +776,8 @@ function numeroONull(valor: number | string | null | undefined): number | null {
  * Nombre de un medio de pago (`medio_pago.nombre`, como lo devuelve
  * `/mis-alquileres`) → `medio_pago.id`. `null` si no se reconoce.
  * NOTA: se compara por el comienzo del texto, sin tildes ni mayúsculas, como
- * {@link characteristicFromTagDescripcion}. "Débito automático" (4) no se
- * ofrece en el front: {@link medioPagoFromId} lo descarta.
+ * {@link characteristicFromTagDescripcion}. "Mercado Pago" (3) y "Débito
+ * automático" (4) no se ofrecen en el front: {@link medioPagoFromId} los descarta.
  */
 function medioPagoIdFromNombre(nombre: string): number | null {
   const texto = sinTildes(nombre)
@@ -1082,9 +1081,8 @@ export function hayCambiosEnElInmueble(guardada: PropiedadNueva, editada: Propie
  * - Campos del inmueble: se traducen los dos lados con las reglas del alta
  *   ({@link inmuebleEditableDe}) y van solo los distintos. Así un dato que pasa
  *   por una transformación (piso + depto, barrio) no sale como cambio si no se tocó.
- * - `tags`: se comparan como conjunto de ids. "Apto profesional" no tiene id en
- *   la base y no cuenta. Si cambió, va la lista completa (el back la
- *   reemplaza; `[]` borra todos).
+ * - `tags`: se comparan como conjunto de ids. Si cambió, va la lista completa
+ *   (el back la reemplaza; `[]` borra todos).
  * - `fotos`: si cambió la lista o la principal ({@link fotosCambiaron}), va la
  *   lista COMPLETA en el orden final (el back la reemplaza). Las ya guardadas
  *   viajan con su URL, peso y formato (`sizeKb`, `format`); las nuevas (data
