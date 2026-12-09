@@ -20,6 +20,7 @@ export type TipoNotificacionDTO =
   | 'contrato_rechazado'
   | 'contrato_reabierto'
   | 'contrato_descartado'
+  | 'contrato_finalizado'
   | 'pago_registrado'
   | 'mensaje_nuevo'
   | 'propiedad_pausada'
@@ -27,7 +28,7 @@ export type TipoNotificacionDTO =
 
 export type EstadoFiltroNotificacionDTO = 'todas' | 'no_leidas';
 
-/** Categorías para filtrar la lista (US-23). Agrupan los 18 tipos como las pastillas de la pantalla. */
+/** Categorías para filtrar la lista (US-23). Agrupan los 19 tipos como las pastillas de la pantalla. */
 export type CategoriaNotificacionDTO = 'cobros' | 'reclamos' | 'contratos' | 'mensajes' | 'solicitudes';
 
 /**
@@ -44,6 +45,7 @@ export const TIPOS_POR_CATEGORIA: Readonly<Record<CategoriaNotificacionDTO, read
     'contrato_rechazado',
     'contrato_reabierto',
     'contrato_descartado',
+    'contrato_finalizado',
   ],
   mensajes: ['mensaje_nuevo'],
   solicitudes: [

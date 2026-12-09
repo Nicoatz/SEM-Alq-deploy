@@ -10,6 +10,7 @@ import type {
   EnviarContratoResponse,
   EstadoContratoResponse,
   EstadoFirmaDetalleResponse,
+  FinalizarContratoResponse,
   FirmanteDetalleResponse,
   IndiceContratoResponse,
   UrlSubidaPdfResponse,
@@ -353,6 +354,8 @@ export class ContratoService {
         // si el locador no firmó.
         modificar: pendiente && locatario?.estado_firma !== 'firmado',
         firmar: pendiente && locador?.estado_firma === 'pendiente',
+        // Solo un contrato vigente se puede finalizar.
+        finalizar: estado === 'vigente',
         // US-42: el PDF se descarga en cualquier estado (siempre que el contrato tenga archivo).
         descargar_pdf: fila.pdf !== null,
       },
@@ -407,6 +410,26 @@ export class ContratoService {
    *   motivo (CONTRATO_VIGENTE, CONTRATO_FINALIZADO, CONTRATO_FIRMADO_POR_LOCATARIO,
    *   CONTRATO_YA_EN_BORRADOR).
    */
+  /**
+   * Finalizar un contrato vigente: pasa a finalizado y la propiedad deja de figurar como alquilada
+   * (queda pausada, o publicada si ya lo estaba). El cliente pide la confirmación antes de llamar.
+   *
+   * - Ajeno o inexistente: 404 con el mismo mensaje.
+   * - Que no esté vigente: 409 con `codigo` `CONTRATO_NO_VIGENTE` (borrador o pendiente de firma) o
+   *   `CONTRATO_FINALIZADO` (ya finalizado).
+   */
+  async finalizar(user: AuthenticatedUser, idContrato: number): Promise<FinalizarContratoResponse> {
+    this.validarAcceso(user, idContrato);
+
+    const resultado = await this.contratoRepo.finalizarContrato(idContrato, user.id);
+
+    if (!resultado.success) {
+      this.throwError(resultado.message, resultado.statusCode, resultado.codigo);
+    }
+
+    return { id: idContrato, estado: 'finalizado' };
+  }
+
   async reabrir(user: AuthenticatedUser, idContrato: number): Promise<ContratoBorradorResponse> {
     this.validarAcceso(user, idContrato);
 
