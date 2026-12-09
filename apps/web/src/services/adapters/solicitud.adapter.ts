@@ -301,6 +301,13 @@ const TEXTOS_DEL_BACK_CON_REGLA_DEL_FRONT: readonly [fragmento: string, mensaje:
   ['La cantidad de personas debe ser', MENSAJES_SOLICITUD.convivientesMinimo],
   ['El detalle de mascotas no puede superar', MENSAJES_SOLICITUD.mascotasLargo],
   ['Debés aceptar lo que implica', MENSAJES_SOLICITUD.aceptacion],
+  // SCRUM-256 (872d821): los PDF de garantía.
+  ['Debés adjuntar al menos un PDF', MENSAJES_SOLICITUD.garantiasExigidas],
+  ['no es un PDF válido', MENSAJES_SOLICITUD.garantiaNoPdf],
+  ['debe tener formato PDF', MENSAJES_SOLICITUD.garantiaNoPdf],
+  ['está vacío', MENSAJES_SOLICITUD.garantiaPesada],
+  ['Se pueden adjuntar hasta', MENSAJES_SOLICITUD.garantiasDeMas],
+  ['No encontramos el PDF de garantía', 'No encontramos un PDF de garantía que adjuntaste. Volvé a adjuntarlo.'],
 ]
 
 /**
