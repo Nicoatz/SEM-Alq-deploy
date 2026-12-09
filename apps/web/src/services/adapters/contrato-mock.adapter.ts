@@ -44,7 +44,7 @@ import {
   type FirmasMock,
   type PropiedadMock,
 } from '@/lib/mocks'
-import { fechaFin, fechaPrimerAjuste, MESES_POR_PERIODO, proximoAjuste } from '@/lib/contratos/fechas'
+import { fechaFin, fechaPrimerAjuste, proximoAjuste } from '@/lib/contratos/fechas'
 import { ahoraIso } from '@/lib/utils/fechas'
 import { deleteMockRecord, readMockCollection, saveMockRecord } from '../shared/mockStore'
 import { formatAddress } from './propiedad-mock.adapter'
@@ -181,12 +181,9 @@ export function siguienteCodigoMock(anio: number): string {
 
 // ─── Al listado (ContratoResumen) ───────────────────────────────────────
 
-/** Cada cuántos meses → periodicidad del contrato (`null` si no es 3, 6 o 12). */
+/** Cada cuántos meses → periodicidad del contrato: de 1 a 12 (BUG-16); `null` si no es un entero en ese rango. */
 function periodicidadDeMeses(meses: number | null): PeriodicidadAjuste | null {
-  if (meses === 3) return 'trimestral'
-  if (meses === 6) return 'semestral'
-  if (meses === 12) return 'anual'
-  return null
+  return meses !== null && Number.isInteger(meses) && meses >= 1 && meses <= 12 ? meses : null
 }
 
 /**
@@ -403,7 +400,7 @@ export function pasarAVigenteMock(contrato: ContratoMock, fecha: string): boolea
     availableFrom: null,
     // El panel calcula los ajustes con el índice y la periodicidad de la propiedad: se toman los del contrato.
     ...(conIndiceDeLaPublicacion && condiciones.adjustmentPeriod
-      ? { adjustmentIndex: indice, adjustmentEveryMonths: MESES_POR_PERIODO[condiciones.adjustmentPeriod] }
+      ? { adjustmentIndex: indice, adjustmentEveryMonths: condiciones.adjustmentPeriod }
       : {}),
     rental: {
       contractId: contrato.code,

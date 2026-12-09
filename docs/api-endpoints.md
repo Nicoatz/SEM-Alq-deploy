@@ -387,8 +387,11 @@ en el sobre de cualquier error que lo traiga.
 - `condiciones.medios_pago`, `dias_gracia` e `interes_por_dia` son los de la publicación (solo lectura).
 - `condiciones.fecha_fin_contrato` la calcula la base al guardar: inicio + N meses − 1 día; si el día de
   inicio no existe en el mes de destino, el último día de ese mes (31/01 + 1 mes → 28/02).
-- `indice_aumento`: `null` es "Sin ajuste"; si no, el id de `tipo_indice`. `frecuencia_ajuste`:
-  `trimestral`, `semestral`, `anual` o `null`.
+- `indice_aumento`: `null` es "Sin ajuste"; si no, el id de `tipo_indice`. `frecuencia_ajuste`: el mismo
+  texto que el alta, de 1 a 12 meses ("Mensual", "Bimestral", "Trimestral", "Cuatrimestral", "Semestral",
+  "Anual" o "N meses"), o `null`. Desde 153aea5 (09/12, BUG-16) el borrador la hereda de la oferta y acepta
+  cualquiera de esos valores; antes solo `trimestral`, `semestral` o `anual`. El front la maneja en meses
+  (`PeriodicidadAjuste`, 1 a 12) y la manda como texto (`frecuenciaAjusteTexto`).
 - `pdf`: `null` mientras no se cargó. `pdf.url` es una URL firmada que **vence a los 5 minutos**.
 - `ultimo_paso`: de 1 a 4.
 - `condiciones.duracion_meses`, `monto_alquiler` y `dias_para_vencimiento` pueden ser `null` en un borrador

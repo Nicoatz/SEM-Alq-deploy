@@ -41,7 +41,7 @@ import type {
 } from '@rentar/shared-types'
 import dayjs from 'dayjs'
 import { calendarioAjustes } from '@/lib/contratos/ajustes'
-import { fechaFin, MESES_POR_PERIODO } from '@/lib/contratos/fechas'
+import { fechaFin } from '@/lib/contratos/fechas'
 import type { AjusteDelCalendario, ContratoDetalleConAjustes, MiAlquilerConAjustes } from '@/lib/contratos/tipos'
 import { errorDeMotivoRechazo, normalizarMotivoRechazo } from '@/lib/contratos/firmas'
 import { ordenarAlquileres } from '@/lib/contratos/listado'
@@ -545,7 +545,7 @@ function estadoDeFirmaMock({ estado, firmadoEl, rechazadoEl, motivoRechazo }: Fi
 /** Cada cuántos meses ajusta un contrato de RentAR (`null` sin ajuste). */
 function cadaMesesDe(condiciones: ContratoBorrador['condiciones']): number | null {
   if (condiciones.adjustmentIndex === 'sin_ajuste' || !condiciones.adjustmentPeriod) return null
-  return MESES_POR_PERIODO[condiciones.adjustmentPeriod]
+  return condiciones.adjustmentPeriod
 }
 
 /** Plazo de vencimiento de un alquiler del elenco, en días; `null` si no tiene. */

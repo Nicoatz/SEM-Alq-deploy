@@ -17,7 +17,9 @@
  * Qué muestra (Claude Design, "Flujo de contratos" · 03): "Plazo", "Dinero y
  * ajuste" con la caja de resumen de ajustes, y el cobro de la propiedad.
  * NOTA (diseño vs. US): el diseño usa un select de "36 meses" y "cada 6
- * meses"; manda la US (duración entera y trimestral, semestral o anual).
+ * meses"; manda la US en la duración (un entero). La periodicidad va de 1 a 12
+ * meses y arranca con la de la publicación (BUG-16, SCRUM-258: antes solo
+ * trimestral, semestral o anual, y el período del alta se descartaba).
  *
  * Quién lo usa: `AltaContrato.tsx`.
  */
@@ -25,7 +27,7 @@ import { DatePicker, Form, InputNumber, Radio, Select } from 'antd'
 import dayjs from 'dayjs'
 import type { CondicionesNuevoContrato, ContratoBorrador, IndiceContrato, PeriodicidadAjuste } from '@rentar/shared-types'
 import { DetailList, FormSection, IndexBadge, MoneyAmount, MoneyInput } from '@rentar/ui'
-import { MEDIO_PAGO_CORTO } from '@/lib/catalogs/propiedad'
+import { AJUSTE_MESES_OPTIONS, MEDIO_PAGO_CORTO } from '@/lib/catalogs/propiedad'
 import { cantidadAjustes, fechaCorta, fechaFin, fechaPrimerAjuste } from '@/lib/contratos/fechas'
 import { PLAZO_VENCIMIENTO_MAX, PLAZO_VENCIMIENTO_MIN, erroresCondiciones } from '@/lib/contratos/validaciones'
 import { hoy } from '@/lib/utils/fechas'
@@ -56,12 +58,8 @@ function indicesOfrecidos(actual: IndiceContrato): typeof INDICES {
   return INDICES.filter((opcion) => opcion.value !== 'CAC' || actual === 'CAC')
 }
 
-/** Opciones de la periodicidad (US-05: "trimestral, semestral o anual"). */
-const PERIODOS: { value: PeriodicidadAjuste; label: string }[] = [
-  { value: 'trimestral', label: 'Trimestral (cada 3 meses)' },
-  { value: 'semestral', label: 'Semestral (cada 6 meses)' },
-  { value: 'anual', label: 'Anual (cada 12 meses)' },
-]
+/** Opciones de la periodicidad: cada 1 a 12 meses, las mismas del alta (BUG-16). */
+const PERIODOS: { value: PeriodicidadAjuste; label: string }[] = AJUSTE_MESES_OPTIONS
 
 /**
  * `min` de los montos. NOTA: `MoneyInput` corrige solo un negativo a 0 (su

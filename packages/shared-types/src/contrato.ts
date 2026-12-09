@@ -29,8 +29,13 @@ import type { ContractStatus, SignatureStatus } from './status'
  */
 export type IndiceContrato = 'sin_ajuste' | 'ICL' | 'IPC' | 'CAC'
 
-/** Cada cuánto se ajusta (US-05: "trimestral, semestral o anual"). */
-export type PeriodicidadAjuste = 'trimestral' | 'semestral' | 'anual'
+/**
+ * Cada cuántos meses se ajusta: un entero de 1 a 12.
+ * BUG-16 (SCRUM-258, 09/12): el contrato reutiliza el período que se cargó al
+ * publicar la propiedad, que US-01 permite de 1 a 12 meses. Antes eran solo
+ * "trimestral, semestral o anual" (3, 6 o 12).
+ */
+export type PeriodicidadAjuste = number
 
 /** Una de las dos partes que firman: el locador o el locatario (US-05, paso 1: solo lectura). */
 export interface ParteContrato {

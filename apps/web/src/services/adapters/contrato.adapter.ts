@@ -49,7 +49,7 @@ import type {
 } from '../shared/backend-dtos'
 import { ServiceError } from '../shared/errors'
 import { formatExactAddress } from './direccion'
-import { barrioDe, medioPagoFromId } from './propiedad.adapter'
+import { barrioDe, frecuenciaAjusteTexto, medioPagoFromId } from './propiedad.adapter'
 
 // ─── Mensajes (en español, listos para mostrar) ─────────────────────────
 
@@ -257,7 +257,8 @@ export function patchDeCambios(cambios: CambiosBorrador): GuardarBorradorRequest
     if ('deposit' in condiciones) salida.deposito = condiciones.deposit
     if ('paymentTermDays' in condiciones) salida.dias_para_vencimiento = condiciones.paymentTermDays
     if (condiciones.adjustmentIndex) salida.indice_aumento = condiciones.adjustmentIndex === 'sin_ajuste' ? null : INDICE_ID[condiciones.adjustmentIndex]
-    if ('adjustmentPeriod' in condiciones) salida.frecuencia_ajuste = condiciones.adjustmentPeriod
+    // BUG-16: la frecuencia va como texto, igual que en el alta ("Trimestral", "4 meses").
+    if ('adjustmentPeriod' in condiciones) salida.frecuencia_ajuste = condiciones.adjustmentPeriod ? frecuenciaAjusteTexto(condiciones.adjustmentPeriod) : null
     if (Object.keys(salida).length > 0) cuerpo.condiciones = salida
   }
   return cuerpo
@@ -368,18 +369,20 @@ function indiceDeDescripcion(descripcion: string | null): IndiceContrato {
  */
 const MESES_DE_FRECUENCIA: Record<string, number> = { mensual: 1, bimestral: 2, trimestral: 3, cuatrimestral: 4, semestral: 6, anual: 12 }
 
-/** "Semestral" o "6 meses" → 6; `null` si no se reconoce (se muestra el índice sin "cada N meses"). */
+/**
+ * "Semestral" o "6 meses" → 6; `null` si no se reconoce (se muestra el índice
+ * sin "cada N meses"). Misma regla que el back (`mesesDeFrecuenciaAjuste`, 153aea5).
+ */
 function mesesDeFrecuencia(frecuencia: string | null): number | null {
   const texto = frecuencia?.trim().toLowerCase() ?? ''
   if (MESES_DE_FRECUENCIA[texto]) return MESES_DE_FRECUENCIA[texto]
-  const enMeses = texto.match(/^(\d+)\s+mes(?:es)?$/)
+  const enMeses = texto.match(/^([1-9]|1[0-2])\s*mes(?:es)?$/)
   return enMeses ? Number(enMeses[1]) : null
 }
 
-/** Periodicidad de US-05 (trimestral, semestral o anual) si la frecuencia del back es una de esas; si no, `null`. */
+/** Periodicidad del contrato (1 a 12 meses, BUG-16) a partir de la frecuencia del back; `null` si no se reconoce. */
 function periodicidadDeFrecuencia(frecuencia: string | null): PeriodicidadAjuste | null {
-  const texto = frecuencia?.trim().toLowerCase()
-  return texto === 'trimestral' || texto === 'semestral' || texto === 'anual' ? texto : null
+  return mesesDeFrecuencia(frecuencia)
 }
 
 /** "Nombre Apellido" (el apellido puede venir `null`). */

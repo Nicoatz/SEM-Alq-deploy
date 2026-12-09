@@ -519,8 +519,13 @@ export type EstadoContratoDto = 'borrador' | 'pendiente_firma' | 'vigente' | 'fi
 /** Índice del contrato (propuesto). `sin_ajuste` en lugar de `indice_aumento` en `NULL`. */
 export type IndiceContratoDto = 'sin_ajuste' | 'ICL' | 'IPC' | 'CAC'
 
-/** Periodicidad del ajuste (propuesto; hoy `frecuencia_ajuste` es texto libre). */
-export type PeriodicidadDto = 'trimestral' | 'semestral' | 'anual'
+/**
+ * Periodicidad del ajuste: texto, el mismo que guarda el alta de la propiedad
+ * ("Mensual", "Bimestral", "Trimestral", "Cuatrimestral", "Semestral", "Anual"
+ * o "N meses", de 1 a 12). Desde 153aea5 (09/12, BUG-16) el borrador acepta
+ * cualquiera de esos (`frecuencia-ajuste.validacion.ts#mesesDeFrecuenciaAjuste`).
+ */
+export type PeriodicidadDto = string
 
 /** La dirección del inmueble, como la manda `/solicitudes`. */
 /** El contrato en PDF. `url` es firmada y vence a los 5 minutos. Copia de `ContratoPdfResponse` del back. */

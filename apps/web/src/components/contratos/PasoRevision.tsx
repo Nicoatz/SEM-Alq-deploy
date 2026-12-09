@@ -24,7 +24,7 @@ import { Alert, Button, Checkbox } from 'antd'
 import { EditOutlined } from '@ant-design/icons'
 import type { ContratoBorrador } from '@rentar/shared-types'
 import { DetailList, IndexBadge, MoneyAmount } from '@rentar/ui'
-import { cantidadAjustes, fechaCorta, fechaFin, MESES_POR_PERIODO, textoPlazo } from '@/lib/contratos/fechas'
+import { cantidadAjustes, fechaCorta, fechaFin, textoCadaMeses, textoPlazo } from '@/lib/contratos/fechas'
 import { tamanoLegible } from '@/lib/contratos/pdfCarga'
 import { MENSAJES_CONTRATO } from '@/lib/contratos/validaciones'
 import { dniParaMostrar } from '@/lib/perfil/formato'
@@ -125,7 +125,7 @@ export function PasoRevision({ borrador, pdfPendiente, onEditar, acepto, onAcept
                 ) : (
                   <span className={styles.ajusteRevision}>
                     <IndexBadge index={condiciones.adjustmentIndex} />
-                    {condiciones.adjustmentPeriod ? `cada ${MESES_POR_PERIODO[condiciones.adjustmentPeriod]} meses · ${ajustes} ${ajustes === 1 ? 'ajuste' : 'ajustes'}` : 'periodicidad sin elegir'}
+                    {condiciones.adjustmentPeriod ? `${textoCadaMeses(condiciones.adjustmentPeriod)} · ${ajustes} ${ajustes === 1 ? 'ajuste' : 'ajustes'}` : 'periodicidad sin elegir'}
                   </span>
                 ),
             },
