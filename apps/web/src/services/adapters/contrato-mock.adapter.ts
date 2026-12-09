@@ -135,6 +135,24 @@ export function contratoDeSolicitudMock(solicitudId: string): ContratoDeSolicitu
 }
 
 /**
+ * El contrato FINALIZADO que originó una solicitud aceptada, o `null` (sin US en
+ * Sprint 0, finalizar contrato: back 68b847a). Como `findActiveByInmuebleAndLocatario`
+ * del back: una aceptada cuyo contrato terminó es un alquiler anterior y ya no
+ * impide volver a postularse a la misma propiedad.
+ * Mira las dos fuentes: el contrato guardado con esa `solicitudId` y, si no hay,
+ * el alquiler del elenco de esa propiedad con ese mismo locatario (el elenco no
+ * guarda de qué solicitud salió).
+ */
+export function contratoFinalizadoDeAceptadaMock(solicitud: { id: string; propertyId: string; applicantUserId: string; status: string }): ContratoDeSolicitud | null {
+  if (solicitud.status !== 'aceptada') return null
+  const guardado = readContratosMock().find((item) => item.solicitudId === solicitud.id)
+  if (guardado) return guardado.status === 'finalizado' ? { id: guardado.id, status: guardado.status } : null
+  const propiedad = readPropiedadesContratoMock().find((item) => item.id === solicitud.propertyId)
+  const rental = propiedad?.rental
+  return rental && rental.tenantUserId === solicitud.applicantUserId && rental.contractStatus === 'finalizado' ? { id: rental.contractId, status: 'finalizado' } : null
+}
+
+/**
  * `true` si la propiedad tiene un contrato vigente o pendiente de firma
  * (US-05: "la propiedad no debe tener un contrato vigente ni pendiente de
  * firma"). `exceptoId` deja afuera al contrato que se está editando.

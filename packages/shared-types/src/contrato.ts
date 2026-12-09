@@ -347,7 +347,9 @@ export interface ContratoDetalle extends ContratoBorrador {
   modificarDelBack: boolean | null
   /**
    * `acciones.finalizar` del back (68b847a): `true` solo con el contrato vigente.
-   * `null` en mock y en la ficha del locatario (en mock se decide por el estado).
+   * La pantalla muestra "Finalizar contrato" solo con `true` (no lo deduce del
+   * estado). En mock lo arma `getDetalleContrato` igual que el back; `null` en la
+   * ficha del locatario (Mi alquiler), que no finaliza.
    */
   finalizarDelBack: boolean | null
   /** Locador, locatario y garantes, en ese orden. Vacío si `firmasRegistradas` es `false`. */

@@ -15,7 +15,7 @@
  */
 import type { TipoNotificacionResponse } from '@/services/shared/backend-dtos'
 
-/** Los 18 tipos de aviso del back (`TipoNotificacionDTO`). */
+/** Los 19 tipos de aviso del back (`TipoNotificacionDTO`). */
 export type TipoNotificacion = TipoNotificacionResponse
 
 /** Rol con el que le llega el aviso. En cuentas con dos roles, decide a qué panel lleva. */

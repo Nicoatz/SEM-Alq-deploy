@@ -71,7 +71,7 @@ import { USE_MOCKS } from './shared/config'
 import { delay } from './shared/delay'
 import { ServiceError } from './shared/errors'
 import { readMockCollection, saveMockRecord } from './shared/mockStore'
-import { contratoDeSolicitudMock, propiedadConContratoActivoMock } from './adapters/contrato-mock.adapter'
+import { contratoDeSolicitudMock, contratoFinalizadoDeAceptadaMock, propiedadConContratoActivoMock } from './adapters/contrato-mock.adapter'
 import { perfilMockDe } from './perfil.service'
 import { requireSessionUserId } from './shared/session'
 import { readUsuariosMock } from './usuarios.service'
@@ -350,8 +350,9 @@ export async function enviarSolicitud(nueva: SolicitudNueva, archivos: readonly 
     const errorGarantias = errorDeArchivosGarantia(archivos, propiedad.requiredGuarantees ?? [])
     if (errorGarantias) throw new ServiceError('validation', errorGarantias)
     const existentes = readSolicitudesMock()
+    // Como el back (68b847a): una aceptada cuyo contrato ya finalizó es un alquiler anterior, no bloquea.
     const repetida = existentes.some(
-      (item) => item.propertyId === nueva.propertyId && item.applicantUserId === userId && esSolicitudActiva(item.status),
+      (item) => item.propertyId === nueva.propertyId && item.applicantUserId === userId && esSolicitudActiva(item.status) && !contratoFinalizadoDeAceptadaMock(item),
     )
     if (repetida) throw new ServiceError('conflict', SOLICITUD_DUPLICADA_MESSAGE)
 
@@ -429,7 +430,13 @@ async function subirGarantiasPdf(archivos: readonly File[]): Promise<{ path: str
  * @returns Solicitud | null
  *
  * NOTA: devuelve la más reciente en cualquier estado; quien llama decide con
- * `esSolicitudActiva` si bloquea una nueva (una rechazada o cancelada no bloquea).
+ * `bloqueaNuevaSolicitud` si bloquea una nueva (una rechazada o cancelada no
+ * bloquea, ni una aceptada cuyo contrato ya finalizó).
+ * NOTA: en mock, una aceptada con el contrato finalizado trae `contrato`
+ * (`status: 'finalizado'`). TODO(backend): `GET /solicitudes/mias` no dice el
+ * estado del contrato de la solicitud; hasta que lo mande (`id_contrato` y
+ * `estado_contrato`), en real el ex locatario ve "ya la solicitaste" en el
+ * detalle aunque el back le acepte una nueva (FINALIZAR-CONTRATO-FRONT, "volver a postularse").
  * NOTA: sin sesión devuelve `null` (no hay "mi solicitud"), no un error.
  * NOTA: en real, `/mias` no trae las canceladas (HANDOFF §7, brecha 3): si la
  * última fue cancelada, devuelve la anterior o `null`. Da lo mismo para el
@@ -445,7 +452,10 @@ export async function getMiSolicitudParaPropiedad(propertyId: string): Promise<S
     const mia = readSolicitudesMock()
       .filter((item) => item.propertyId === propertyId && item.applicantUserId === session.userId)
       .sort(masNuevasPrimero)[0]
-    return mia ? aVista(mia, 'postulante') : null
+    if (!mia) return null
+    // Una aceptada de un alquiler que ya terminó lleva su contrato finalizado: el botón deja volver a solicitar.
+    const finalizado = contratoFinalizadoDeAceptadaMock(mia)
+    return finalizado ? { ...aVista(mia, 'postulante'), contrato: finalizado } : aVista(mia, 'postulante')
   }
   const items = await listarSolicitudesReales('/solicitudes/mias', { inmueble: propertyId })
   const mia = solicitudesResponseToSolicitudes(items, 'postulante').sort(masNuevasPrimero)[0]
@@ -606,7 +616,8 @@ export async function aceptarSolicitud(solicitudId: string): Promise<Solicitud> 
       if (propiedad?.deletedAt) throw new ServiceError('conflict', PROPIEDAD_DADA_DE_BAJA_MESSAGE)
       const otras = readSolicitudesMock().filter((item) => item.propertyId === solicitud.propertyId && item.id !== solicitud.id)
       // SOL-10: una aceptada con el contrato finalizado no bloquea, como en el back.
-      if (aceptadaDeLaPropiedad(otras, (item) => contratoDeSolicitudMock(item.id)?.status)) throw new ServiceError('conflict', PROPIEDAD_CON_SOLICITUD_ACEPTADA_MESSAGE)
+      // También la de un alquiler del elenco que el locador finalizó (`contratoFinalizadoDeAceptadaMock`).
+      if (aceptadaDeLaPropiedad(otras, (item) => contratoDeSolicitudMock(item.id)?.status ?? contratoFinalizadoDeAceptadaMock(item)?.status)) throw new ServiceError('conflict', PROPIEDAD_CON_SOLICITUD_ACEPTADA_MESSAGE)
     }
     return cambiarEstadoMock(solicitud, 'aceptar', 'locador')
   }

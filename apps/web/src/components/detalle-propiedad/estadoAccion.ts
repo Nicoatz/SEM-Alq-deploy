@@ -10,7 +10,7 @@
  * Quién lo usa: `DetallePropiedad`, `AccionSolicitar` y `BarraAccionMovil`.
  */
 import type { PropiedadDetalle, Solicitud, UsuarioSesion } from '@rentar/shared-types'
-import { esSolicitudActiva } from '@/lib/validation/solicitud.rules'
+import { bloqueaNuevaSolicitud } from '@/lib/validation/solicitud.rules'
 
 /** Los estados del botón, cada uno con lo que necesita para dibujarse. */
 export type EstadoAccion =
@@ -49,13 +49,14 @@ interface DatosEstadoAccion {
  * se cerró la brecha 16 (SOL-14): "propia" se detecta igual que en mock. El back
  * igual rechaza una solicitud a la propia publicación (403).
  * NOTA: una solicitud `rechazada` o `cancelada` no bloquea una nueva
- * (`esSolicitudActiva`): en ese caso se puede volver a solicitar.
+ * (`bloqueaNuevaSolicitud`): en ese caso se puede volver a solicitar. Tampoco
+ * una aceptada cuyo contrato ya finalizó (el locador lo finalizó, back 68b847a).
  */
 export function estadoAccion({ propiedad, usuario, miSolicitud }: DatosEstadoAccion): EstadoAccion {
   if (usuario === undefined) return { tipo: 'cargando' }
   if (usuario && propiedad.owner && propiedad.owner.id === usuario.id) return { tipo: 'propia' }
   if (usuario && miSolicitud === undefined) return { tipo: 'cargando' }
-  if (miSolicitud && esSolicitudActiva(miSolicitud.status)) return { tipo: 'ya_solicitada', solicitud: miSolicitud }
+  if (miSolicitud && bloqueaNuevaSolicitud(miSolicitud)) return { tipo: 'ya_solicitada', solicitud: miSolicitud }
   if (propiedad.availability === 'no_disponible') return { tipo: 'no_disponible' }
   if (!usuario) return { tipo: 'sin_sesion' }
   return { tipo: 'puede_solicitar' }

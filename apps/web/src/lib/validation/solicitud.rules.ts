@@ -74,6 +74,18 @@ export function esSolicitudActiva(estado: EstadoSolicitud): boolean {
   return estado === 'pendiente' || estado === 'aceptada'
 }
 
+/**
+ * `true` si la solicitud impide mandar otra sobre la misma propiedad: activa
+ * ({@link esSolicitudActiva}) y, si es una aceptada, sin su contrato finalizado.
+ * NOTA (finalizar contrato, back 68b847a): con el contrato finalizado, la
+ * aceptada queda de historial de ese alquiler y el ex locatario puede volver a
+ * postularse (si la propiedad se vuelve a publicar). `contrato` sin definir =
+ * no se sabe (en real, TODO(backend) en `getMiSolicitudParaPropiedad`): bloquea.
+ */
+export function bloqueaNuevaSolicitud(solicitud: { status: EstadoSolicitud; contrato?: { status: ContractStatus } | null }): boolean {
+  return esSolicitudActiva(solicitud.status) && solicitud.contrato?.status !== 'finalizado'
+}
+
 // ─── Cambios de estado (US-37, US-38) ───────────────────────────────────
 
 /** Quién hace el cambio: el dueño de la propiedad o quien envió la solicitud. */
