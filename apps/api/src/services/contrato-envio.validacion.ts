@@ -71,8 +71,11 @@ export function validarContratoCompleto(contrato: ContratoBorradorResponse, hoy:
   if (condiciones.dias_para_vencimiento === null) {
     fallar('Indicá el plazo de vencimiento del pago.', 'FALTAN_CONDICIONES');
   }
-  // NOTA: `indice_aumento = null` es "Sin ajuste" y es válido; con índice, la periodicidad es obligatoria.
-  if (condiciones.indice_aumento !== null && !condiciones.frecuencia_ajuste) {
+  // La oferta puede no tener ajuste; al enviar el contrato se deben definir ambos datos.
+  if (condiciones.indice_aumento === null) {
+    fallar('Indicá un índice de ajuste (ICL o IPC).', 'FALTAN_CONDICIONES');
+  }
+  if (!condiciones.frecuencia_ajuste) {
     fallar('Indicá la periodicidad del ajuste.', 'FALTAN_CONDICIONES');
   }
 

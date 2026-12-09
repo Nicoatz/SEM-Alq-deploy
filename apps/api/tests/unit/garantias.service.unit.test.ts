@@ -481,6 +481,25 @@ describe('SolicitudService - garantías con PDF y prohibición de checkboxes', (
 });
 
 describe('Contratos - garantes obligatorios solo con Garante con recibo de sueldo', () => {
+  it('exige índice y frecuencia al enviar aunque la oferta no tuviera ajuste', () => {
+    const sinIndice = borradorContratoBase({
+      condiciones: {
+        ...borradorContratoBase().condiciones,
+        indice_aumento: null,
+        frecuencia_ajuste: null,
+      },
+    });
+    expect(() => validarContratoCompleto(sinIndice, '2026-12-09')).toThrow(/índice de ajuste/);
+
+    const sinFrecuencia = borradorContratoBase({
+      condiciones: {
+        ...borradorContratoBase().condiciones,
+        frecuencia_ajuste: null,
+      },
+    });
+    expect(() => validarContratoCompleto(sinFrecuencia, '2026-12-09')).toThrow(/periodicidad/);
+  });
+
   it('exige garantes al enviar únicamente si requiere_garantes es true', () => {
     const sinRecibo = borradorContratoBase({ requiere_garantes: false, garantes: [] });
     expect(() => validarContratoCompleto(sinRecibo, '2026-12-09')).not.toThrow();
