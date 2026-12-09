@@ -280,7 +280,10 @@ export function SolicitudesRecibidas() {
   const accion = useAccionSolicitud({
     onExito: (actualizada, pedida) => {
       // BUG-06: aceptar lleva directo al alta del contrato (US-05), sin pasar por Aceptadas.
-      if (pedida.accion === 'aceptar') {
+      // Con la misma condición que "Iniciar contrato": si la propiedad ya tiene un contrato
+      // vigente o pendiente de firma, se queda acá (en real ese dato no llega y lo frena
+      // `/contratos/preparar` con su 409, igual que el botón).
+      if (pedida.accion === 'aceptar' && !pedida.solicitud.propiedadConContrato) {
         router.push(iniciarContratoHref(actualizada.id, actualizada.property.id))
         return
       }
