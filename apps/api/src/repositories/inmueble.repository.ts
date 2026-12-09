@@ -305,8 +305,8 @@ async eliminarLogicamente(
       : 1;
     const requestedLimit = filtros?.limit && Number.isSafeInteger(filtros.limit) && filtros.limit > 0
       ? filtros.limit
-      : 10;
-    const limit = Math.min(requestedLimit, 10);
+      : 9;
+    const limit = Math.min(requestedLimit, 9);
     const supabase = getSupabaseAdmin();
 
     let propertyIdsForTags: number[] | undefined;

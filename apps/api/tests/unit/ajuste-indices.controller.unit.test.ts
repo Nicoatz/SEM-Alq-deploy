@@ -43,7 +43,8 @@ describe('AjusteIndicesController', () => {
       contratosRevisados: 1,
       ajustesAplicados: 1,
       sinDatosIndice: 0,
-      errores: []
+      errores: [],
+      pendientesVentana: [],
     });
     const req = { get: jest.fn().mockReturnValue('Bearer cron-test-secret') } as unknown as Request;
     const res = crearResponse();

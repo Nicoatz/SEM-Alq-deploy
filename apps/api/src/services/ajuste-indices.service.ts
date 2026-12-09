@@ -2,7 +2,8 @@ import { IAjusteContratoRepository, ajusteContratoRepository } from '../reposito
 import {
   calcularAjusteIcl,
   calcularAjusteIpc,
-  IndicesHistoricos
+  IndicesHistoricos,
+  restarDias
 } from './ajuste-indices.calculo';
 import { obtenerIndicesHistoricosArgly } from './argly-indices.service';
 import { calcularFechaProximoAjuste } from './alquiler-locatario.service';
@@ -14,6 +15,7 @@ export interface ResultadoAplicacionAjustes {
   contratosRevisados: number;
   ajustesAplicados: number;
   sinDatosIndice: number;
+  pendientesVentana: number[];
   errores: number[];
 }
 
@@ -39,6 +41,7 @@ export class AjusteIndicesService {
       contratosRevisados: contratos.length,
       ajustesAplicados: 0,
       sinDatosIndice: 0,
+      pendientesVentana: [],
       errores: []
     };
     if (contratos.length === 0) return resultado;
@@ -59,35 +62,46 @@ export class AjusteIndicesService {
           contrato.fechaUltimoAjuste === null && fechaBase === contrato.fechaInicio ? null : fechaBase,
           contrato.frecuencia
         );
-        if (!fechaEfectiva || fechaEfectiva > hoy) break;
-        if (contrato.fechaFin && fechaEfectiva > contrato.fechaFin) break;
+        if (!fechaEfectiva || contrato.fechaFin && fechaEfectiva > contrato.fechaFin) break;
 
-        const ajuste = contrato.indiceId === 1
-          ? calcularAjusteIcl(montoActual, fechaBase, fechaEfectiva, indices.icl)
-          : calcularAjusteIpc(montoActual, fechaBase, fechaEfectiva, indices.ipc);
-        if (!ajuste) {
-          resultado.sinDatosIndice += 1;
+        // La actualización recién puede calcularse desde 10 días antes.
+        const calculableDesde = restarDias(fechaEfectiva, 10);
+        if (hoy < calculableDesde) {
+          if (!resultado.pendientesVentana.includes(contrato.id)) {
+            resultado.pendientesVentana.push(contrato.id);
+          }
           break;
         }
 
-        try {
-          const aplicado = await this.repository.aplicar({
-            contratoId: contrato.id,
-            fechaEfectiva,
-            montoAnterior: montoActual,
-            montoNuevo: ajuste.montoNuevo,
-            indiceId: contrato.indiceId,
-            porcentajeAplicado: ajuste.porcentajeAplicado
-          });
-          if (!aplicado) break;
+        // Una fecha vencida sin índice publicado no debe persistir ni inventar monto.
+        if (hoy >= calculableDesde) {
+          const ajuste = contrato.indiceId === 1
+            ? calcularAjusteIcl(montoActual, fechaBase, fechaEfectiva, indices.icl)
+            : calcularAjusteIpc(montoActual, fechaBase, fechaEfectiva, indices.ipc);
+          if (!ajuste) {
+            resultado.sinDatosIndice += 1;
+            break;
+          }
 
-          resultado.ajustesAplicados += 1;
-          montoActual = ajuste.montoNuevo;
-          fechaBase = fechaEfectiva;
-        } catch {
-          console.error(`[US-11] No se pudo aplicar el ajuste del contrato ${contrato.id}.`);
-          resultado.errores.push(contrato.id);
-          break;
+          try {
+            const aplicado = await this.repository.aplicar({
+              contratoId: contrato.id,
+              fechaEfectiva,
+              montoAnterior: montoActual,
+              montoNuevo: ajuste.montoNuevo,
+              indiceId: contrato.indiceId,
+              porcentajeAplicado: ajuste.porcentajeAplicado
+            });
+            if (!aplicado) break;
+
+            resultado.ajustesAplicados += 1;
+            montoActual = ajuste.montoNuevo;
+            fechaBase = fechaEfectiva;
+          } catch {
+            console.error(`[US-11] No se pudo aplicar el ajuste del contrato ${contrato.id}.`);
+            resultado.errores.push(contrato.id);
+            break;
+          }
         }
       }
     }

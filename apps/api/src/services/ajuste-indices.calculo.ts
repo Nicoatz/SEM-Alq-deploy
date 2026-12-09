@@ -79,23 +79,32 @@ function valorIclAl(fecha: string, historico: IclHistorico[]): number | null {
   return valorEncontrado;
 }
 
-/** Calcula ICL como cociente entre los niveles publicados de las dos fechas contractuales. */
+export function restarDias(fecha: string, dias: number): string {
+  const [anio, mes, dia] = fecha.split('-').map(Number);
+  const date = new Date(Date.UTC(anio, mes - 1, dia));
+  date.setUTCDate(date.getUTCDate() - dias);
+  return date.toISOString().slice(0, 10);
+}
+
+/** Calcula ICL como cociente entre los niveles publicados diez días antes de ambas fechas contractuales. */
 export function calcularAjusteIcl(
   montoAnterior: number,
   fechaBase: string,
   fechaEfectiva: string,
   historico: IclHistorico[]
 ): ResultadoAjusteIndice | null {
-  const valorBase = valorIclAl(fechaBase, historico);
-  const valorEfectivo = valorIclAl(fechaEfectiva, historico);
+  const referenciaBase = restarDias(fechaBase, 10);
+  const referenciaEfectiva = restarDias(fechaEfectiva, 10);
+  const valorBase = valorIclAl(referenciaBase, historico);
+  const valorEfectivo = valorIclAl(referenciaEfectiva, historico);
   if (valorBase === null || valorEfectivo === null) return null;
 
   return resultado(montoAnterior, valorEfectivo / valorBase);
 }
 
 /**
- * Capitaliza las variaciones IPC mensuales entre ajustes. Argly publica el IPC con rezago:
- * se usa el último mes que corresponde a la fecha efectiva menos dos meses calendario.
+ * Capitaliza las variaciones IPC mensuales entre las referencias de diez días antes.
+ * Mantiene el rezago de dos meses respecto del último dato publicado.
  */
 export function calcularAjusteIpc(
   montoAnterior: number,
@@ -103,8 +112,10 @@ export function calcularAjusteIpc(
   fechaEfectiva: string,
   historico: IpcHistorico[]
 ): ResultadoAjusteIndice | null {
-  const mesBase = mesOrdinal(fechaBase, -2);
-  const mesEfectivo = mesOrdinal(fechaEfectiva, -2);
+  const referenciaBase = restarDias(fechaBase, 10);
+  const referenciaEfectiva = restarDias(fechaEfectiva, 10);
+  const mesBase = mesOrdinal(referenciaBase, -2);
+  const mesEfectivo = mesOrdinal(referenciaEfectiva, -2);
   if (mesEfectivo <= mesBase) return null;
 
   const variacionesPorMes = new Map(
