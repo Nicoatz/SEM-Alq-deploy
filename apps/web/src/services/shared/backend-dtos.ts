@@ -665,8 +665,14 @@ export interface ContratoBorradorApiResponse {
   inmueble: { id: number; direccion: string; numero: number; piso: string | null; barrio: string; precio_publicado: number }
   locador: ParteApiDto | null
   locatario: ParteApiDto | null
-  /** Nombres de `tipo_garantia` ("garantía propietaria"), no códigos. */
+  /** Nombres de `tipo_garantia` ("garantía propietaria"), no códigos. Histórico (SCRUM-256). */
   garantias_ofrecidas: string[]
+  /** Garantías que exige la propiedad (872d821). */
+  garantias_exigidas?: TipoGarantiaDto[]
+  /** PDF de garantía de la solicitud, asociados al contrato (872d821); URL firmada de 5 minutos. */
+  garantias_pdf?: GarantiaPdfDto[]
+  /** `true` solo si la propiedad exige "Garante con recibo de sueldo" (872d821). */
+  requiere_garantes?: boolean
   garantes: GaranteApiDto[]
   condiciones: {
     fecha_inicio_contrato: string | null
@@ -727,6 +733,12 @@ export interface RegistrarPdfRequest {
 
 /** Respuesta de `GET /contratos/:id/detalle` (existe, US-42). Copia de `ContratoDetalleResponse` del back. */
 export interface ContratoDetalleApiResponse {
+  /** Garantías que exige la propiedad (872d821). */
+  garantias_exigidas?: TipoGarantiaDto[]
+  /** PDF de garantía asociados al contrato (872d821); URL firmada de 5 minutos. */
+  garantias_pdf?: GarantiaPdfDto[]
+  /** `true` solo si la propiedad exige "Garante con recibo de sueldo" (872d821). */
+  requiere_garantes?: boolean
   id: number
   codigo: string | null
   estado: 'pendiente_firma' | 'vigente' | 'finalizado'
@@ -921,6 +933,10 @@ export interface AlquilerLocatarioItemResponse {
 
 /** `GET /alquileres-locatario/:idContrato`: la fila más lo de la ficha. Sin cláusulas. */
 export interface AlquilerLocatarioDetalleResponse extends AlquilerLocatarioItemResponse {
+  /** Garantías que exige la propiedad (872d821). */
+  garantias_exigidas?: TipoGarantiaDto[]
+  /** PDF de garantía asociados al contrato (872d821); URL firmada de 5 minutos. */
+  garantias_pdf?: GarantiaPdfDto[]
   /** Plazo en días desde que el monto está disponible (no un día fijo del mes). */
   dias_para_vencimiento: number | null
   fecha_proximo_vencimiento_pago: string | null

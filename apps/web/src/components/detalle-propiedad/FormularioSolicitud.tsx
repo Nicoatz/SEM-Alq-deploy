@@ -192,30 +192,31 @@ export function FormularioSolicitud({ propiedad, perfil, exigidas, nombreDueno, 
           </p>
         )}
         <p className={styles.help}>Si adjuntás más de una, contale en el mensaje cuál es cada una.</p>
-        <Form.Item
-          name="garantiasPdf"
-          valuePropName="fileList"
-          getValueFromEvent={(evento: { fileList: UploadFile[] } | UploadFile[]) => (Array.isArray(evento) ? evento : evento.fileList)}
-          rules={reglasGarantiasPdf(exigidas)}
-          className={styles.sinLabel}
-        >
-          <Upload.Dragger
-            accept=".pdf,application/pdf"
-            multiple
-            maxCount={GARANTIAS_PDF_MAX}
-            // Se suben recién al enviar (`enviarSolicitud`): acá solo se eligen.
-            beforeUpload={() => false}
-            disabled={deshabilitado}
-            data-testid="solicitar-garantias-pdf"
+        <div data-testid="solicitar-garantias-pdf">
+          <Form.Item
+            name="garantiasPdf"
+            valuePropName="fileList"
+            getValueFromEvent={(evento: { fileList: UploadFile[] } | UploadFile[]) => (Array.isArray(evento) ? evento : evento.fileList)}
+            rules={reglasGarantiasPdf(exigidas)}
+            className={styles.sinLabel}
           >
-            <p className={styles.subidaTitulo}>
-              <FilePdfOutlined aria-hidden="true" /> Arrastrá los PDF o tocá para elegirlos
-            </p>
-            <p className={styles.help}>
-              Hasta {GARANTIAS_PDF_MAX} archivos PDF, de hasta {GARANTIA_PDF_MAX_MB} MB cada uno.
-            </p>
-          </Upload.Dragger>
-        </Form.Item>
+            <Upload.Dragger
+              accept=".pdf,application/pdf"
+              multiple
+              maxCount={GARANTIAS_PDF_MAX}
+              // Se suben recién al enviar (`enviarSolicitud`): acá solo se eligen.
+              beforeUpload={() => false}
+              disabled={deshabilitado}
+            >
+              <p className={styles.subidaTitulo}>
+                <FilePdfOutlined aria-hidden="true" /> Arrastrá los PDF o tocá para elegirlos
+              </p>
+              <p className={styles.help}>
+                Hasta {GARANTIAS_PDF_MAX} archivos PDF, de hasta {GARANTIA_PDF_MAX_MB} MB cada uno.
+              </p>
+            </Upload.Dragger>
+          </Form.Item>
+        </div>
       </section>
 
       {/* ─── Mensaje al dueño (US-35: hasta 600, con contador en tiempo real) ─── */}

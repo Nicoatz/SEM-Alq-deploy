@@ -61,3 +61,8 @@ export function garantiasEnFrase(garantias: readonly GarantiaOfrecida[], conecto
   if (nombres.length <= 1) return nombres.join('')
   return `${nombres.slice(0, -1).join(', ')} ${conector} ${nombres[nombres.length - 1]}`
 }
+
+/** "Garantía propietaria · Seguro de caución": las garantías como lista, con su texto. */
+export function listaGarantias(garantias: readonly GarantiaOfrecida[]): string {
+  return garantias.map((garantia) => GARANTIA_LABEL[garantia]).join(' · ')
+}

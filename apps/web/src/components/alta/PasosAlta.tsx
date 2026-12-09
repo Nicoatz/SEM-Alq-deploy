@@ -365,6 +365,17 @@ export function PasoCondiciones({ soloLectura = false }: PasoCondicionesProps = 
             />
           </Form.Item>
           </SoloLectura>
+
+      {/* SCRUM-256: se carga en el alta y se puede cambiar en la edición (va en `PUT /inmuebles`), por eso no está en solo lectura. */}
+      <FormSection
+        title="Qué garantías pedís"
+        description="Si pedís alguna, quien solicite tiene que adjuntar al menos un PDF con la garantía. Si no marcás ninguna, puede adjuntar igual."
+      >
+        <Form.Item name="requiredGuarantees" className={styles.noLabel}>
+          <GarantiasField />
+        </Form.Item>
+        <p className={styles.infoNote}>Con &quot;Garante con recibo de sueldo&quot;, al armar el contrato cargás los datos del garante y también firma.</p>
+      </FormSection>
         </div>
       </FormSection>
 
@@ -411,17 +422,6 @@ export function PasoCondiciones({ soloLectura = false }: PasoCondicionesProps = 
             Al menos un medio tiene que quedar habilitado.
           </p>
         )}
-      </FormSection>
-
-      {/* SCRUM-256: se carga en el alta y se puede cambiar en la edición (va en `PUT /inmuebles`), por eso no está en solo lectura. */}
-      <FormSection
-        title="Qué garantías pedís"
-        description="Si pedís alguna, quien solicite tiene que adjuntar al menos un PDF con la garantía. Si no marcás ninguna, puede adjuntar igual."
-      >
-        <Form.Item name="requiredGuarantees" className={styles.noLabel}>
-          <GarantiasField />
-        </Form.Item>
-        <p className={styles.infoNote}>Con &quot;Garante con recibo de sueldo&quot;, al armar el contrato cargás los datos del garante y también firma.</p>
       </FormSection>
 
       <FormSection

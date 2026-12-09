@@ -158,6 +158,13 @@ Garantías de alquiler (SCRUM-256, back 872d821 del 09/12; migraciones `20261209
   (`/recibidas`, `/mias`). El detalle del postulante los lista con "Ver" (`ListaGarantiasPdf`, pide el
   detalle al abrirlo, así la URL es nueva) y la fila del locador dice "N PDF de garantía". Las solicitudes
   viejas, que marcaban garantías, las siguen mostrando ("Garantía que ofreció").
+- **Contrato (US-05, US-42, Mi alquiler):** `GET /contratos/:id`, `/contratos/:id/detalle` y
+  `/alquileres-locatario/:id` traen `garantias_exigidas`, `garantias_pdf` (los de la solicitud, asociados al
+  contrato) y, en los dos primeros, `requiere_garantes` (`true` solo con "Garante con recibo de sueldo"). El
+  locador no adjunta nada. El paso 1 muestra lo que pidió la publicación y los PDF; los garantes aparecen
+  solo si se piden (al menos uno). Al enviar, el back responde `FALTAN_GARANTES` o `GARANTES_NO_EXIGIDOS`;
+  el front lo frena antes con el mismo criterio (`errorDeGarantes`). Detalle del contrato y ficha del
+  alquiler: fila "Garantías" con los PDF.
 
 Búsqueda (US-34), `GET /inmuebles/disponibles`:
 

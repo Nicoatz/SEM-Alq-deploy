@@ -40,6 +40,8 @@ export const MENSAJES_CONTRATO = {
   garanteDniRepetido: 'Ya cargaste otro garante con ese DNI.',
   garanteEmailRepetido: 'Ya cargaste otro garante con ese correo.',
   garantesMaximo: `Se pueden cargar hasta ${GARANTES_MAX} garantes.`,
+  garantesFaltan: 'La propiedad pide garante con recibo de sueldo: cargá al menos uno.',
+  garantesNoExigidos: 'La propiedad no pide garante con recibo de sueldo: quitá los garantes para poder enviar.',
   inicioVacio: 'Elegí la fecha de inicio.',
   inicioPasado: 'La fecha de inicio no puede ser anterior a hoy.',
   duracionInvalida: 'La duración es un número entero de meses, mayor a 0.',
@@ -95,8 +97,15 @@ export function erroresGarante(garante: GaranteContrato, otros: readonly Garante
   return errores
 }
 
-/** Primer error de la lista de garantes, o `null` si están todos bien (US-05, paso 1). */
-export function errorDeGarantes(garantes: readonly GaranteContrato[], partes: readonly ParteContrato[]): string | null {
+/**
+ * Primer error de la lista de garantes, o `null` si están todos bien (US-05, paso 1).
+ * SCRUM-256 (872d821): si la propiedad exige "Garante con recibo de sueldo", al
+ * menos uno; si no, ninguno (el back responde `FALTAN_GARANTES` o `GARANTES_NO_EXIGIDOS`).
+ * @param requiereGarantes `ContratoBorrador.requiereGarantes`; sin definir, no se controla la cantidad.
+ */
+export function errorDeGarantes(garantes: readonly GaranteContrato[], partes: readonly ParteContrato[], requiereGarantes?: boolean): string | null {
+  if (requiereGarantes === true && garantes.length === 0) return MENSAJES_CONTRATO.garantesFaltan
+  if (requiereGarantes === false && garantes.length > 0) return MENSAJES_CONTRATO.garantesNoExigidos
   if (garantes.length > GARANTES_MAX) return MENSAJES_CONTRATO.garantesMaximo
   for (const [indice, garante] of garantes.entries()) {
     const otros = garantes.filter((_, otro) => otro !== indice)
@@ -146,8 +155,11 @@ export function erroresCondiciones(condiciones: CondicionesNuevoContrato, hoyIso
  * las validaciones de los pasos 1 y 2 y exige el PDF: un borrador puede tener datos
  * incompletos, pero para enviarlo tienen que estar todos.
  */
-export function errorParaEnviar(contrato: Pick<ContratoBorrador, 'garantes' | 'condiciones' | 'pdf' | 'locador' | 'locatario'>, hoyIso: string): string | null {
-  const garantes = errorDeGarantes(contrato.garantes, [contrato.locador, contrato.locatario])
+export function errorParaEnviar(
+  contrato: Pick<ContratoBorrador, 'garantes' | 'condiciones' | 'pdf' | 'locador' | 'locatario' | 'requiereGarantes'>,
+  hoyIso: string,
+): string | null {
+  const garantes = errorDeGarantes(contrato.garantes, [contrato.locador, contrato.locatario], contrato.requiereGarantes)
   if (garantes) return garantes
   const condiciones = erroresCondiciones(contrato.condiciones, hoyIso)
   const primera = Object.values(condiciones)[0]

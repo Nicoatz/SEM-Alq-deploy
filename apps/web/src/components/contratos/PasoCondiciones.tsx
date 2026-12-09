@@ -204,6 +204,9 @@ export function PasoCondiciones({ borrador, onCondicionesChange, mostrarErrores 
                     {' '}
                     por <IndexBadge index={condiciones.adjustmentIndex} />. El primero cae el <strong>{fechaCorta(primero)}</strong>; el monto de cada ajuste se define con el índice de ese momento.
                   </>
+                ) : !condiciones.startDate && ajustes > 0 ? (
+                  // Sin fecha de inicio todavía no se sabe cuándo cae el primero (antes decía, mal, que no había).
+                  '. Elegí la fecha de inicio para ver cuándo cae el primero.'
                 ) : (
                   '. El contrato termina antes del primer ajuste.'
                 )}

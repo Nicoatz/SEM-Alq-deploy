@@ -127,7 +127,7 @@ function iniciarUnaVez(solicitudId: string): Promise<ContratoBorrador> {
  * (US-05: "guardar el contrato como borrador desde cualquier paso").
  */
 export function errorDelPaso(borrador: ContratoBorrador, paso: number): string | null {
-  if (paso === 0) return errorDeGarantes(borrador.garantes, [borrador.locador, borrador.locatario])
+  if (paso === 0) return errorDeGarantes(borrador.garantes, [borrador.locador, borrador.locatario], borrador.requiereGarantes)
   if (paso === 1) return Object.values(erroresCondiciones(borrador.condiciones, hoy().format('YYYY-MM-DD')))[0] ?? null
   return null
 }

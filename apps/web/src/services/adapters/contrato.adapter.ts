@@ -46,10 +46,14 @@ import type {
   FirmasApiDto,
   GuardarBorradorRequest,
   ParteApiDto,
+  GarantiaPdfDto,
+  TipoGarantiaDto,
 } from '../shared/backend-dtos'
 import { ServiceError } from '../shared/errors'
 import { formatExactAddress } from './direccion'
-import { barrioDe, frecuenciaAjusteTexto, medioPagoFromId } from './propiedad.adapter'
+import { barrioDe, frecuenciaAjusteTexto, garantiasDeCatalogo, medioPagoFromId } from './propiedad.adapter'
+import { garantiaPdfDeApi } from './solicitud.adapter'
+import { exigeGarantes } from '@/lib/catalogs/garantias'
 
 // ─── Mensajes (en español, listos para mostrar) ─────────────────────────
 
@@ -187,6 +191,24 @@ function garantiaDeNombre(nombre: string): GarantiaOfrecida | null {
   return GARANTIA_DE_NOMBRE[clave] ?? null
 }
 
+/**
+ * Las garantías del contrato (SCRUM-256, 872d821): las que exige la propiedad,
+ * los PDF de la solicitud y si lleva garantes. Si el back no manda
+ * `requiere_garantes` (el detalle del locatario), se deduce de las exigidas.
+ */
+function garantiasDeContrato(dto: {
+  garantias_exigidas?: TipoGarantiaDto[]
+  garantias_pdf?: GarantiaPdfDto[]
+  requiere_garantes?: boolean
+}): Pick<ContratoBorrador, 'garantiasExigidas' | 'garantiasPdf' | 'requiereGarantes'> {
+  const garantiasExigidas = garantiasDeCatalogo(dto.garantias_exigidas ?? [])
+  return {
+    garantiasExigidas,
+    garantiasPdf: (dto.garantias_pdf ?? []).map(garantiaPdfDeApi),
+    requiereGarantes: dto.requiere_garantes ?? exigeGarantes(garantiasExigidas),
+  }
+}
+
 /** PDF del back → vista. */
 function pdfDeApi(dto: ContratoPdfDto | null): PdfContrato | null {
   return dto ? { nombre: dto.nombre, tamanoBytes: dto.tamano_bytes, subidoEl: dto.subido_en, url: dto.url } : null
@@ -218,6 +240,7 @@ export function borradorDeApi(dto: ContratoBorradorApiResponse): ContratoBorrado
     locador: parteDeApi(dto.locador),
     locatario: parteDeApi(dto.locatario),
     garantiasOfrecidas: dto.garantias_ofrecidas.flatMap((nombre) => garantiaDeNombre(nombre) ?? []),
+    ...garantiasDeContrato(dto),
     garantes: dto.garantes.map((garante, posicion) => ({ key: `garante-${posicion + 1}`, fullName: nombreCompleto(garante), dni: garante.dni, email: garante.email })),
     condiciones: {
       startDate: condiciones.fecha_inicio_contrato,
@@ -313,6 +336,7 @@ export function detalleDeLocadorDeDto(dto: ContratoDetalleApiResponse): Contrato
     locador: parteDeApi(dto.locador),
     locatario: parteDeApi(dto.locatario),
     garantiasOfrecidas: [],
+    ...garantiasDeContrato(dto),
     garantes: dto.garantes.map((garante, posicion) => ({ key: `garante-${posicion + 1}`, fullName: nombreCompleto(garante), dni: garante.dni, email: garante.email })),
     condiciones: {
       startDate: condiciones.fecha_inicio_contrato,
@@ -529,6 +553,7 @@ export function miAlquilerDeDetalle(dto: AlquilerLocatarioDetalleResponse): Cont
     },
     locatario: sinDatos,
     garantiasOfrecidas: [],
+    ...garantiasDeContrato(dto),
     garantes: dto.garantes.map((garante, posicion) => garanteParaLocatario({ key: `garante-${posicion + 1}`, fullName: nombreCompleto(garante) })),
     condiciones: {
       startDate: dto.fecha_inicio_contrato,

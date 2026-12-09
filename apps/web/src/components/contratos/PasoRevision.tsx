@@ -24,6 +24,8 @@ import { Alert, Button, Checkbox } from 'antd'
 import { EditOutlined } from '@ant-design/icons'
 import type { ContratoBorrador } from '@rentar/shared-types'
 import { DetailList, IndexBadge, MoneyAmount } from '@rentar/ui'
+import { ListaGarantiasPdf } from '@/components/garantias/ListaGarantiasPdf'
+import { garantiasEnFrase } from '@/lib/catalogs/garantias'
 import { cantidadAjustes, fechaCorta, fechaFin, textoCadaMeses, textoPlazo } from '@/lib/contratos/fechas'
 import { tamanoLegible } from '@/lib/contratos/pdfCarga'
 import { MENSAJES_CONTRATO } from '@/lib/contratos/validaciones'
@@ -95,9 +97,18 @@ export function PasoRevision({ borrador, pdfPendiente, onEditar, acepto, onAcept
         />
       </Bloque>
 
+      {/* SCRUM-256: lo que pide la publicación y los PDF de la solicitud. */}
+      <Bloque titulo="Garantías" paso={0} onEditar={onEditar} testId="contrato-revision-garantias">
+        <p className={styles.referencia}>
+          {borrador.garantiasExigidas.length > 0 ? `Pediste ${garantiasEnFrase(borrador.garantiasExigidas, 'y')}.` : 'La publicación no pide garantías.'}
+          {borrador.garantiasPdf.length > 0 ? ` El locatario adjuntó ${borrador.garantiasPdf.length} PDF.` : ' No hay PDF de garantía.'}
+        </p>
+        <ListaGarantiasPdf pdfs={borrador.garantiasPdf} testIdPrefix="contrato-revision-garantias-pdf" sinAviso />
+      </Bloque>
+
       <Bloque titulo="Garantes" paso={0} onEditar={onEditar} testId="contrato-revision-garantes">
         {garantes.length === 0 ? (
-          <p className={styles.referencia}>Sin garantes.</p>
+          <p className={styles.referencia}>{borrador.requiereGarantes ? 'Falta cargar al menos un garante.' : 'Sin garantes: la publicación no los pide.'}</p>
         ) : (
           <DetailList
             items={garantes.map((garante, indice) => ({
