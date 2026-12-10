@@ -6,13 +6,14 @@
  * (para ayudar mientras se carga) y la rama mock de
  * `services/contratos.service.ts` (para responder como el back).
  * TODO(backend): repetir estas reglas; el front valida para ayudar, no para proteger.
- * Cubre: US-05 Registrar contrato de alquiler (pasos 1, 2 y 4).
+ * Cubre: US-05 Registrar contrato de alquiler (pasos 1, 2 y 4) y BUG-17 (SCRUM-261).
  * Reusa: DNI y nombre de `usuario.rules.ts` (US-19/US-21) y el correo de
  * `solicitud.rules.ts` (US-35), como pide la US.
  * Quién lo usa: `components/contratos/*` y `services/contratos.service.ts`.
  */
 import type { FormRule } from 'antd'
 import type { CondicionesNuevoContrato, ContratoBorrador, GaranteContrato, ParteContrato } from '@rentar/shared-types'
+import { INTERES_DIARIO_MAXIMO, MENSAJES_ALTA } from '@/lib/validation/propiedad.rules'
 import { emailValido, MENSAJES_SOLICITUD } from '@/lib/validation/solicitud.rules'
 import { DNI_REGEX, NOMBRE_REGEX, soloDigitos } from '@/lib/validation/usuario.rules'
 import { fechaCorta, inicioValido } from './fechas'
@@ -27,6 +28,8 @@ export const DURACION_POR_DEFECTO = 24
 export const PLAZO_VENCIMIENTO_MIN = 1
 export const PLAZO_VENCIMIENTO_MAX = 28
 export const PLAZO_VENCIMIENTO_POR_DEFECTO = 10
+/** BUG-17: tope de los días de gracia, el mismo del alta de la propiedad (US-01). */
+export const DIAS_GRACIA_MAX = 31
 
 // ─── Mensajes ───────────────────────────────────────────────────────────
 
@@ -49,6 +52,10 @@ export const MENSAJES_CONTRATO = {
   depositoInvalido: 'El depósito es un número entero, 0 o más, sin decimales.',
   plazoInvalido: `El plazo de vencimiento va de ${PLAZO_VENCIMIENTO_MIN} a ${PLAZO_VENCIMIENTO_MAX} días.`,
   periodicidadVacia: 'Elegí cada cuánto se ajusta.',
+  mediosPagoVacio: MENSAJES_ALTA.mediosPago,
+  interesInvalido: `El interés por día va de 0 a ${INTERES_DIARIO_MAXIMO} %.`,
+  diasGraciaVacio: MENSAJES_ALTA.diasGracia,
+  diasGraciaInvalido: `Los días de gracia son un número entero de 0 a ${DIAS_GRACIA_MAX}.`,
   revisionSinMarcar: 'Para enviar a firmar, marcá que revisaste la redacción del contrato.',
   pdfFaltante: 'Cargá el PDF del contrato antes de enviarlo a firmar.',
 } as const
@@ -134,6 +141,10 @@ function esEntero(valor: number | null | undefined): valor is number {
  * - Depósito: entero mayor o igual a 0 (puede quedar vacío: "se puede indicar").
  * - Plazo de vencimiento: de 1 a 28 días.
  * - Periodicidad obligatoria si el índice no es "Sin ajuste".
+ * - BUG-17 (SCRUM-261): al menos un medio de pago; interés de 0 a
+ *   {@link INTERES_DIARIO_MAXIMO} %; días de gracia enteros, obligatorios si hay
+ *   interés (las mismas reglas que el alta de la propiedad, US-01, y que el back
+ *   al enviar: "Indicá los días de gracia para aplicar interés por mora").
  */
 export function erroresCondiciones(condiciones: CondicionesNuevoContrato, hoyIso: string): ErroresCondiciones {
   const errores: ErroresCondiciones = {}
@@ -145,6 +156,13 @@ export function erroresCondiciones(condiciones: CondicionesNuevoContrato, hoyIso
   const plazo = condiciones.paymentTermDays
   if (!esEntero(plazo) || plazo < PLAZO_VENCIMIENTO_MIN || plazo > PLAZO_VENCIMIENTO_MAX) errores.paymentTermDays = MENSAJES_CONTRATO.plazoInvalido
   if (condiciones.adjustmentIndex !== 'sin_ajuste' && !condiciones.adjustmentPeriod) errores.adjustmentPeriod = MENSAJES_CONTRATO.periodicidadVacia
+  if (condiciones.paymentMethods.length === 0) errores.paymentMethods = MENSAJES_CONTRATO.mediosPagoVacio
+  const interes = condiciones.dailyInterestPct
+  if (interes !== null && (interes < 0 || interes > INTERES_DIARIO_MAXIMO)) errores.dailyInterestPct = MENSAJES_CONTRATO.interesInvalido
+  const gracia = condiciones.graceDays
+  if (gracia === null) {
+    if ((interes ?? 0) > 0) errores.graceDays = MENSAJES_CONTRATO.diasGraciaVacio
+  } else if (!esEntero(gracia) || gracia < 0 || gracia > DIAS_GRACIA_MAX) errores.graceDays = MENSAJES_CONTRATO.diasGraciaInvalido
   return errores
 }
 

@@ -713,6 +713,12 @@ export interface GuardarBorradorRequest {
     /** `null` = "Sin ajuste". */
     indice_aumento?: number | null
     frecuencia_ajuste?: PeriodicidadDto | null
+    /** BUG-17 (back 9028710): tasa diaria; `null` desactiva el interés. */
+    interes_por_dia?: number | null
+    /** BUG-17: entero ≥ 0; el back lo exige al enviar si hay interés. */
+    dias_gracia?: number | null
+    /** BUG-17: ids de `medio_pago`, al menos uno; reemplaza la lista del contrato. */
+    medios_pago?: number[]
   }
   garantes?: { nombre: string; apellido: string; dni: string; email: string }[]
 }

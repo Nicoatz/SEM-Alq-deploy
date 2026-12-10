@@ -28,7 +28,7 @@ conectados; enviar a firmar y la firma siguen propuestos. Las brechas están en
 | `POST /contratos` | locador | **Conectado** (Tanda 2) | Body `{ id_solicitud }`; se usa solo `id` |
 | `GET /contratos/:id` | locador | **Conectado** (Tanda 2) | Nombres distintos (tabla de abajo) |
 | `GET /contratos/:id/detalle` | locador | **Conectado** (Tanda 1); parcial | 409 `CONTRATO_BORRADOR`: redirige al alta. `firmas` cuenta garantes: el adaptador los saca |
-| `PATCH /contratos/:id` | locador | **Conectado** (Tanda 2) | El front manda **solo lo que cambió** (`cambiosDeBorrador`): una fecha vencida reenviada da 400 |
+| `PATCH /contratos/:id` | locador | **Conectado** (Tanda 2) | El front manda **solo lo que cambió** (`cambiosDeBorrador`): una fecha vencida reenviada da 400. Desde BUG-17 (09/12) incluye `medios_pago`, `interes_por_dia` y `dias_gracia` |
 | `POST /contratos/:id/pdf/url-subida`, `PUT /contratos/:id/pdf` | locador | **Conectado** (Tanda 2) | Subida directa al bucket con `uploadToSignedUrl`; 5 MB |
 | `POST /contratos/:id/reabrir` | locador | **Conectado** (Tanda 2), sin probar en real | Conserva el código y resetea las firmas. Hace falta enviar a firmar para probarlo sin gastar el contrato 2 |
 | `DELETE /contratos/:id` | locador | **Conectado** (Tanda 1, desde la pestaña); parcial | Borra el contrato. La solicitud vuelve a pendiente: decisión del PO (HANDOFF §7, S4-11). 200 sin `data` |
@@ -374,7 +374,7 @@ contrato. La tabla de equivalencias de nombres está en "Estado real de los endp
 |---|---|---|---|---|
 | `POST /contratos` | **implementado** | `{ id_solicitud }` | 201: la fila del contrato creado (`estado: 5`, borrador). Usar solo `id` | 400, 401, 403, 404, **409** |
 | `GET /contratos/:id` | **implementado** | — | `ContratoBorradorResponse` (el contrato completo, con `pdf`) | 400, 404 (no existe o no es suyo: no se distingue) |
-| `PATCH /contratos/:id` | **implementado** | `{ paso?, condiciones?, garantes? }`: solo lo que cambia | 200 `ContratoBorradorResponse` | 400, 404, **409** |
+| `PATCH /contratos/:id` | **implementado** | `{ paso?, condiciones?, garantes? }`: solo lo que cambia. `condiciones` admite `medios_pago` (ids, reemplaza la lista), `interes_por_dia` y `dias_gracia` (BUG-17, 9028710) | 200 `ContratoBorradorResponse` | 400, 404, **409** |
 | `POST /contratos/:id/pdf/url-subida` | **implementado** | — | `{ path, token, url_firmada, tamano_maximo_bytes }` | 404, **409** |
 | `PUT /contratos/:id/pdf` | **implementado** | `{ path, nombre }` | 200 `ContratoBorradorResponse` | 400, 404, **409**, **413** |
 | `POST /contratos/:id/reabrir` | **implementado** (US-06) | — | 200 `ContratoBorradorResponse`: el contrato vuelve a borrador (estado 5), sin firmas y con el mismo código. Solo pendiente de firma y sin la firma del locatario. El cliente confirma antes | 400, 404, **409** (`codigo`: `CONTRATO_VIGENTE`, `CONTRATO_FINALIZADO`, `CONTRATO_FIRMADO_POR_LOCATARIO`, `CONTRATO_YA_EN_BORRADOR`) |

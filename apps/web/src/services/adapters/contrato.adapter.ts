@@ -51,7 +51,7 @@ import type {
 } from '../shared/backend-dtos'
 import { ServiceError } from '../shared/errors'
 import { formatExactAddress } from './direccion'
-import { barrioDe, frecuenciaAjusteTexto, garantiasDeCatalogo, medioPagoFromId } from './propiedad.adapter'
+import { barrioDe, frecuenciaAjusteTexto, garantiasDeCatalogo, idDeMedioPago, medioPagoFromId } from './propiedad.adapter'
 import { garantiaPdfDeApi } from './solicitud.adapter'
 import { exigeGarantes } from '@/lib/catalogs/garantias'
 
@@ -250,6 +250,11 @@ export function borradorDeApi(dto: ContratoBorradorApiResponse): ContratoBorrado
       paymentTermDays: condiciones.dias_para_vencimiento,
       adjustmentIndex: indice,
       adjustmentPeriod: indice === 'sin_ajuste' ? null : periodicidadDeFrecuencia(condiciones.frecuencia_ajuste),
+      // BUG-17: los del contrato (el back los copia de la oferta al crear el borrador).
+      // NOTA: "Mercado Pago" (3) y "Débito automático" (4) no se ofrecen y se descartan.
+      paymentMethods: condiciones.medios_pago.flatMap((id) => medioPagoFromId(id)?.method ?? []),
+      graceDays: condiciones.dias_gracia,
+      dailyInterestPct: condiciones.interes_por_dia,
     },
     // El back cuenta los pasos de 1 a 4; el wizard, de 0 a 3.
     ultimoPaso: Math.max((dto.ultimo_paso ?? 1) - 1, 0),
@@ -287,6 +292,11 @@ export function patchDeCambios(cambios: CambiosBorrador): GuardarBorradorRequest
     if (condiciones.adjustmentIndex) salida.indice_aumento = condiciones.adjustmentIndex === 'sin_ajuste' ? null : INDICE_ID[condiciones.adjustmentIndex]
     // BUG-16: la frecuencia va como texto, igual que en el alta ("Trimestral", "4 meses").
     if ('adjustmentPeriod' in condiciones) salida.frecuencia_ajuste = condiciones.adjustmentPeriod ? frecuenciaAjusteTexto(condiciones.adjustmentPeriod) : null
+    // BUG-17 (SCRUM-261, back 9028710): la lista de medios reemplaza a la del contrato.
+    if (condiciones.paymentMethods) salida.medios_pago = condiciones.paymentMethods.map(idDeMedioPago)
+    if ('graceDays' in condiciones) salida.dias_gracia = condiciones.graceDays
+    // `0` y `null` son lo mismo ("no se cobra"); el back desactiva el interés con `null`.
+    if ('dailyInterestPct' in condiciones) salida.interes_por_dia = condiciones.dailyInterestPct || null
     if (Object.keys(salida).length > 0) cuerpo.condiciones = salida
   }
   return cuerpo
@@ -346,6 +356,9 @@ export function detalleDeLocadorDeDto(dto: ContratoDetalleApiResponse): Contrato
       paymentTermDays: condiciones.dias_para_vencimiento,
       adjustmentIndex: indice,
       adjustmentPeriod: indice === 'sin_ajuste' ? null : periodicidadDeFrecuencia(condiciones.frecuencia_ajuste),
+      paymentMethods: condiciones.medios_pago.flatMap((medio) => medioPagoFromId(medio.id)?.method ?? []),
+      graceDays: condiciones.dias_gracia,
+      dailyInterestPct: condiciones.interes_por_dia,
     },
     ultimoPaso: 3,
     pdf: pdfDeApi(dto.pdf),
@@ -565,6 +578,10 @@ export function miAlquilerDeDetalle(dto: AlquilerLocatarioDetalleResponse): Cont
       paymentTermDays: dto.dias_para_vencimiento,
       adjustmentIndex: indice,
       adjustmentPeriod: indice === 'sin_ajuste' ? null : periodicidadDeFrecuencia(dto.frecuencia_ajuste),
+      // Los medios llegan como nombres y se muestran desde `datosApi.mediosPago`.
+      paymentMethods: [],
+      graceDays: null,
+      dailyInterestPct: null,
     },
     ultimoPaso: 3,
     pdf: null,

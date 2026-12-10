@@ -760,6 +760,11 @@ export function medioPagoFromId(id: number): MedioPagoConRecargo | null {
   return entry ? { method: entry[0] as MedioPagoConRecargo['method'], surchargePct: 0 } : null
 }
 
+/** Medio del front → `medio_pago.id`. Lo usa también el contrato (BUG-17, `contrato.adapter.ts#patchDeCambios`). */
+export function idDeMedioPago(medio: MedioPagoPreferido): number {
+  return MEDIO_PAGO_ID[medio]
+}
+
 /** `estado_alquiler` → estado del alta (US-01). Una alquilada con fecha es `alquilada` + `availableFrom`. */
 function estadoAltaDeInmueble(estado: EstadoAlquiler): PropiedadNueva['status'] {
   if (estado === 'pausado') return 'pausada'

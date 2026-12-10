@@ -95,6 +95,8 @@ export function CaracteristicasField({ value = [], onChange }: CaracteristicasFi
 interface MediosPagoFieldProps {
   value?: MedioPagoConRecargo[]
   onChange?: (value: MedioPagoConRecargo[]) => void
+  /** Prefijo de los `data-testid` (`alta` por defecto; el contrato usa `contrato`, BUG-17). */
+  testIdPrefix?: string
 }
 
 /**
@@ -102,8 +104,9 @@ interface MediosPagoFieldProps {
  * NOTA: sin recargo por medio de pago desde el 09/12 (SCRUM-259, decisión del
  * PO): la base nunca lo guardó. El tipo `MedioPagoConRecargo` es de
  * `shared-types` y sigue teniendo `surchargePct`: el alta lo deja siempre en 0.
+ * También lo usa el paso 2 del contrato (BUG-17, SCRUM-261).
  */
-export function MediosPagoField({ value = [], onChange }: MediosPagoFieldProps) {
+export function MediosPagoField({ value = [], onChange, testIdPrefix = 'alta' }: MediosPagoFieldProps) {
   const habilitado = (method: MedioPagoPreferido) => value.find((medio) => medio.method === method)
 
   function alternar(method: MedioPagoPreferido, activo: boolean): void {
@@ -118,12 +121,12 @@ export function MediosPagoField({ value = [], onChange }: MediosPagoFieldProps) 
       {MEDIOS_PAGO.map((medio) => {
         const actual = habilitado(medio.method)
         return (
-          <div key={medio.method} className={`${styles.paymentCard} ${actual ? styles.paymentCardOn : ''}`} data-testid={`alta-medio-${medio.method}`}>
+          <div key={medio.method} className={`${styles.paymentCard} ${actual ? styles.paymentCardOn : ''}`} data-testid={`${testIdPrefix}-medio-${medio.method}`}>
             <Checkbox
               checked={!!actual}
               onChange={(event) => alternar(medio.method, event.target.checked)}
               className={styles.paymentCheck}
-              data-testid={`alta-medio-${medio.method}-check`}
+              data-testid={`${testIdPrefix}-medio-${medio.method}-check`}
             >
               <span className={styles.paymentText}>
                 <span className={styles.paymentTitle}>{medio.label}</span>
