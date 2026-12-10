@@ -132,8 +132,9 @@ export function PasoRevision({ borrador, pdfPendiente, onEditar, acepto, onAcept
             {
               label: 'Ajuste',
               value:
+                // "Sin ajuste" ya no se ofrece: en el alta es "sin elegir".
                 condiciones.adjustmentIndex === 'sin_ajuste' ? (
-                  <IndexBadge index="sin_ajuste" />
+                  falta
                 ) : (
                   <span className={styles.ajusteRevision}>
                     <IndexBadge index={condiciones.adjustmentIndex} />

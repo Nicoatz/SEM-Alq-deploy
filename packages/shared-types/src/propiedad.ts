@@ -32,10 +32,11 @@ export type AdjustmentIndex = 'IPC' | 'ICL'
 /**
  * Clave de una característica opcional de la propiedad (los "tags" de US-01).
  * Adaptador: `propiedad.adapter.ts#characteristicFromTagId` ↔ `tag_inmueble.id`.
- * NOTA: son las 4 de `tags_inmueble`. No hay "Apto profesional": RentAR es
- * solo alquiler residencial, no de locales ni oficinas.
+ * NOTA: son las 5 de `tags_inmueble`. "Gas natural" (id 5) se sumó en la base
+ * el 09/12 (BUG-10, SCRUM-250). No hay "Apto profesional": RentAR es solo
+ * alquiler residencial, no de locales ni oficinas.
  */
-export type CharacteristicKey = 'amoblado' | 'mascotas' | 'cochera' | 'balcon'
+export type CharacteristicKey = 'amoblado' | 'mascotas' | 'cochera' | 'balcon' | 'gas'
 
 /** Opción de característica tal como se muestra en filtros y tarjetas. */
 export interface CharacteristicOption {

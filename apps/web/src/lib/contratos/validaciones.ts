@@ -51,6 +51,7 @@ export const MENSAJES_CONTRATO = {
   montoInvalido: 'El monto es un número entero mayor a 0, sin decimales.',
   depositoInvalido: 'El depósito es un número entero, 0 o más, sin decimales.',
   plazoInvalido: `El plazo de vencimiento va de ${PLAZO_VENCIMIENTO_MIN} a ${PLAZO_VENCIMIENTO_MAX} días.`,
+  indiceVacio: 'Elegí un índice de ajuste (ICL o IPC).',
   periodicidadVacia: 'Elegí cada cuánto se ajusta.',
   mediosPagoVacio: MENSAJES_ALTA.mediosPago,
   interesInvalido: `El interés por día va de 0 a ${INTERES_DIARIO_MAXIMO} %.`,
@@ -140,7 +141,9 @@ function esEntero(valor: number | null | undefined): valor is number {
  * - Monto inicial: entero mayor a 0.
  * - Depósito: entero mayor o igual a 0 (puede quedar vacío: "se puede indicar").
  * - Plazo de vencimiento: de 1 a 28 días.
- * - Periodicidad obligatoria si el índice no es "Sin ajuste".
+ * - Índice obligatorio (ICL o IPC): "Sin ajuste" no se ofrece desde el 09/12,
+ *   porque el back rechaza enviar a firma sin índice (3efde13). Mismo texto que el back.
+ * - Periodicidad obligatoria.
  * - BUG-17 (SCRUM-261): al menos un medio de pago; interés de 0 a
  *   {@link INTERES_DIARIO_MAXIMO} %; días de gracia enteros, obligatorios si hay
  *   interés (las mismas reglas que el alta de la propiedad, US-01, y que el back
@@ -155,7 +158,8 @@ export function erroresCondiciones(condiciones: CondicionesNuevoContrato, hoyIso
   if (condiciones.deposit !== null && (!esEntero(condiciones.deposit) || condiciones.deposit < 0)) errores.deposit = MENSAJES_CONTRATO.depositoInvalido
   const plazo = condiciones.paymentTermDays
   if (!esEntero(plazo) || plazo < PLAZO_VENCIMIENTO_MIN || plazo > PLAZO_VENCIMIENTO_MAX) errores.paymentTermDays = MENSAJES_CONTRATO.plazoInvalido
-  if (condiciones.adjustmentIndex !== 'sin_ajuste' && !condiciones.adjustmentPeriod) errores.adjustmentPeriod = MENSAJES_CONTRATO.periodicidadVacia
+  if (condiciones.adjustmentIndex === 'sin_ajuste') errores.adjustmentIndex = MENSAJES_CONTRATO.indiceVacio
+  else if (!condiciones.adjustmentPeriod) errores.adjustmentPeriod = MENSAJES_CONTRATO.periodicidadVacia
   if (condiciones.paymentMethods.length === 0) errores.paymentMethods = MENSAJES_CONTRATO.mediosPagoVacio
   const interes = condiciones.dailyInterestPct
   if (interes !== null && (interes < 0 || interes > INTERES_DIARIO_MAXIMO)) errores.dailyInterestPct = MENSAJES_CONTRATO.interesInvalido

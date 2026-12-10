@@ -89,6 +89,9 @@ const CHARACTERISTIC_BY_TAG_ID: Record<number, CharacteristicKey> = {
   2: 'cochera',
   3: 'amoblado',
   4: 'balcon',
+  // BUG-10 (SCRUM-250): sumado en la base real el 09/12.
+  // TODO(db): no está en ninguna migración ni en `seed.sql`; una base nueva no lo tendría.
+  5: 'gas',
 }
 
 /**
@@ -114,6 +117,7 @@ export function characteristicFromTagDescripcion(descripcion: string): Character
   if (texto.includes('cochera')) return 'cochera'
   if (texto.startsWith('amoblado') || texto.startsWith('amueblado')) return 'amoblado'
   if (texto.startsWith('balcon')) return 'balcon'
+  if (texto.startsWith('gas')) return 'gas'
   return null
 }
 
