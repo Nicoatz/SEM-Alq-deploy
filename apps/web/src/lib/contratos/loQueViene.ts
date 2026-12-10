@@ -44,34 +44,38 @@ function diasEntre(hoyIso: string, fecha: string): number {
   return dayjs(fecha).diff(dayjs(hoyIso), 'day')
 }
 
+/** Tope de períodos que recorre {@link proximoPago} (100 años): solo para no quedar en un bucle. */
+const PERIODOS_MAXIMOS = 1200
+
 /**
- * Próximo vencimiento de pago: el plazo se cuenta desde que el monto está
- * disponible en cada período (el primero del mes o, en el primer período, el
- * inicio del contrato). Es la misma regla que el back
- * (`calcularFechaProximoVencimiento`), así mock y real dicen lo mismo.
- * Si el de este mes ya pasó, va el del período siguiente.
+ * Próximo vencimiento de pago, con la regla del back desde el 10/12 (fe7d158,
+ * migración `20261210000000`): cada período empieza el mismo día que el
+ * contrato (inicio + k meses, siempre desde el inicio original: un contrato del
+ * 31 pasa por el 28/02 y vuelve al 31/03) y vence `plazoDias` después de
+ * empezar. Va el primero que vence desde hoy. En real no se usa: la fecha
+ * viene del back.
+ * NOTA: sin fecha de inicio se toman meses calendario (desde el primero del mes).
  *
  * Casos verificados:
- * - Hoy 23/09/2026, plazo 10 (el 11/09 ya pasó) → 11/10/2026, faltan 18.
- * - Hoy 23/09/2026, plazo 28 → 29/09/2026, faltan 6.
- * - Hoy 11/09/2026, plazo 10 → 11/09/2026, faltan 0 (vence hoy).
- * - Hoy 23/09/2026, inicio 01/10/2026, plazo 10 → 11/10/2026 (el primero del contrato).
- * - Hoy 23/09/2026, inicio 15/10/2026, plazo 10 → 25/10/2026.
- * - Hoy 23/09/2026, fin 30/09/2026, plazo 10 → `null` (no quedan pagos).
+ * - Hoy 26/12/2026, inicio 10/12/2026, plazo 15 (el 25/12 ya pasó) → 25/01/2027.
+ * - Hoy 01/12/2028, inicio 10/12/2026, fin 09/12/2028, plazo 15 → `null` (no quedan pagos).
+ * - Hoy 23/09/2026, inicio 01/07/2025, plazo 10 (el 11/09 ya pasó) → 11/10/2026, faltan 18.
+ * - Hoy 11/09/2026, inicio 01/07/2025, plazo 10 → 11/09/2026, faltan 0 (vence hoy).
+ * - Hoy 23/09/2026, inicio 15/10/2026, plazo 10 → 25/10/2026 (el primero del contrato).
+ * - Hoy 23/09/2026, sin inicio, fin 30/09/2026, plazo 10 → `null`.
  * @returns `null` si falta el plazo o no quedan vencimientos.
  */
 export function proximoPago(datos: Pick<DatosLoQueViene, 'hoyIso' | 'inicio' | 'fin' | 'plazoDias'>): FechaQueViene | null {
   const { hoyIso, inicio, fin, plazoDias } = datos
   if (!plazoDias) return null
-  const desde = dayjs(inicio && inicio > hoyIso ? inicio : hoyIso).date(1)
-  const vencimientoDe = (primeroDelMes: dayjs.Dayjs) => {
-    const disponible = inicio && dayjs(inicio).isAfter(primeroDelMes) ? dayjs(inicio) : primeroDelMes
-    return disponible.add(plazoDias, 'day')
+  const base = inicio ? dayjs(inicio) : dayjs(hoyIso).date(1).subtract(1, 'month')
+  for (let k = 0; k < PERIODOS_MAXIMOS; k++) {
+    const desde = base.add(k, 'month')
+    if (fin && desde.format(ISO) > fin) return null
+    const fecha = desde.add(plazoDias, 'day').format(ISO)
+    if (fecha >= hoyIso) return { fecha, dias: diasEntre(hoyIso, fecha) }
   }
-  const esteMes = vencimientoDe(desde)
-  const fecha = (esteMes.isBefore(dayjs(hoyIso), 'day') ? vencimientoDe(desde.add(1, 'month')) : esteMes).format(ISO)
-  if (fin && fecha > fin) return null
-  return { fecha, dias: diasEntre(hoyIso, fecha) }
+  return null
 }
 
 /**

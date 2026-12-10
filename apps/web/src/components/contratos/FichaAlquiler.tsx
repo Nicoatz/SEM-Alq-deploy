@@ -171,8 +171,8 @@ export function CondicionesAlquiler({ contrato }: FichaProps) {
     : propiedad.cobro.paymentMethods.map((medio) => MEDIO_PAGO_CORTO[medio.method])
   /**
    * En real el back no guarda un día fijo (US-05: de 1 a 28) sino un plazo en
-   * días desde que el monto está disponible: se dice eso, sin convertirlo en
-   * un día del mes. Tema a decidir con el equipo (HANDOFF §7, US-05).
+   * días desde el inicio de cada período: se dice eso, sin convertirlo en un
+   * día del mes (decidido con backend el 10/12, fe7d158).
    */
   const vencimiento = { label: 'Vencimiento del pago', value: condiciones.paymentTermDays === null ? 'Sin dato' : textoPlazo(condiciones.paymentTermDays) }
   // "cada N meses" si se reconoce la frecuencia; si no, el texto del back tal cual ("cada 6 meses" / "Semestral").

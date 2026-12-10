@@ -75,10 +75,13 @@ interface PeriodoCalculado {
   mora: Mora
 }
 
-/** Vencimiento: inicio del período más el plazo del contrato (S4-2). */
+/**
+ * Vencimiento: inicio del período más el plazo del contrato (S4-2). Si firmaron
+ * con el período ya empezado, el plazo corre desde la firma (back fe7d158).
+ */
 function vencimientoDe(periodo: PeriodoMock): string {
   const plazo = periodo.termDays ?? PLAZO_POR_CONTRATO[periodo.contractId] ?? 10
-  return dayjs(periodo.startDate ?? `${periodo.period}-01`).add(plazo, 'day').format('YYYY-MM-DD')
+  return dayjs(periodo.signedAt ?? periodo.startDate ?? `${periodo.period}-01`).add(plazo, 'day').format('YYYY-MM-DD')
 }
 
 /**
@@ -86,10 +89,11 @@ function vencimientoDe(periodo: PeriodoMock): string {
  * derivan del contrato guardado, así que no ocupan `localStorage`.
  */
 function periodosDeContratosNuevos(): PeriodoMock[] {
-  return readContratosMock().flatMap(({ status, code, propertyId, condiciones }) => {
+  return readContratosMock().flatMap(({ status, code, propertyId, condiciones, firmadoPorTodasEl }) => {
     const inicio = condiciones.startDate
-    const fin = inicio ? fechaFin(inicio, condiciones.durationMonths) : null
-    if (status !== 'vigente' || !code || !inicio || !fin) return []
+    const meses = condiciones.durationMonths
+    const fin = inicio ? fechaFin(inicio, meses) : null
+    if (status !== 'vigente' || !code || !inicio || !fin || !meses) return []
     return periodosDeContrato({
       contractId: code,
       propertyId,
@@ -97,6 +101,8 @@ function periodosDeContratosNuevos(): PeriodoMock[] {
       termDays: condiciones.paymentTermDays ?? 10,
       inicio,
       fin,
+      meses,
+      firmadoEl: firmadoPorTodasEl,
     })
   })
 }
@@ -116,7 +122,7 @@ function calcular(periodo: PeriodoMock, propiedad: PropiedadMock, cobros: CobroR
     propiedad,
     cobro,
     inicio,
-    fin: dayjs(`${periodo.period}-01`).endOf('month').format('YYYY-MM-DD'),
+    fin: periodo.endDate ?? dayjs(`${periodo.period}-01`).endOf('month').format('YYYY-MM-DD'),
     vencimiento,
     estado: cobro ? 'pagado' : vencimiento < hoyIso ? 'vencido' : 'pendiente',
     mora: calcularMora({ alquiler: periodo.amount, ...condicionesDe(propiedad), vencimiento, fecha: cobro?.fecha ?? hoyIso }),

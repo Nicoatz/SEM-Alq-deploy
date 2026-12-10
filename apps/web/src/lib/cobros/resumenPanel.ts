@@ -6,6 +6,7 @@
  * Quién lo usa: `services/panel.service.ts`.
  */
 import type { CobroPanel, PeriodoFila, ResumenCobros } from '@rentar/shared-types'
+import { mesDeVencimiento } from './mesDeVencimiento'
 import { ordenarPeriodos } from './orden'
 
 /**
@@ -13,6 +14,7 @@ import { ordenarPeriodos } from './orden'
  *
  * - `collected` y `overdueAmount` usan el monto de cobros: lo vencido incluye mora.
  * - `total` es lo pactado para el mes: la suma de los alquileres, sin mora.
+ * - Un período es "del mes" si vence en ese mes ({@link mesDeVencimiento}), como en `/panel/cobros`.
  *
  * @example
  * // Nicolás, 23/09/2026: Obispo pagado, Laprida y Belgrano vencidos, Colón pendiente.
@@ -21,7 +23,7 @@ import { ordenarPeriodos } from './orden'
  */
 export function resumenDelMes(filas: readonly PeriodoFila[], hoyIso: string): ResumenCobros {
   const month = hoyIso.slice(0, 7)
-  const delMes = ordenarPeriodos(filas.filter((fila) => fila.periodo === month))
+  const delMes = ordenarPeriodos(filas.filter((fila) => mesDeVencimiento(fila) === month))
   const sumar = (estado: PeriodoFila['estado']) =>
     delMes.filter((fila) => fila.estado === estado).reduce((total, fila) => total + fila.monto, 0)
 

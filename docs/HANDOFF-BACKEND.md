@@ -400,6 +400,25 @@ Conectado a `GET` y `POST /mensajes/conversaciones`, `GET /mensajes/conversacion
 | Eliminar uno del otro (falla) | Pasa: sin menú en los ajenos; el `DELETE` da 403 (humo) | Pasa |
 | Historial de hasta 100 mensajes (pasa) | Probada en mock (el chat de RCL-2026-0039 tiene 100 y usa el mismo service); en real no se crearon 101 mensajes en la base de la demo | Pasa |
 
+### Períodos de pago desde el inicio del contrato (US-05, US-08, US-09, US-27; back fe7d158, 10/12)
+
+Desde la migración `20261210000000_us08_periodos_desde_inicio_contrato.sql` cada período empieza el día de
+inicio del contrato (no el primero del mes) y vence N días después de empezar. `periodo` (`AAAA-MM`) es el mes
+en que empieza, así que puede vencer en el mes siguiente. Los DTO no cambiaron. Ajustes del front (pedido del
+back, `CAMBIOS-FRONT-PERIODOS.md`):
+
+- **Totales del mes:** el panel (`resumenPanel.ts`) y `/panel/cobros` (`listado.ts`: filtro, indicadores y
+  opciones de mes) agrupan por el mes del **vencimiento** (`lib/cobros/mesDeVencimiento.ts`), no por `periodo`.
+  Los reportes de US-28 siguen por `periodo`, igual que el back.
+- **Texto del plazo:** `textoPlazo` dice "N días desde el inicio de cada período" (antes "Vence a los N días",
+  que se leía como "el día N").
+- **Mock:** los contratos firmados en el navegador generan un período por mes de duración desde el día de
+  inicio (`periodosDeContrato`), con su fin real y el plazo desde la firma si se firmó con el período empezado;
+  `proximoPago` usa la misma regla. Los del elenco empiezan el día 1 y no cambian.
+- **A confirmar con el PO:** al filtrar Cobros por un mes, una fila puede decir "Período: Diciembre" y vencer
+  en enero. Se podría mostrar el rango ("26/12 al 25/01"): falta sumar `fin` a `PeriodoFila` (el back ya manda
+  `fecha_fin`). No se hizo.
+
 ### US-28 Generar y emitir histogramas de cobros (Sprint 6, `/panel/reportes`)
 
 Endpoints en [`api-endpoints.md`](api-endpoints.md), "Reportes de cobros". Front:
