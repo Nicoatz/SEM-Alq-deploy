@@ -269,12 +269,26 @@ export interface PeriodoPendiente {
 
 /** Lo que devuelve el service antes de filtrar. */
 export interface DatosPagos {
+  /** El bloque de arriba (US-09): en real, `proximo_periodo`. */
   pendientes: PeriodoPendiente[]
+  /**
+   * Todos los períodos pendientes o vencidos, para el historial (back 7e25426,
+   * `periodos_no_pagados`). Vacío si el back todavía no lo manda.
+   */
+  noPagados: PeriodoPendiente[]
   pagos: PagoFila[]
 }
 
+/**
+ * Una fila del historial de Mis pagos: un pago o un período sin pagar. Al
+ * impago no le corresponden fecha de pago, medio ni comprobante.
+ */
+export type FilaMisPagos = ({ tipo: 'pago' } & PagoFila) | ({ tipo: 'impago' } & PeriodoPendiente)
+
 /** Lo que muestra `/panel/pagos`. */
 export interface MisPagos extends DatosPagos {
+  /** El historial ya filtrado: pagos y períodos sin pagar, del más nuevo al más viejo. */
+  filas: FilaMisPagos[]
   /** Pagos sin filtros: en 0 y sin pendientes es el estado vacío. */
   totalPagos: number
   indicadores: { anio: number; totalPagado: number; aTermino: number; recargos: number }

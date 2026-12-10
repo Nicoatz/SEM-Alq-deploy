@@ -21,6 +21,7 @@ import type {
   IndiceContrato,
   ParteComprobante,
   PeriodoFila,
+  PeriodoPendiente,
   PeriodoRegistrable,
   ProximoItem,
 } from '@rentar/shared-types'
@@ -202,11 +203,14 @@ function indiceDeAjuste({ propiedad, periodo }: PeriodoCalculado): IndiceContrat
   return ajustes.some((item) => item.fecha.startsWith(periodo.period)) ? adjustmentIndex : null
 }
 
-/** Pendientes y pagos del locatario para Mis pagos. Los futuros no van. */
+/**
+ * Pendientes y pagos del locatario para Mis pagos. Los futuros no van.
+ * Como el back: el bloque de arriba lleva uno solo (el que vence primero) y
+ * todos los no pagados van también al historial.
+ */
 export function datosPagosMock(userId: string, hoyIso: string): DatosPagos {
   const propios = periodosDeLocatario(userId, hoyIso).filter((item) => item.inicio <= hoyIso)
-  return {
-    pendientes: propios.flatMap((item) =>
+  const noPagados = propios.flatMap((item): PeriodoPendiente[] =>
       item.estado === 'pagado'
         ? []
         : [
@@ -221,7 +225,11 @@ export function datosPagosMock(userId: string, hoyIso: string): DatosPagos {
               diasAtraso: item.mora.diasAtraso,
             },
           ],
-    ),
+  )
+  const masUrgente = [...noPagados].sort((a, b) => a.vencimiento.localeCompare(b.vencimiento))[0]
+  return {
+    pendientes: masUrgente ? [masUrgente] : [],
+    noPagados,
     pagos: propios.flatMap((item) =>
       item.cobro
         ? [

@@ -394,6 +394,7 @@ export type {
   Comprobante,
   CondicionesCobro,
   DatosPagos,
+  FilaMisPagos,
   DetallePeriodo,
   EstadoPeriodo,
   EventoPeriodo,
