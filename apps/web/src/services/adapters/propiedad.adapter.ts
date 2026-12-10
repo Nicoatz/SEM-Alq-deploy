@@ -592,9 +592,9 @@ export function inmuebleDetalleToPropiedadDetalle(dto: InmuebleDetalleResponse):
  * - `hasOpenClaims`: `posee_reclamos_no_resueltos` (desde el 29/09). El back
  *   no manda la cantidad, así que `openClaims` es `null` (la columna dice
  *   "Con reclamos").
- * - `paymentStatus`, `paymentDueDate`, `daysOverdue`: no existen todavía
- *   (módulo de cobros). Se muestran vacíos ("—"). TODO(backend): sumarlos a
- *   `/mis-alquileres` cuando exista ese módulo.
+ * - `paymentStatus`, `paymentDueDate`, `paymentPeriod`, `daysOverdue`: de
+ *   `contrato.pago` (desde el 10/12; lo calcula el back con los períodos de cobro, US-08). `null` si no
+ *   está alquilada o el contrato no tiene períodos empezados: se muestra "—".
  */
 export function misAlquileresItemToPropiedadLocador(item: MisAlquileresItem): PropiedadLocador {
   const type = propertyTypeFromDescripcion(item.tipo_inmueble)
@@ -624,9 +624,10 @@ export function misAlquileresItemToPropiedadLocador(item: MisAlquileresItem): Pr
     // (bloqueante del esquema, HANDOFF §7 US-05): solo es un contrato real si está alquilada.
     // TODO(backend): confirmar que `contrato.id` es el que va a abrir `GET /contratos/:id` (US-07).
     contractId: alquilada ? String(item.contrato.id) : null,
-    paymentStatus: null,
-    paymentDueDate: null,
-    daysOverdue: null,
+    paymentStatus: item.contrato.pago?.estado ?? null,
+    paymentDueDate: item.contrato.pago?.fecha_vencimiento ?? null,
+    paymentPeriod: item.contrato.pago?.periodo ?? null,
+    daysOverdue: item.contrato.pago?.dias_atraso ?? null,
     hasOpenClaims: item.posee_reclamos_no_resueltos,
     openClaims: null,
     adjustmentIndex,

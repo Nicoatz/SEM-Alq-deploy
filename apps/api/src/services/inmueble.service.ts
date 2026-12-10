@@ -22,13 +22,16 @@ import {
   contratoRepository,
 } from '../repositories/contrato.repository';
 import { lookupRepository } from '../repositories/lookup.repository';
+import { calcularPagoAlquiler } from './estado-pago-alquiler';
 import { mesesDeFrecuenciaAjuste } from './frecuencia-ajuste.validacion';
+import { fechaActualCalendario } from '../utils/fecha-calendario';
 import { validarNumeroEndpoint } from '../validation/numeros.validacion';
 
 export class InmuebleService {
   constructor(
     private inmRepo: IInmuebleRepository = inmuebleRepository,
-    private contRepo: IContratoRepository = contratoRepository
+    private contRepo: IContratoRepository = contratoRepository,
+    private readonly now: () => Date = () => new Date()
   ) {}
 
   async findAll(): Promise<InmuebleDTO[]> {
@@ -495,6 +498,13 @@ export class InmuebleService {
   ): Promise<MisAlquileresDTO[]> {
     const propiedades = await this.inmRepo.findMisAlquileresEnriched(idLocador, filtros);
 
+    // US-02: el estado del pago solo existe para las alquiladas. En las demás, `contrato` es la oferta.
+    const hoy = fechaActualCalendario(this.now()).toISOString().slice(0, 10);
+    const alquiladas = propiedades.filter(
+      ({ estado_alquiler }) => estado_alquiler === 'alquilado' || estado_alquiler === 'publicado/alquilado'
+    );
+    const periodos = await this.inmRepo.findPeriodosEmpezados(alquiladas.map(({ contrato }) => contrato.id), hoy);
+
     return propiedades.map(propiedad => {
       const contrato = propiedad.contrato as unknown as {
         fecha_inicio_contrato?: string | null;
@@ -507,6 +517,10 @@ export class InmuebleService {
           fecha_proximo_ajuste: this.calcularFechaProximoAjuste(
             contrato.fecha_inicio_contrato,
             contrato.frecuencia_ajuste
+          ),
+          pago: calcularPagoAlquiler(
+            periodos.filter(periodo => periodo.id_contrato === propiedad.contrato.id),
+            hoy
           )
         }
       };

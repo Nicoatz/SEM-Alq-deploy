@@ -10,10 +10,12 @@ import {
   InmueblesDisponiblesResultadoDTO,
   UpdateInmuebleDTO,
   MisAlquileresDTO,
+  PeriodoPagoDTO,
   ResumenMisAlquileresLocadorDTO,
   TipoGarantiaItemDTO,
 } from '../dtos';
 import { getSupabaseAdmin } from '../config/supabase';
+import { fetchAllPages } from './cobro-consulta.repository';
 import { getGarantiasExigidasByInmuebleId } from './garantia.helper';
 
 export interface InmuebleDisponibleRepositoryDTO extends InmuebleDTO {
@@ -65,6 +67,7 @@ export interface IInmuebleRepository {
     activa: boolean
   ): Promise<{ success: boolean; statusCode: number; message: string }>;
   findMisAlquileresEnriched(locadorId: number, filtros?: FiltrosMisAlquileresDTO): Promise<MisAlquileresDTO[]>;
+  findPeriodosEmpezados(idsContrato: number[], hoy: string): Promise<PeriodoPagoDTO[]>;
 }
 
 export class InmuebleRepository implements IInmuebleRepository {
@@ -517,6 +520,24 @@ async eliminarLogicamente(
     if (error) throw error;
     const rows = (data ?? []) as unknown as Array<{ payload: MisAlquileresDTO }>;
     return rows.map(row => row.payload).filter(Boolean);
+  }
+
+  /** US-02: períodos de cobro de esos contratos que ya empezaron (los futuros no cuentan). */
+  async findPeriodosEmpezados(idsContrato: number[], hoy: string): Promise<PeriodoPagoDTO[]> {
+    if (idsContrato.length === 0) return [];
+
+    return fetchAllPages(async (from, to) => {
+      const { data, error } = await getSupabaseAdmin()
+        .from('periodo_cobro')
+        .select('id_contrato, fecha_inicio, fecha_vencimiento, estado')
+        .in('id_contrato', idsContrato)
+        .lte('fecha_inicio', hoy)
+        .order('id', { ascending: true })
+        .range(from, to);
+
+      if (error) throw error;
+      return (data ?? []) as PeriodoPagoDTO[];
+    });
   }
 
   async getResumenMisAlquileres(locadorId: number): Promise<ResumenMisAlquileresLocadorDTO> {

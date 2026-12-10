@@ -2,6 +2,8 @@
  * Shared Types for RentAR (Alineado con US-01)
  */
 
+import type { EstadoPago } from './propiedad';
+
 export interface Rol {
   id: number;
   descripcion: string;
@@ -224,6 +226,20 @@ export interface CreateInmuebleCompletoPayload {
   condiciones_contrato: CreateContratoCondicionesPayload;
 }
 
+/** US-02: estado del pago de una propiedad alquilada. Lo calcula el back con los períodos de cobro (US-08). */
+export interface PagoAlquiler {
+  estado: EstadoPago;
+  /**
+   * Mes (`AAAA-MM`) en que empieza el período que define el estado: el más viejo sin pagar o, al día,
+   * el último cobrado. El vencimiento puede caer en el mes siguiente.
+   */
+  periodo: string;
+  /** Vencimiento de ese mismo período. */
+  fecha_vencimiento: string;
+  /** Días desde el vencimiento; solo si está `retrasada`. */
+  dias_atraso: number | null;
+}
+
 /**
  * Item para la vista "Mis Propiedades / Mis Alquileres" del Locador
  */
@@ -270,6 +286,8 @@ export interface MisAlquileresItem {
     interes_por_dia?: number | null;
     dias_gracia?: number | null;
     medios_pago: string[];
+    /** `null` si la propiedad no está alquilada o su contrato todavía no tiene períodos empezados. */
+    pago?: PagoAlquiler | null;
   };
 }
 

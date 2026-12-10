@@ -159,6 +159,8 @@ export interface EstadoPagoCalculado {
 
 /** El cobro del mes de una propiedad, de `periodos.mock.ts`. */
 export interface CobroDelMes {
+  /** Mes ("AAAA-MM") en que empieza el período. */
+  period: string
   /** Fecha ISO de vencimiento. */
   dueDate: string
   /** Fecha ISO del pago; `null` = sin pagar. */
@@ -212,6 +214,7 @@ export function propiedadMockToLocador(propiedad: PropiedadMock, { cobro, openCl
     contractId: rental?.contractId ?? null,
     paymentStatus: pago?.status ?? null,
     paymentDueDate: rental && cobro ? cobro.dueDate : null,
+    paymentPeriod: rental && cobro ? cobro.period : null,
     daysOverdue: pago?.daysOverdue ?? null,
     hasOpenClaims: openClaims > 0,
     openClaims,

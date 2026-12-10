@@ -83,6 +83,8 @@ function Estado({ propiedad }: { propiedad: PropiedadLocador }) {
 /**
  * Estado del alquiler (US-02: "al día, con pago pendiente, retrasada"), con
  * el estilo del diseño: "Retrasada · 19 días". Sin contrato no aplica: raya.
+ * "Diciembre cobrado" usa el mes en que empieza el período, no el del
+ * vencimiento, que puede caer en el mes siguiente.
  */
 export function EstadoAlquiler({ propiedad }: { propiedad: PropiedadLocador }) {
   if (!propiedad.tenantName || !propiedad.paymentStatus) return <span className={styles.muted}>—</span>
@@ -108,7 +110,7 @@ export function EstadoAlquiler({ propiedad }: { propiedad: PropiedadLocador }) {
       <span className={`${styles.chip} ${styles.chipGreen}`} data-testid="mis-propiedades-pago">
         Al día
       </span>
-      {propiedad.paymentDueDate && <span className={styles.subText}>{capitalizar(nombreMes(propiedad.paymentDueDate))} cobrado</span>}
+      {propiedad.paymentPeriod && <span className={styles.subText}>{capitalizar(nombreMes(propiedad.paymentPeriod))} cobrado</span>}
     </span>
   )
 }

@@ -125,7 +125,8 @@ const PERIODO_SELECT = `
 
 const PAGE_SIZE = 500;
 
-async function fetchAllPages<T>(loadPage: (from: number, to: number) => Promise<T[]>): Promise<T[]> {
+/** Trae todas las filas de una consulta: Supabase corta en 1000 por pedido, sin avisar. */
+export async function fetchAllPages<T>(loadPage: (from: number, to: number) => Promise<T[]>): Promise<T[]> {
   const rows: T[] = [];
   let from = 0;
 

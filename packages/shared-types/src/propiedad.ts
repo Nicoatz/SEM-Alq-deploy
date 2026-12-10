@@ -249,6 +249,11 @@ export interface PropiedadLocador {
   paymentStatus: EstadoPago | null
   /** Vencimiento (fecha ISO) del período actual; solo para alquiladas. */
   paymentDueDate: string | null
+  /**
+   * Mes ("AAAA-MM") en que empieza ese período; solo para alquiladas. No se
+   * deduce del vencimiento: puede caer en el mes siguiente (US-08).
+   */
+  paymentPeriod: string | null
   /** Días de atraso; solo si `paymentStatus` es `retrasada`. */
   daysOverdue: number | null
   /** Si tiene reclamos sin resolver (US-02: "si posee reclamos no resueltos"). */
