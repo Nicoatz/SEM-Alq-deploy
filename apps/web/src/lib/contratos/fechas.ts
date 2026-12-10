@@ -19,9 +19,15 @@ export function textoCadaMeses(meses: PeriodicidadAjuste): string {
   return meses === 1 ? 'cada mes' : `cada ${meses} meses`
 }
 
-/** US-05: el plazo de vencimiento, igual en todas las pantallas: "Vence a los 10 días de cada período". */
+/**
+ * US-05: el plazo de vencimiento, igual en todas las pantallas: "10 días desde el inicio de cada período".
+ * NOTA: no se muestra un día fijo ("vence el 25 de cada mes"): desde el 10/12 (back
+ * fe7d158) el período arranca el día de inicio del contrato, y con inicio el 26 y
+ * plazo de 10 días vence el 5, el 6 o el 8 según el mes. "Vence a los 15 días"
+ * se leía como "el día 15".
+ */
 export function textoPlazo(dias: number): string {
-  return `Vence a los ${dias} ${dias === 1 ? 'día' : 'días'} de cada período`
+  return `${dias} ${dias === 1 ? 'día' : 'días'} desde el inicio de cada período`
 }
 
 /** Formato ISO de las fechas del contrato. */

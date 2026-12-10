@@ -16,6 +16,7 @@
  * TODO(db): son filas de `periodo_cobro` y `cobro`.
  */
 import type { MedioCobro } from '@rentar/shared-types'
+import dayjs from 'dayjs'
 
 /** Un período de un contrato. El estado se calcula contra hoy. */
 export interface PeriodoMock {
@@ -28,8 +29,15 @@ export interface PeriodoMock {
   amount: number
   /** Plazo de vencimiento, si no está en {@link PLAZO_POR_CONTRATO}. */
   termDays?: number
-  /** Fecha ISO de inicio, si no es el primero del mes (primer período de un contrato). */
+  /** Fecha ISO de inicio, si no es el primero del mes (los contratos firmados en el navegador). */
   startDate?: string
+  /** Fecha ISO de fin, si no es el último día del mes (los contratos firmados en el navegador). */
+  endDate?: string
+  /**
+   * Fecha ISO en que firmaron todos, si cae dentro del período ya empezado: el
+   * plazo se cuenta desde ahí (como el back, fe7d158).
+   */
+  signedAt?: string
 }
 
 /** Un cobro registrado. El id es el número del comprobante (US-10). */
@@ -92,39 +100,48 @@ export const periodos: PeriodoMock[] = [
 
 /**
  * Períodos de un contrato que queda vigente en el navegador: el equivalente mock
- * del trigger `generar_periodos_contrato`. Uno por mes, del inicio al fin. El
- * primero arranca el día de inicio del contrato; los demás, el primero del mes.
+ * del trigger `generar_periodos_contrato`, con la regla del back desde el 10/12
+ * (fe7d158, migración `20261210000000`): uno por mes de duración, todos por el
+ * alquiler completo, contados desde el día de inicio del contrato. `period` es
+ * el mes en que empieza. Si el día no existe en un mes, se usa el último.
  *
- * @example
- * periodosDeContrato({ contractId: 'CT-2026-0208', propertyId: 'prop-x', amount: 300000, termDays: 10, inicio: '2026-09-23', fin: '2026-11-22' })
- * // → PER-0208-2026-09 (desde el 23/09), PER-0208-2026-10 y PER-0208-2026-11
+ * Casos verificados:
+ * - Inicio 23/09/2026, 2 meses → 23/09 al 22/10 y 23/10 al 22/11.
+ * - Inicio 31/01/2027, 3 meses → 31/01 al 27/02, 28/02 al 30/03 y 31/03 al 30/04.
+ *
+ * @param firmadoEl Fecha y hora ISO en que firmaron todos: si cae dentro de un
+ *   período ya empezado, ese período vence `termDays` después de la firma.
  */
-export function periodosDeContrato({ contractId, propertyId, amount, termDays, inicio, fin }: {
+export function periodosDeContrato({ contractId, propertyId, amount, termDays, inicio, fin, meses, firmadoEl }: {
   contractId: string
   propertyId: string
   amount: number
   termDays: number
   inicio: string
   fin: string
+  meses: number
+  firmadoEl?: string | null
 }): PeriodoMock[] {
-  const periodos: PeriodoMock[] = []
-  let [anio = 0, mes = 1] = inicio.split('-').map(Number)
-  const ultimo = fin.slice(0, 7)
-  for (;;) {
-    const period = `${anio}-${String(mes).padStart(2, '0')}`
-    if (period > ultimo) return periodos
-    periodos.push({
+  const firma = firmadoEl?.slice(0, 10)
+  return Array.from({ length: meses }, (_, k) => {
+    // Se suma siempre desde el inicio original: un contrato del 31 pasa por el 28/02 y vuelve al 31/03.
+    const desde = dayjs(inicio).add(k, 'month')
+    const hasta = k === meses - 1 ? dayjs(fin) : dayjs(inicio).add(k + 1, 'month').subtract(1, 'day')
+    const startDate = desde.format('YYYY-MM-DD')
+    const endDate = hasta.format('YYYY-MM-DD')
+    const period = desde.format('YYYY-MM')
+    return {
       id: idDePeriodo(contractId, period),
       contractId,
       propertyId,
       period,
       amount,
       termDays,
-      startDate: period === inicio.slice(0, 7) ? inicio : undefined,
-    })
-    mes = mes === 12 ? 1 : mes + 1
-    if (mes === 1) anio += 1
-  }
+      startDate,
+      endDate,
+      signedAt: firma && firma > startDate && firma <= endDate ? firma : undefined,
+    }
+  })
 }
 
 const NICOLAS = 'Nicolás Arrieta'

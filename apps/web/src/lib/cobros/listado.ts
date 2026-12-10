@@ -12,6 +12,7 @@
  * Quién lo usa: `services/cobros.service.ts`.
  */
 import type { FiltrosCobros, ListadoCobros, PeriodoFila } from '@rentar/shared-types'
+import { mesDeVencimiento } from './mesDeVencimiento'
 import { ordenarPeriodos } from './orden'
 
 /**
@@ -22,6 +23,9 @@ import { ordenarPeriodos } from './orden'
  *   viene no es lo mismo que no tener contratos.
  * - Las cantidades de cada estado respetan la propiedad y el mes, no el estado.
  * - Los indicadores son del mes elegido; sin mes, del mes de hoy (US-09).
+ * - El mes de un período (filtro, indicadores y opciones) es el de su
+ *   vencimiento ({@link mesDeVencimiento}), igual que en el panel: desde el
+ *   10/12 un período puede empezar en un mes y vencer en el siguiente.
  * - Una propiedad que no está en la lista se ignora, como un filtro desconocido.
  *
  * @param hoyIso Fecha de hoy, `AAAA-MM-DD`.
@@ -35,13 +39,13 @@ export function armarListado(periodos: readonly PeriodoFila[], filtros: FiltrosC
   const propiedad = filtros.propiedad && nombres.has(filtros.propiedad) ? filtros.propiedad : null
 
   const dePropiedad = vigentes.filter((periodo) => !propiedad || periodo.propiedadId === propiedad)
-  const delFiltro = dePropiedad.filter((periodo) => !filtros.mes || periodo.periodo === filtros.mes)
+  const delFiltro = dePropiedad.filter((periodo) => !filtros.mes || mesDeVencimiento(periodo) === filtros.mes)
   const contar = (estado: PeriodoFila['estado']) => delFiltro.filter((periodo) => periodo.estado === estado).length
 
   const mes = filtros.mes ?? hoyIso.slice(0, 7)
   const sumar = (estado: PeriodoFila['estado']) =>
     dePropiedad
-      .filter((periodo) => periodo.periodo === mes && periodo.estado === estado)
+      .filter((periodo) => mesDeVencimiento(periodo) === mes && periodo.estado === estado)
       .reduce((total, periodo) => total + periodo.monto, 0)
 
   return {
@@ -56,6 +60,6 @@ export function armarListado(periodos: readonly PeriodoFila[], filtros: FiltrosC
     },
     indicadores: { mes, cobrado: sumar('pagado'), vencido: sumar('vencido') },
     propiedades,
-    meses: [...new Set(vigentes.map((periodo) => periodo.periodo))].sort().reverse(),
+    meses: [...new Set(vigentes.map(mesDeVencimiento))].sort().reverse(),
   }
 }
