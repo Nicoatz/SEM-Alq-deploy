@@ -65,7 +65,7 @@ Cambios de la tanda 3 (búsqueda, US-34), también **pendientes de subir** al fi
   `search-sidebar-` o `search-drawer-` según la variante. Sin "Dúplex" (no existe en el sistema).
   `SearchFilters` (la barra horizontal) no cambió.
 - `PropertyCard`: prop `layout="busqueda"` (componente interno `PropertyCardBusqueda`) con la
-  tarjeta de /buscar: precio en dorado "por mes", expensas, dirección aproximada, "barrio · título",
+  tarjeta de /buscar: precio en dorado "por mes", expensas, dirección (calle y altura desde el 10/12), "barrio · título",
   descripción en 2 líneas y disponibilidad (estas dos las pide US-34, no el diseño), chips y carrusel
   si hay más de una foto. Link "estirado" para que las flechas del carrusel sean botones válidos.
   `adjustmentIndex` acepta `null` (sin badge). La API anterior no cambió.
@@ -951,3 +951,12 @@ su tarjeta al catálogo y al bundle de `/design-sync`.
   quien lo contiene (`apps/web/src/components/buscar/Buscar.module.css`, `.sidebar`: columna flex con
   `max-height` = ventana menos Header). La variante `drawer` no cambia (el pie es el del Drawer).
   Sin cambios de API ni de `data-testid`. Consultar con el PO antes de subirlo con `/design-sync`.
+
+## Sin dirección aproximada (10/12/2026), sin subir
+
+- El front dejó de redondear la altura ("Rondeau al 400"): las tarjetas de `/buscar` y la landing muestran
+  calle y altura ("Rondeau 480") y el detalle, la dirección con el piso, con o sin sesión (US-41). Era solo
+  cosmético (el back manda la altura sin token) y confundía. En `@rentar/ui` solo cambian comentarios de
+  `PropertyCardBusqueda` (la prop `address` no cambia); el preview de `PropertyCard` usa "Rondeau 480". Los
+  templates de Claude Design ("Búsqueda de propiedades", "Detalle de propiedad", "Flujo de solicitudes")
+  todavía muestran "Rondeau al 400" y el texto "Mostramos la cuadra…": actualizarlos al sincronizar.

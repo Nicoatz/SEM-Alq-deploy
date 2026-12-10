@@ -82,11 +82,9 @@ export interface PropiedadResumen {
   /** Título de la publicación, ej. "Monoambiente luminoso a metros de Plaza España". */
   title: string
   /**
-   * Dirección APROXIMADA, ej. "Rondeau al 400" (US-34: dirección visible).
-   * NOTA: decisión de privacidad del diseño: en la zona pública nunca se
-   * muestra la altura exacta ni el piso; se redondea al centenar. La
-   * dirección exacta la ve solo el locador y, más adelante, quien firma el
-   * contrato.
+   * Calle y altura, ej. "Rondeau 480" (US-34: dirección visible). El piso va
+   * aparte, en el detalle. NOTA: hasta el 10/12 era la aproximada ("Rondeau
+   * al 400"); se sacó porque el back ya manda la altura y confundía.
    */
   address: string
   province: string
@@ -169,11 +167,8 @@ export interface CondicionesContrato {
  * características, descripción, fotos y disponibilidad) y suma lo que solo
  * muestra el detalle.
  *
- * NOTA de privacidad (decisión del PO con la US-35 actualizada): con
- * sesión, `address` es la EXACTA y `floor` trae el piso; sin sesión, la
- * aproximada de la tarjeta de `/buscar` ("Rondeau al 400", ver
- * `services/adapters/direccion.ts`) y `floor` en `null`. `addressPrecision`
- * dice cuál vino.
+ * `address` es la dirección con el piso ("Rondeau 480, PB"), con o sin sesión
+ * (US-41; desde el 10/12, ver `services/adapters/direccion.ts`).
  *
  * Adaptadores: `propiedad.adapter.ts#inmuebleDetalleToPropiedadDetalle`
  * (rama real, `GET /inmuebles/disponibles/:id`) y
@@ -198,9 +193,7 @@ export interface PropiedadDetalle extends Omit<PropiedadResumen, 'priceMonthly' 
   conditions: CondicionesContrato | null
   /** `null` si no se conocen: la sección "Cómo se paga" no se muestra. */
   paymentMethods: MedioPagoConRecargo[] | null
-  /** Si `address` es la exacta (con sesión) o la aproximada (visitante sin sesión). */
-  addressPrecision: 'exacta' | 'aproximada'
-  /** Piso y depto ("7° B", "PB"); solo con sesión. `null` sin sesión o si no tiene. */
+  /** Piso y depto ("7° B", "PB"); `null` si no tiene. */
   floor: string | null
   /**
    * Garantías que exige el locador (SCRUM-256). Si exige alguna, el

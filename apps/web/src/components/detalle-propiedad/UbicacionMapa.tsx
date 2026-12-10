@@ -3,16 +3,14 @@
  * propiedad (`/propiedad/[id]`): un Google Maps embebido (iframe, sin API
  * key) y el link "Ver ubicación en Google Maps" que abre la misma búsqueda.
  *
- * Cubre: US-41 Consultar detalle de propiedad (numeración de Jira) y la
- * privacidad de la US-35 actualizada (decisión del PO): con sesión, la
- * dirección exacta; sin sesión, la aproximada ("Rondeau al 400").
+ * Cubre: US-41 Consultar detalle de propiedad (numeración de Jira): la
+ * dirección con altura, con o sin sesión (desde el 10/12 no hay aproximada).
  * Datos: los recibe por props de `PropiedadDetalle` (`address`,
- * `addressPrecision`, `neighborhoodName`, `city`, `province`).
+ * `neighborhoodName`, `city`, `province`).
  * Quién lo usa: `DetallePropiedad.tsx`.
  *
  * NOTA: el mapa nunca muestra más que el texto de la pantalla. La búsqueda
- * se arma con `address` tal cual llega del adaptador (que ya es la
- * aproximada sin sesión), sin piso ni depto, más barrio, ciudad y provincia.
+ * se arma con `address` sin piso ni depto, más barrio, ciudad y provincia.
  * NOTA: el barrio entra siempre que exista, porque desambigua calles que se
  * repiten en la provincia: sin barrio, "Laprida 340, Córdoba" cae en otra
  * localidad a ~17 km del centro. La ciudad va como "Córdoba Capital" (no
@@ -23,8 +21,7 @@
  * no coincide, Google se aleja de la cuadra: el inmueble 9 de la base
  * (Laprida 450, cargado en Güemes; Google lo ubica en Nueva Córdoba) queda
  * con zoom 13–14 en vez de 15.
- * TODO(backend): que el back mande lat/lng del inmueble (redondeadas a la
- * cuadra sin sesión, igual que la dirección aproximada) y el mapa use
+ * TODO(backend): que el back mande lat/lng del inmueble y el mapa use
  * coordenadas (`?q=<lat>,<lng>`) en lugar de texto: así no depende de cómo
  * Google interprete la dirección ni de que el barrio esté bien cargado.
  * NOTA: es el embed público de Google (`?output=embed`), sin API key ni
@@ -32,14 +29,12 @@
  * permitir `frame-src https://www.google.com`.
  */
 import { EnvironmentOutlined } from '@ant-design/icons'
-import type { PropiedadDetalle } from '@rentar/shared-types'
 import styles from './UbicacionMapa.module.css'
 
 /** Props de {@link UbicacionMapa}. */
 export interface UbicacionMapaProps {
-  /** Dirección que muestra la pantalla: exacta ("Rondeau 480, PB") o aproximada ("Rondeau al 400"). */
+  /** Dirección que muestra la pantalla ("Rondeau 480, PB"). */
   address: string
-  addressPrecision: PropiedadDetalle['addressPrecision']
   neighborhoodName: string
   city: string
   province: string
@@ -48,21 +43,11 @@ export interface UbicacionMapaProps {
 // ─── Texto de búsqueda ───
 
 /**
- * La calle y altura que se le pasa a Google, según la precisión.
- * - Exacta: sin piso ni depto ("Obispo Trejo 1250, 7° B" → "Obispo Trejo
- *   1250"): Google no los entiende y no suman ubicación.
- * - Aproximada: "Rondeau al 400" → "Rondeau 400" (la cuadra que ya dice la
- *   pantalla, en un formato que Google encuentra) y "Calle (primera
- *   cuadra)" → "Calle". Nunca se agrega la altura real.
+ * La calle y altura que se le pasa a Google, sin piso ni depto ("Obispo Trejo
+ * 1250, 7° B" → "Obispo Trejo 1250"): Google no los entiende y no suman ubicación.
  */
-function calleParaBusqueda(address: string, precision: UbicacionMapaProps['addressPrecision']): string {
-  const texto = address.trim()
-  if (!texto) return ''
-  if (precision === 'exacta') return texto.split(',')[0]?.trim() ?? ''
-  return texto
-    .replace(/\s*\(primera cuadra\)\s*$/i, '')
-    .replace(/\s+al\s+(\d+)\s*$/i, ' $1')
-    .trim()
+function calleParaBusqueda(address: string): string {
+  return address.trim().split(',')[0]?.trim() ?? ''
 }
 
 /**
@@ -82,8 +67,8 @@ function ciudadParaBusqueda(city: string, province: string): string {
  * dirección, barrio + ciudad ("Güemes, Córdoba Capital, Córdoba,
  * Argentina"). El iframe y el link usan este mismo texto.
  */
-export function textoBusquedaMapa({ address, addressPrecision, neighborhoodName, city, province }: UbicacionMapaProps): string {
-  return [calleParaBusqueda(address, addressPrecision), neighborhoodName, ciudadParaBusqueda(city, province), province, 'Argentina']
+export function textoBusquedaMapa({ address, neighborhoodName, city, province }: UbicacionMapaProps): string {
+  return [calleParaBusqueda(address), neighborhoodName, ciudadParaBusqueda(city, province), province, 'Argentina']
     .map((parte) => parte?.trim())
     .filter(Boolean)
     .join(', ')
@@ -95,10 +80,10 @@ export function textoBusquedaMapa({ address, addressPrecision, neighborhoodName,
 export function UbicacionMapa(props: UbicacionMapaProps) {
   const busqueda = textoBusquedaMapa(props)
   const q = encodeURIComponent(busqueda)
-  const zona = [calleParaBusqueda(props.address, props.addressPrecision), props.neighborhoodName, props.city]
+  const zona = [calleParaBusqueda(props.address), props.neighborhoodName, props.city]
     .filter(Boolean)
     .join(', ')
-  const titulo = props.addressPrecision === 'exacta' ? `Ubicación: ${zona}` : `Ubicación aproximada: ${zona}`
+  const titulo = `Ubicación: ${zona}`
 
   return (
     <div className={styles.root}>

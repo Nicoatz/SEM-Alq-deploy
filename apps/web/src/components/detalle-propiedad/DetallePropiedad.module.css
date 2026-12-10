@@ -209,14 +209,6 @@
   color: var(--rentar-color-text-primary);
 }
 
-/* ─── Ubicación: nota debajo del mapa (el mapa está en UbicacionMapa) ─ */
-
-.mapNote {
-  margin: 0;
-  font-size: 0.875rem;
-  color: var(--rentar-color-text-tertiary);
-}
-
 /* ─── Tarjeta del dueño: condiciones y medios de pago ─────────────── */
 
 .payments {

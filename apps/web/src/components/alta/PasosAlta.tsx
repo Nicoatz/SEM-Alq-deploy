@@ -62,7 +62,7 @@ import {
   reglasTipo,
   type AltaValues,
 } from '@/lib/validation/propiedad.rules'
-import { formatApproxAddress, formatFloorUnit } from '@/services/adapters/direccion'
+import { formatExactAddress, formatFloorUnit } from '@/services/adapters/direccion'
 import { seVeEnBusqueda, tituloDePropiedadNueva } from '@/services/adapters/propiedad.adapter'
 import { hoy } from '@/lib/utils/fechas'
 import { CaracteristicasField, GarantiasField, IndiceField, MediosPagoField, Stepper } from './CamposAlta'
@@ -98,7 +98,7 @@ export function PasoUbicacion() {
 
       <FormSection
         title="¿Dónde queda?"
-        description="La dirección exacta la ves solo vos. En la búsqueda se muestra la calle y la cuadra, nunca la altura ni el piso."
+        description="En la búsqueda se ven la calle y la altura; en la publicación, también el piso."
       >
         <div className={styles.gridAddress}>
           <Form.Item name="street" label="Calle" rules={reglasCalle}>
@@ -502,8 +502,7 @@ interface PasoRevisionProps {
 
 /**
  * Alta · 05: lo que cargó, con "Editar" por sección, y la tarjeta tal como
- * se va a ver en `/buscar` (la misma `PropertyCard`, con la dirección
- * aproximada de la zona pública).
+ * se va a ver en `/buscar` (la misma `PropertyCard`, con calle y altura).
  */
 export function PasoRevision({ valores, onEditar }: PasoRevisionProps) {
   // En móvil, las características en una columna (en dos no entran).
@@ -617,8 +616,8 @@ export function PasoRevision({ valores, onEditar }: PasoRevisionProps) {
               adjustmentIndex={valores.adjustmentIndex ?? null}
               imageSrc={principal?.src ?? '/placeholder-propiedad.svg'}
               photoSrcs={fotosOrdenadas.map((foto) => foto.src)}
-              // Zona pública: dirección aproximada (ver la NOTA de privacidad en direccion.ts).
-              address={valores.street && valores.streetNumber ? formatApproxAddress(valores.street, valores.streetNumber) : undefined}
+              // Como en la tarjeta de `/buscar`: calle y altura, sin piso (ver la NOTA de direccion.ts).
+              address={valores.street && valores.streetNumber ? formatExactAddress(valores.street, valores.streetNumber) : undefined}
               description={valores.description}
               availableFrom={valores.availableFrom ?? null}
               characteristicLabel={valores.characteristics[0] ? characteristicShortLabel[valores.characteristics[0]] : undefined}
@@ -637,7 +636,6 @@ export function PasoRevision({ valores, onEditar }: PasoRevisionProps) {
             ) : (
               <li>Queda guardada en Mis propiedades como {estadoTexto.toLowerCase()}, sin aparecer en la búsqueda.</li>
             )}
-            <li>La dirección exacta la ves solo vos: en la búsqueda se muestra la calle y la cuadra.</li>
             <li>El precio y el índice se copian al contrato cuando aceptes a un inquilino.</li>
           </ul>
         </section>
