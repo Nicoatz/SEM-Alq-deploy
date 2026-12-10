@@ -225,7 +225,7 @@ export async function getPeriodo(id: string): Promise<DetallePeriodo> {
     const delLocador = (await historialCompleto().catch(() => [])).find(esEste)
     if (delLocador) return detalleDeResumen(delLocador)
     const pagos = await pagosLocatario().catch(() => null)
-    const delLocatario = pagos ? [...pagos.items, ...(pagos.proximo ? [pagos.proximo] : [])].find(esEste) : undefined
+    const delLocatario = pagos ? [...pagos.items, ...pagos.noPagados, ...(pagos.proximo ? [pagos.proximo] : [])].find(esEste) : undefined
     if (delLocatario) return detalleDeResumen(delLocatario, true)
     throw new ServiceError('server', COBRO_NO_DISPONIBLE_MESSAGE)
   }
@@ -245,13 +245,22 @@ export async function urlAdjuntoDeCobro(periodoId: string, cobroId: string): Pro
 
 // ─── Locatario ────────────────────────────────────────────────────────
 
-/** `GET /cobros-locatario` completo: sin `anio`, porque también filtraría `proximo_periodo`. */
-async function pagosLocatario(): Promise<{ items: PagoLocatarioResponse[]; proximo: PeriodoCobroResumenResponse | null }> {
+/**
+ * `GET /cobros-locatario` completo: sin `anio`, porque también filtraría `proximo_periodo`.
+ * `periodos_no_pagados` llega entero en cada página: se toma una sola vez, de la primera.
+ */
+async function pagosLocatario(): Promise<{
+  items: PagoLocatarioResponse[]
+  proximo: PeriodoCobroResumenResponse | null
+  noPagados: PeriodoCobroResumenResponse[]
+}> {
   const items: PagoLocatarioResponse[] = []
+  let noPagados: PeriodoCobroResumenResponse[] | null = null
   for (let page = 1; ; page += 1) {
     const respuesta = await apiRequest<PagosLocatarioResponse>('/cobros-locatario', { query: { page, limit: LIMITE_POR_PAGINA } })
     items.push(...respuesta.items)
-    if (respuesta.items.length === 0 || items.length >= respuesta.total) return { items, proximo: respuesta.proximo_periodo }
+    noPagados ??= respuesta.periodos_no_pagados ?? []
+    if (respuesta.items.length === 0 || items.length >= respuesta.total) return { items, proximo: respuesta.proximo_periodo, noPagados }
   }
 }
 
@@ -262,8 +271,9 @@ async function datosPagos(): Promise<DatosPagos> {
     return datosPagosMock(requireSessionUserId(), hoyIso())
   }
   try {
-    const { items, proximo } = await pagosLocatario()
-    return { pendientes: proximo ? [pendienteDeDto(proximo)] : [], pagos: items.map(pagoDeDto) }
+    const { items, proximo, noPagados } = await pagosLocatario()
+    // `proximo_periodo` queda para el bloque de arriba; los no pagados van al historial (7e25426).
+    return { pendientes: proximo ? [pendienteDeDto(proximo)] : [], noPagados: noPagados.map(pendienteDeDto), pagos: items.map(pagoDeDto) }
   } catch (error) {
     throw errorDePagos(error)
   }

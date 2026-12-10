@@ -1165,6 +1165,13 @@ export interface PagoLocatarioResponse extends PeriodoCobroResumenResponse {
  */
 export interface PagosLocatarioResponse {
   proximo_periodo: PeriodoCobroResumenResponse | null
+  /**
+   * Todos los pendientes y vencidos, sin paginar: llega igual en cada página
+   * (back 7e25426, rama `cobros_pendientes`). Opcional mientras ese back no
+   * esté en `develop`.
+   */
+  periodos_no_pagados?: PeriodoCobroResumenResponse[]
+  total_periodos_no_pagados?: number
   items: PagoLocatarioResponse[]
   total: number
   page: number

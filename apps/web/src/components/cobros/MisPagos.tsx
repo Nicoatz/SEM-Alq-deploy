@@ -9,6 +9,8 @@
  * - Indicadores del año: total pagado, pagos a término y recargos pagados.
  * - Historial del período más nuevo al más viejo, con período, monto, medio, fecha
  *   de pago, estado y comprobante. Con recargo, va aparte y con los días de atraso.
+ *   Desde el back 7e25426 también trae los períodos pendientes y vencidos, con su
+ *   estado real y el monto exigible; medio, fecha de pago y comprobante no aplican.
  * - Filtros por año, estado y medio, guardados en la URL.
  * - Con dos o más contratos, la propiedad es la primera columna.
  * US-11: el primer período después de un ajuste lleva la insignia del índice.
@@ -23,7 +25,7 @@ import { useCallback, useMemo, useState } from 'react'
 import { Button, Select, Skeleton } from 'antd'
 import Link from 'next/link'
 import { useRouter, useSearchParams } from 'next/navigation'
-import type { FiltroEstadoCobro, FiltrosPagos, MedioCobro, MisPagos as DatosMisPagos, PagoFila, PeriodoPendiente } from '@rentar/shared-types'
+import type { FilaMisPagos, FiltroEstadoCobro, FiltrosPagos, MedioCobro, MisPagos as DatosMisPagos, PagoFila, PeriodoPendiente } from '@rentar/shared-types'
 import { DataTable, EmptyState, formatARS, formatDate, formatPeriod, IndexBadge, MoneyAmount, PageHeader, StatCard, StatusTag, type DataTableColumn } from '@rentar/ui'
 import { PestaniasSolicitudes } from '@/components/solicitudes/PestaniasSolicitudes'
 import { ETIQUETA_MEDIO, OPCIONES_MEDIO } from '@/lib/cobros/medios'
@@ -57,6 +59,9 @@ function textoFechaPago(pago: PagoFila): string {
   if (pago.diasAtraso === 0) return fecha
   return `${fecha} · +${pago.diasAtraso === 1 ? '1 día' : `${pago.diasAtraso} días`}`
 }
+
+/** Lo que no aplica a un período sin pagar (medio, fecha de pago, comprobante). */
+const NO_APLICA = <span aria-label="No aplica">—</span>
 
 /** Un período pendiente o vencido, en el bloque de arriba. */
 function BloquePendiente({ item, conPropiedad }: { item: PeriodoPendiente; conPropiedad: boolean }) {
@@ -109,51 +114,68 @@ export function MisPagos() {
   }
 
   // ─── Render ───
-  const columnas: DataTableColumn<PagoFila>[] = [
+  const columnas: DataTableColumn<FilaMisPagos>[] = [
     ...(datos?.variasPropiedades
-      ? [{ key: 'propiedad', title: 'Propiedad', hideInCard: true, render: (pago: PagoFila) => <span className={styles.direccion}>{pago.propiedad}</span> }]
+      ? [{ key: 'propiedad', title: 'Propiedad', hideInCard: true, render: (fila: FilaMisPagos) => <span className={styles.direccion}>{fila.propiedad}</span> }]
       : []),
     {
       key: 'periodo',
       title: 'Período',
-      render: (pago) => (
+      render: (fila) => (
         <span className={styles.periodo}>
-          {nombreDeMes(pago.periodo)}
-          {pago.indiceAjuste && <IndexBadge index={pago.indiceAjuste} data-testid="mis-pagos-indice" />}
+          {nombreDeMes(fila.periodo)}
+          {fila.tipo === 'pago' && fila.indiceAjuste && <IndexBadge index={fila.indiceAjuste} data-testid="mis-pagos-indice" />}
         </span>
       ),
     },
     {
       key: 'monto',
       title: 'Monto',
-      render: (pago) => (
+      // En un impago, el monto exigible a hoy (alquiler + mora) y cuándo vence o venció.
+      render: (fila) => (
         <span className={styles.estado}>
-          <MoneyAmount amount={pago.monto} size="sm" />
-          {pago.recargo > 0 && (
+          <MoneyAmount amount={fila.monto} size="sm" />
+          {fila.recargo > 0 && (
             <span className={styles.secundario} data-testid="mis-pagos-recargo">
-              {formatARS(pago.recargo)} de recargo
+              {fila.tipo === 'impago' ? 'incluye ' : ''}
+              {formatARS(fila.recargo)} de recargo
+            </span>
+          )}
+          {fila.tipo === 'impago' && (
+            <span className={styles.secundario} data-testid="mis-pagos-vencimiento">
+              {fila.estado === 'vencido' ? 'Venció' : 'Vence'} el {formatDate(fila.vencimiento)}
             </span>
           )}
         </span>
       ),
     },
-    { key: 'medio', title: 'Medio', render: (pago) => ETIQUETA_MEDIO[pago.medio] },
-    { key: 'fecha', title: 'Fecha de pago', render: (pago) => <span data-testid="mis-pagos-fecha">{textoFechaPago(pago)}</span> },
-    { key: 'estado', title: 'Estado', render: () => <StatusTag domain="cobro" status="pagado" /> },
+    { key: 'medio', title: 'Medio', render: (fila) => (fila.tipo === 'pago' ? ETIQUETA_MEDIO[fila.medio] : NO_APLICA) },
+    {
+      key: 'fecha',
+      title: 'Fecha de pago',
+      render: (fila) => (fila.tipo === 'pago' ? <span data-testid="mis-pagos-fecha">{textoFechaPago(fila)}</span> : NO_APLICA),
+    },
+    {
+      key: 'estado',
+      title: 'Estado',
+      render: (fila) => <StatusTag domain="cobro" status={fila.tipo === 'pago' ? 'pagado' : fila.estado} data-testid={`mis-pagos-estado-${fila.tipo === 'pago' ? 'pagado' : fila.estado}`} />,
+    },
     {
       key: 'comprobante',
       title: 'Comprobante',
-      render: (pago) => (
-        <Link href={`${detalleHref(pago)}/comprobante`} onClick={(evento) => evento.stopPropagation()} data-testid="mis-pagos-comprobante">
-          {pago.numeroComprobante ?? 'Ver comprobante'}
-        </Link>
-      ),
+      render: (fila) =>
+        fila.tipo === 'pago' ? (
+          <Link href={`${detalleHref(fila)}/comprobante`} onClick={(evento) => evento.stopPropagation()} data-testid="mis-pagos-comprobante">
+            {fila.numeroComprobante ?? 'Ver comprobante'}
+          </Link>
+        ) : (
+          NO_APLICA
+        ),
     },
   ]
 
-  const vacio = datos !== null && datos.totalPagos === 0 && datos.pendientes.length === 0 && filtros.estado === 'todos'
+  const vacio = datos !== null && datos.totalPagos === 0 && datos.pendientes.length === 0 && datos.noPagados.length === 0 && filtros.estado === 'todos'
   const hayFiltros = urlDeFiltrosPagos(filtros) !== ''
-  const conHistorial = filtros.estado === 'todos' || filtros.estado === 'pagado'
 
   return (
     <div className={styles.page} data-testid="mis-pagos">
@@ -233,20 +255,20 @@ export function MisPagos() {
             </div>
           </div>
 
-          {conHistorial && datos.pagos.length > 0 && (
+          {datos.filas.length > 0 && (
             <DataTable
               columns={columnas}
-              data={datos.pagos}
-              rowKey={(pago) => pago.id}
+              data={datos.filas}
+              rowKey={(fila) => `${fila.tipo}-${fila.id}`}
               loading={carga.status === 'cargando'}
-              onRowClick={(pago) => router.push(detalleHref(pago))}
-              rowLabel={(pago) => `Ver el detalle de ${nombreDeMes(pago.periodo)}`}
-              cardHeader={(pago) => <span className={styles.direccion}>{pago.propiedad}</span>}
+              onRowClick={(fila) => router.push(detalleHref(fila))}
+              rowLabel={(fila) => `Ver el detalle de ${nombreDeMes(fila.periodo)}`}
+              cardHeader={(fila) => <span className={styles.direccion}>{fila.propiedad}</span>}
               data-testid="mis-pagos-tabla"
             />
           )}
 
-          {datos.pagos.length === 0 && datos.pendientes.length === 0 && (
+          {datos.filas.length === 0 && datos.pendientes.length === 0 && (
             <EmptyState
               title="No hay pagos con estos filtros"
               action={
