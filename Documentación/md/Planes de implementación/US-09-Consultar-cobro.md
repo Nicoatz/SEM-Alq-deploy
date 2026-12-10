@@ -28,7 +28,7 @@ US-09 es de solo lectura. No registra, edita ni elimina cobros. El registro manu
 
 ### Períodos y cobros
 
-1. Un período se identifica por contrato y mes calendario `YYYY-MM`.
+1. Un período se identifica por contrato y mes de inicio `YYYY-MM` (el del 26/12 al 25/01 es `2026-12`).
 2. Los estados de esta versión son `pendiente`, `vencido` y `pagado`.
 3. El estado visual `vencido` se determina comparando `fecha_vencimiento` con la fecha actual inyectada en el service. No se modifica la base solo por consultar.
 4. Un período pagado tiene un único cobro en el alcance actual de US-08. No se agregan pagos parciales ni anulaciones en US-09.

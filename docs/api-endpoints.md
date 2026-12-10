@@ -662,7 +662,8 @@ y `GET /contratos/:id` ya no se usan para US-27 (siguen propuestas para US-05 y 
 - `codigo`: se muestra tal cual. Hoy es `String(id)`; falta el formato `CT-AAAA-NNNN` de US-05.
 - `locador.telefono`: mismo criterio que el perfil (con código de país, E.164; sin él, tal cual).
 - `inmueble.foto_principal`: directo al bucket, como las tarjetas.
-- `fecha_proximo_vencimiento_pago` y `fecha_proximo_ajuste`: "Lo que viene" usa esas fechas y cuenta
+- `fecha_proximo_vencimiento_pago` (con el contrato vigente, sale de `periodo_cobro`: el primero sin pagar que
+  no venció) y `fecha_proximo_ajuste`: "Lo que viene" usa esas fechas y cuenta
   los días con el "hoy" del front. El monto del próximo ajuste se muestra "a definir". Sin índice (`indice_ajuste`
   en `null`), no se muestra la fecha del ajuste.
 - `fecha_ultimo_ajuste` + `monto_actual` (07/12, COB-01): "Lo que viene" dice "ajustado el dd/mm" y el

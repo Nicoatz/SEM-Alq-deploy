@@ -88,11 +88,20 @@ interface AjusteRelacionado {
   monto_nuevo: number;
 }
 
+/** US-08: lo que se necesita de un período de cobro para saber cuál es el próximo vencimiento. */
+interface PeriodoCobroRelacionado {
+  id_contrato: number;
+  fecha_vencimiento: string;
+  estado: 'pendiente' | 'vencido' | 'pagado';
+}
+
 export interface AlquilerLocatarioRecord {
   contrato: ContratoRelacionado;
   participantes: ParticipanteRelacionado[];
   fecha_ultimo_ajuste: string | null;
   monto_ultimo_ajuste: number | null;
+  /** Períodos de cobro, por vencimiento. Solo en el detalle; vacío si el contrato no está vigente. */
+  periodos_cobro?: PeriodoCobroRelacionado[];
   garantias_exigidas?: TipoGarantiaItemDTO[];
   garantias_pdf?: GarantiaPdfResponse[];
 }
@@ -222,7 +231,8 @@ export class AlquilerLocatarioRepository implements IAlquilerLocatarioRepository
     const [
       { data: participantesData, error: errorParticipantes },
       { data: ajustesData, error: errorAjustes },
-      { data: garantesData, error: errorGarantes }
+      { data: garantesData, error: errorGarantes },
+      { data: periodosData, error: errorPeriodos }
     ] = await Promise.all([
       getSupabaseAdmin()
         .from('contrato_x_usuario')
@@ -240,12 +250,18 @@ export class AlquilerLocatarioRepository implements IAlquilerLocatarioRepository
         .from('garante')
         .select('id, id_contrato, nombre, apellido, email, estado_firma, fecha_firma, fecha_rechazo, motivo_rechazo')
         .in('id_contrato', idsEncontrados)
-        .order('id')
+        .order('id'),
+      getSupabaseAdmin()
+        .from('periodo_cobro')
+        .select('id_contrato, fecha_vencimiento, estado')
+        .in('id_contrato', idsEncontrados)
+        .order('fecha_vencimiento', { ascending: true })
     ]);
 
     if (errorParticipantes) throw errorParticipantes;
     if (errorAjustes) throw errorAjustes;
     if (errorGarantes) throw errorGarantes;
+    if (errorPeriodos) throw errorPeriodos;
 
     const participantes = (participantesData ?? []) as unknown as Array<{
       id_contrato: number;
@@ -259,6 +275,7 @@ export class AlquilerLocatarioRepository implements IAlquilerLocatarioRepository
       motivo_rechazo: string | null;
       usuario: Relation<UsuarioRelacionado>;
     }>;
+    const periodos = (periodosData ?? []) as unknown as PeriodoCobroRelacionado[];
     const ajustes = (ajustesData ?? []) as unknown as AjusteRelacionado[];
     const ultimoAjustePorContrato = new Map<number, AjusteRelacionado>();
     for (const ajuste of ajustes) {
@@ -329,6 +346,7 @@ export class AlquilerLocatarioRepository implements IAlquilerLocatarioRepository
           monto_ultimo_ajuste: ultimoAjustePorContrato.has(contrato.id)
             ? Number(ultimoAjustePorContrato.get(contrato.id)?.monto_nuevo)
             : null,
+          periodos_cobro: periodos.filter(periodo => periodo.id_contrato === contrato.id),
           garantias_exigidas: garantiasExigidas,
           garantias_pdf: garantiasPdf
         };

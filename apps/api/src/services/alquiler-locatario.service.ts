@@ -10,6 +10,7 @@ import {
   alquilerLocatarioRepository,
   firstRelation
 } from '../repositories/alquiler-locatario.repository';
+import { fechaActualCalendario } from '../utils/fecha-calendario';
 import { ISincronizadorFirmas, sincronizadorFirmas } from './contrato-sincronizacion.service';
 
 const ESTADO_POR_ID: Record<number, EstadoContratoLocatarioDTO> = {
@@ -81,29 +82,65 @@ export function calcularFechaProximoAjuste(
   return asDateOnly(addMonthsClamped(baseDate, intervalMonths));
 }
 
+/**
+ * Próximo vencimiento de pago según las condiciones del contrato (US-27). Es la misma regla que
+ * `generar_periodos_contrato` (US-08): cada período empieza el día de inicio del contrato y vence
+ * `plazoDias` después.
+ *
+ * Los meses se suman siempre desde el inicio original: un contrato que empieza el 31 pasa por el
+ * 28/02 y vuelve al 31/03.
+ *
+ * @returns `null` si faltan datos o si ya no quedan vencimientos antes del fin del contrato.
+ */
 export function calcularFechaProximoVencimiento(
-  today: Date,
-  contractStartDate: string | null,
-  daysAfterAmountAvailable: number | null,
-  lastAdjustmentDate: string | null = null
+  hoy: Date,
+  fechaInicio: string | null,
+  fechaFin: string | null,
+  plazoDias: number | null
 ): string | null {
-  const startDate = parseDateOnly(contractStartDate);
-  if (!startDate || daysAfterAmountAvailable === null || daysAfterAmountAvailable <= 0) return null;
+  const inicio = parseDateOnly(fechaInicio);
+  const fin = parseDateOnly(fechaFin);
+  if (!inicio || !fin || plazoDias === null || plazoDias <= 0) return null;
 
-  const todayUtc = new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate()));
-  const firstDayOfCurrentPeriod = new Date(Date.UTC(todayUtc.getUTCFullYear(), todayUtc.getUTCMonth(), 1));
-  let availabilityDate = startDate > todayUtc
-    ? startDate
-    : startDate > firstDayOfCurrentPeriod
-      ? startDate
-      : firstDayOfCurrentPeriod;
-  const adjustmentDate = parseDateOnly(lastAdjustmentDate);
-  if (adjustmentDate && adjustmentDate > availabilityDate) {
-    availabilityDate = adjustmentDate;
+  for (let mes = 0; ; mes += 1) {
+    const inicioPeriodo = addMonthsClamped(inicio, mes);
+    if (inicioPeriodo >= fin) return null;
+    const vencimiento = new Date(inicioPeriodo);
+    vencimiento.setUTCDate(vencimiento.getUTCDate() + plazoDias);
+    if (vencimiento >= hoy) return asDateOnly(vencimiento);
   }
-  availabilityDate.setUTCDate(availabilityDate.getUTCDate() + daysAfterAmountAvailable);
+}
 
-  return asDateOnly(availabilityDate);
+/**
+ * Próximo vencimiento que se le muestra al locatario (US-27).
+ *
+ * Con el contrato vigente sale de los períodos de cobro (US-08), para que Mis alquileres y Mis pagos
+ * digan siempre lo mismo: es el primero sin pagar que todavía no venció. Un período vencido no
+ * aparece acá; lo muestra Mis pagos con su recargo.
+ *
+ * Sin períodos (pendiente de firma, o un contrato anterior a US-08) se calcula con las condiciones.
+ */
+function proximoVencimiento(
+  record: AlquilerLocatarioRecord,
+  estado: EstadoContratoLocatarioDTO,
+  hoy: Date
+): string | null {
+  if (estado === 'finalizado') return null;
+
+  const hoyIso = asDateOnly(hoy);
+  const periodos = record.periodos_cobro ?? [];
+  if (estado === 'vigente' && periodos.length > 0) {
+    return periodos
+      .filter(periodo => periodo.estado !== 'pagado' && periodo.fecha_vencimiento >= hoyIso)
+      .map(periodo => periodo.fecha_vencimiento)
+      .sort()[0] ?? null;
+  }
+
+  const { fecha_inicio_contrato: inicio, fecha_fin_contrato: fin, dias_para_vencimiento: plazo } = record.contrato;
+  // Pendiente de firma con el inicio ya pasado: el plazo va a correr desde que firmen todos. Lo más
+  // temprano que puede pasar es hoy.
+  const desde = estado === 'pendiente_firma' && inicio && inicio < hoyIso ? hoyIso : inicio;
+  return calcularFechaProximoVencimiento(hoy, desde, fin, plazo);
 }
 
 function stateFor(record: AlquilerLocatarioRecord): EstadoContratoLocatarioDTO {
@@ -224,21 +261,15 @@ export class AlquilerLocatarioService {
     const signedPdfUrl = pdfPath
       ? await this.repository.createPdfSignedUrl(pdfPath)
       : null;
-    const nextPaymentDate = item.estado === 'finalizado' ? null : calcularFechaProximoVencimiento(
-      this.now(),
-      contract.fecha_inicio_contrato,
-      contract.dias_para_vencimiento,
-      record.fecha_ultimo_ajuste
-    );
 
     return {
       ...item,
       dias_para_vencimiento: contract.dias_para_vencimiento,
-      fecha_proximo_vencimiento_pago: nextPaymentDate
-        && contract.fecha_fin_contrato
-        && nextPaymentDate > contract.fecha_fin_contrato
-        ? null
-        : nextPaymentDate,
+      fecha_proximo_vencimiento_pago: proximoVencimiento(
+        record,
+        item.estado,
+        fechaActualCalendario(this.now())
+      ),
       pdf_url: signedPdfUrl,
       medios_pago: (contract.medio_pago_x_contrato ?? [])
         .map(payment => firstRelation(payment.medio_pago)?.nombre)

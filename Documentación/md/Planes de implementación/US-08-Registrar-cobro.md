@@ -30,7 +30,7 @@ La consulta completa de cobros pertenece a US-09 y la emisión/renderizado del c
 
 1. Solo se pueden registrar períodos `pendiente` o `vencido`.
 2. No se puede registrar un período futuro ni uno `pagado`.
-3. El período se identifica por contrato y mes calendario (`YYYY-MM`), nunca por un monto calculado por el cliente. La clave única debe impedir más de un período por contrato y mes.
+3. El período se identifica por contrato y mes de inicio (`YYYY-MM`), nunca por un monto calculado por el cliente. La clave única debe impedir más de un período por contrato y mes.
 4. La consulta debe incluir períodos de meses anteriores que sigan pendientes o vencidos.
 5. El estado `vencido` se determina comparando la fecha actual con `fecha_vencimiento`. La fecha actual debe inyectarse en el service para que las pruebas sean deterministas.
 6. El cobro de US-08 debe cubrir exactamente el saldo exigible del período. Al registrarlo, el período pasa a `pagado` dentro de la misma transacción. No se crea un estado `parcial` ni se permite registrar un monto menor.
@@ -66,7 +66,7 @@ La base actual ya tiene los datos necesarios del contrato, pero no tiene persist
 - No existen tablas `periodo_cobro`, `cobro`, `cobro_comprobante` ni un bucket privado para comprobantes adjuntos.
 - No existe todavía un registro de pagos por fuera de la plataforma.
 
-La migración de US-27 define `dias_para_vencimiento` como día del mes entre 1 y 28. US-08 debe reutilizar esa regla. `interes_por_dia` y `dias_gracia` son condiciones inmutables del contrato y se usan para calcular la mora lineal.
+`dias_para_vencimiento` es un plazo en días, de 1 a 28, contado desde el inicio de cada período (la misma regla que US-27). `interes_por_dia` y `dias_gracia` son condiciones inmutables del contrato y se usan para calcular la mora lineal.
 
 El contrato no puede modificar sus condiciones mientras esté vigente entre locador y locatario. La migración actual bloquea cambios después de una conformidad, pero US-08 requiere además una restricción/trigger que impida modificar monto, expensas, índice, frecuencia, depósito, vencimiento, interés, días de gracia, fechas y partes cuando el contrato vigente (`estado = 2`) ya tenga su relación locador-locatario. Los ajustes futuros deben resolverse como eventos separados y no mutar silenciosamente el contrato base.
 
@@ -94,14 +94,14 @@ CREATE TABLE public.periodo_cobro (
   created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
   UNIQUE (id_contrato, periodo),
   CHECK (periodo ~ '^[0-9]{4}-(0[1-9]|1[0-2])$'),
-  CHECK (fecha_inicio = make_date(left(periodo, 4)::integer, right(periodo, 2)::integer, 1)),
-  CHECK (fecha_fin = (date_trunc('month', fecha_inicio::timestamp) + interval '1 month - 1 day')::date)
+  CHECK (date_trunc('month', fecha_inicio::timestamp)::date = make_date(left(periodo, 4)::integer, right(periodo, 2)::integer, 1)),
+  CHECK (fecha_fin >= fecha_inicio)
 );
 ```
 
 Decisiones:
 
-- `periodo` es la clave funcional `YYYY-MM`; `fecha_inicio` y `fecha_fin` son siempre el primer y último día del mes calendario.
+- `periodo` es la clave funcional `YYYY-MM`: el mes en que empieza el período. `fecha_inicio` y `fecha_fin` siguen el día de inicio del contrato (del 26 al 25). Los períodos generados antes del 10/12/2026 son de mes calendario y no se modificaron.
 - Se guarda un snapshot de alquiler base, interés diario y días de gracia para que el historial no cambie si luego cambia el contrato.
 - `expensas_snapshot` puede mostrarse en consultas posteriores, pero no se copia al monto exigible ni al cobro de US-08.
 - `fecha_vencimiento` se persiste porque el vencimiento es un hecho del período y no debe cambiar retrospectivamente.
@@ -266,7 +266,11 @@ Agregar services en `apps/web/src/services/cobros.service.ts` y adaptar los DTOs
 3. Para contratos vigentes existentes, preparar un backfill revisable que genere períodos desde `fecha_inicio_contrato` hasta el período actual, usando `monto_alquiler`, `expensas`, `interes_por_dia` y `dias_para_vencimiento` vigentes. No inventar intereses ni pagos históricos.
 4. Si no se puede verificar el historial, dejar esos períodos como pendientes y documentar el backfill como decisión del PO/DBA antes de producción. No crear cobros históricos ni estados parciales inventados.
 5. Si un contrato no tiene `dias_para_vencimiento`, no crear períodos cobrables automáticamente o marcar la fecha de vencimiento como `null` hasta completar la condición; no asumir el día 10 salvo que el contrato haya sido creado por `iniciar_contrato` con ese valor.
-6. Los períodos se generan al activar el contrato, dentro de la misma transacción que cambia el contrato a vigente. Se crea un período por cada mes calendario desde el mes de inicio hasta el mes de fin, usando el primer y último día de cada mes y la fecha de vencimiento configurada, ajustada al rango del período si fuera necesario.
+6. Los períodos se generan al activar el contrato, dentro de la misma transacción que cambia el contrato a vigente. Se crean `duracion_meses` períodos, contados desde la fecha de inicio del contrato (regla del 10/12/2026, migración `20261210000000_us08_periodos_desde_inicio_contrato.sql`):
+   - cada período va del día de inicio al día anterior del mes siguiente, y se cobra completo;
+   - vence `dias_para_vencimiento` días después de empezar (inicio 20, plazo 10: vence el 30);
+   - si el día no existe en un mes, se usa el último (31/01, 28/02, 31/03);
+   - si la última firma llega con el período ya empezado, el plazo corre desde que el contrato queda vigente, para que ningún pago nazca vencido.
 7. No se usará un cron ni generación bajo demanda para crear períodos de un contrato recién activado: la activación debe dejar la colección completa de períodos lista para consultar.
 
 ### Política de backfill propuesta

@@ -251,7 +251,7 @@ endpoint y nombres front → back: [`api-endpoints.md`](api-endpoints.md), "Esta
 | # | Brecha | Efecto | Dueño |
 |---|---|---|---|
 | ~~S4-1~~ | **Cerrada (07/11):** `POST /contratos/:id/enviar` escribe el `codigo` y pasa a estado 4; el webhook de DocuSign lo pasa a 2 y el trigger genera los períodos. Falta probarlo de punta a punta | Hasta la prueba completa no hay contratos vigentes reales | backend |
-| S4-2 | **`dias_para_vencimiento` tiene dos significados:** plazo en US-05 y US-27, **día del mes** en la generación de períodos (`us08_registrar_cobro.sql`, `LEAST(dias, último día del mes)`). **Visto en real el 12/11:** el contrato 31 (14) vence el día 14 de cada mes y el 34 (10), el día 10; como plazo desde el 1° vencerían el 15 y el 11. Hoy es **un día de diferencia**; con un plazo mayor a 30, la base lo recorta al último día del mes | Cobros muestra una fecha de vencimiento y la ficha del locatario otra | backend |
+| S4-2 | **Resuelta en código (10/12), falta aplicar `20261210000000_us08_periodos_desde_inicio_contrato.sql`:** `dias_para_vencimiento` es un plazo en días en todos lados. Cada período empieza el día de inicio del contrato y vence N días después; "Mi alquiler" lee el vencimiento de los períodos de cobro. Los contratos ya vigentes (31 y 34) conservan sus fechas | Detalle en US-05, "Día de vencimiento" | db (aplicar) / front (ver US-05) |
 | ~~S4-3~~ | **Cerrada (11/11, decisión del PO):** los garantes **sí firman**, con un enlace temporal. El front sacó el filtro: cuentan en los firmantes, en `faltan` y en `firmado_por_todos_el` | — | front |
 | ~~S4-4~~ | **Cerrada (07/11):** `/alquileres-locatario/:idContrato` lee los garantes de la tabla `garante`, con su estado de firma y sin DNI | — | backend |
 | ~~S4-5~~ | **Resuelta en 6ea2756:** se sacó el filtro `.or()`; `GET /cobros/1` responde 200 (probado en real el 08/12). El comprobante (`/comprobante[/pdf]`) no se volvió a probar | US-09, US-10 | — |
@@ -846,14 +846,19 @@ si hay un contrato pendiente de firma).
 - **Índice por defecto:** el de la publicación (ICL o IPC); si no tiene, "Sin ajuste".
 - **Guard:** `RequireRole role="locador"` en `/panel/contratos/*` (`layout.tsx`). Desde el Sprint 4, `/panel/contratos` solo redirige a Mis propiedades (US-43).
 
-**Día de vencimiento: quedó como plazo en días en US-05 y la API, pero sigue sin resolverse en la generación de períodos (brecha S4-2, 05/11).** Lo anotado el 27/10: US-05 pide un
-**día fijo de vencimiento, de 1 a 28** (el alta del front lo carga en el paso 2, 10 por defecto, y
-lo propone como `dia_vencimiento`). El back de US-27 (migración `20261026000000`) modela otra cosa:
-`contrato.dias_para_vencimiento`, un **plazo en días** contado desde que el monto está disponible en
-cada período (el primero del mes, o la fecha del último ajuste si es posterior), y manda
-`fecha_proximo_vencimiento_pago` ya calculada. Los dos no son equivalentes (un plazo de 10 días no
-es "el día 10" si hubo un ajuste a mitad de mes). Mientras se decide, la ficha real de Mi alquiler
-dice "Vence a los N días de cada período" y el alta (mock) sigue con el día de 1 a 28.
+**Día de vencimiento: plazo en días, contado desde el inicio del contrato (10/12, resuelve S4-2).**
+Con inicio el día D y plazo N, cada período va de D al día anterior del mes siguiente y vence en D + N
+(inicio 20, plazo 10: vence el 30; inicio 26: el 5 o 6 del mes siguiente). Son `duracion_meses` pagos
+completos. Si D no existe en un mes, se usa el último día. Si la última firma llega con el período
+empezado, el plazo corre desde que el contrato queda vigente. `periodo` (`AAAA-MM`) es el mes en que
+empieza. Solo para contratos que pasen a vigentes con la migración `20261210000000` aplicada.
+
+**Para el front (10/12), nada bloqueante:** los DTO no cambian. Quedan dos cosas:
+- `resumenDelMes` (`lib/cobros/resumenPanel.ts`) y los indicadores de `lib/cobros/listado.ts` filtran por
+  `periodo` igual al mes actual. Un período del 26/12 al 25/01 vence el 05/01 y en enero no aparece en
+  esos números. Conviene filtrar por el mes de `vencimiento`.
+- El mock sigue con el mes calendario: `periodosDeContrato` (`lib/mocks/periodos.mock.ts`), el `fin` de
+  `cobro-mock.adapter.ts#calcular` y `proximoPago` (`lib/contratos/loQueViene.ts`).
 
 **Pendiente del front (issue #15):** la regla "mientras el inmueble tenga una solicitud aceptada,
 sigue publicado pero no recibe solicitudes nuevas" (tanda 5 del Sprint 2) **no está en el mock**:
