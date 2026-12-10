@@ -24,7 +24,7 @@ import type {
 import type { PropiedadMock } from '@/lib/mocks'
 import { neighborhoods } from '@/lib/catalogs/neighborhoods'
 import { diasDesde } from '@/lib/utils/fechas'
-import { formatApproxAddress, formatFloorUnit, separarPisoDepto } from './direccion'
+import { formatExactAddress, formatFloorUnit, separarPisoDepto } from './direccion'
 import { estadoDePropiedadNueva, tituloDePropiedadNueva } from './propiedad.adapter'
 
 /** Dirección exacta: "Calle 123, 7° B". Solo para el locador (US-02), nunca en la zona pública. */
@@ -60,8 +60,8 @@ export function propiedadMockToResumen(propiedad: PropiedadMock & { status: Prop
   return {
     id: propiedad.id,
     title: propiedad.title,
-    // Zona pública: dirección aproximada (ver la NOTA de privacidad en direccion.ts).
-    address: formatApproxAddress(propiedad.street, propiedad.streetNumber),
+    // Calle y altura, sin piso (ver la NOTA de direccion.ts).
+    address: formatExactAddress(propiedad.street, propiedad.streetNumber),
     province: propiedad.province,
     city: propiedad.city,
     neighborhoodSlug: propiedad.neighborhoodSlug,
@@ -97,9 +97,8 @@ export function disponibilidadDeEstado(status: PropertyStatus): DisponibilidadPr
 /**
  * `PropiedadMock` → `PropiedadDetalle` (`/propiedad/[id]`, US-41).
  *
- * - `address` y `floor`: con sesión, la dirección EXACTA y el piso; sin
- *   sesión, la aproximada de `/buscar` y sin piso (decisión del PO con la
- *   US-35 actualizada; ver la NOTA de privacidad de `PropiedadDetalle`).
+ * - `address` y `floor`: la dirección con el piso, con o sin sesión (US-41;
+ *   la aproximada se sacó el 10/12, ver `direccion.ts`).
  *   NOTA: es solo cosmético mientras el back mande la altura y el piso sin
  *   token (HANDOFF §10).
  * - `requiredGuarantees`: las que exige el locador, si el elenco las define.
@@ -110,15 +109,14 @@ export function disponibilidadDeEstado(status: PropertyStatus): DisponibilidadPr
  *   si no se cargó ninguno.
  * - `paymentMethods`: los del alta; `null` si no hay ninguno.
  */
-export function propiedadMockToDetalle(propiedad: PropiedadMock, owner: DuenoPropiedad, opciones: { conSesion?: boolean } = {}): PropiedadDetalle {
-  const exacta = opciones.conSesion === true
+export function propiedadMockToDetalle(propiedad: PropiedadMock, owner: DuenoPropiedad): PropiedadDetalle {
   const depositAmount = propiedad.depositMonths === null ? null : propiedad.depositMonths * propiedad.priceMonthly
   const hayCondiciones = propiedad.contractMonths !== null || propiedad.adjustmentEveryMonths !== null || depositAmount !== null
   return {
     id: propiedad.id,
     title: propiedad.title,
-    // Zona pública: dirección aproximada (ver la NOTA de privacidad en direccion.ts).
-    address: exacta ? formatAddress(propiedad) : formatApproxAddress(propiedad.street, propiedad.streetNumber),
+    // Con el piso, con o sin sesión (US-41, ver la NOTA de direccion.ts).
+    address: formatAddress(propiedad),
     province: propiedad.province,
     city: propiedad.city,
     neighborhoodSlug: propiedad.neighborhoodSlug,
@@ -145,8 +143,7 @@ export function propiedadMockToDetalle(propiedad: PropiedadMock, owner: DuenoPro
       ? { contractMonths: propiedad.contractMonths, adjustmentEveryMonths: propiedad.adjustmentEveryMonths, depositAmount }
       : null,
     paymentMethods: propiedad.paymentMethods.length > 0 ? propiedad.paymentMethods : null,
-    addressPrecision: exacta ? 'exacta' : 'aproximada',
-    floor: exacta ? propiedad.floor : null,
+    floor: propiedad.floor,
     requiredGuarantees: propiedad.requiredGuarantees ?? [],
   }
 }

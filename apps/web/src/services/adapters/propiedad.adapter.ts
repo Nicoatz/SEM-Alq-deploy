@@ -49,7 +49,7 @@ import type {
   UpdateInmueblePayload,
 } from '../shared/backend-dtos'
 import { ServiceError } from '../shared/errors'
-import { formatApproxAddress, formatExactAddress, formatFloorUnit, separarPisoDepto } from './direccion'
+import { formatExactAddress, formatFloorUnit, separarPisoDepto } from './direccion'
 import { tituloDePublicacion } from './titulo'
 
 /**
@@ -300,7 +300,7 @@ export function tituloDePropiedadNueva(nueva: Pick<PropiedadNueva, 'type' | 'roo
  *   (`titulo.ts#tituloDePublicacion`), igual que en el detalle pero sin el
  *   barrio (`conBarrio: false`): la tarjeta ya muestra "barrio · título".
  *   Nunca la dirección.
- * - `address`: aproximada ("calle al 400"), ver la NOTA de privacidad en direccion.ts.
+ * - `address`: calle y altura ("Rondeau 480"), sin piso (ver la NOTA de direccion.ts).
  * - `priceMonthly`, `expenses` y `adjustmentIndex`: del contrato del inmueble
  *   (`precio`, `expensas`, `indice_ajuste`). CAC → `null` (el front no lo ofrece).
  * - `expenses`: `null` (sin contrato) → `null`, y la tarjeta no muestra nada;
@@ -329,7 +329,7 @@ export function inmuebleDisponibleToPropiedadResumen(item: InmuebleDisponibleRes
   return {
     id: String(item.id),
     title: tituloDePublicacion({ type, bedrooms: item.dormitorios, neighborhoodName: barrio.name }, { conBarrio: false }),
-    address: formatApproxAddress(item.direccion, item.numero),
+    address: formatExactAddress(item.direccion, item.numero),
     province: item.provincia,
     city: normalizarCiudad(item.ciudad),
     neighborhoodSlug: barrio.slug,
@@ -494,8 +494,7 @@ function montoONull(valor: number | string | null | undefined): number | null {
  * - `title`: el back no tiene título; se arma con tipo + dormitorios +
  *   barrio (`titulo.ts#tituloDePublicacion`), igual que la tarjeta de
  *   `/buscar`. Nunca la dirección: se ve en las migas.
- * - `address`: APROXIMADA ("Rondeau al 400"), nunca la altura ni el piso
- *   (NOTA de privacidad de `PropiedadDetalle`).
+ * - `address`: calle y altura ("Rondeau 480"), sin piso (ver la NOTA de direccion.ts).
  * - `priceMonthly` / `expenses`: `null` si no vienen o vienen en `-1` (ver
  *   {@link montoONull}).
  * - `photoSrcs`: todas las fotos, la principal primero y el resto por
@@ -514,14 +513,11 @@ function montoONull(valor: number | string | null | undefined): number | null {
  *   `deposito`). Con `null`, la sección "Condiciones del contrato" no se muestra.
  * - `paymentMethods`: TODO(backend): faltan los medios de pago del contrato
  *   (con su recargo). Con `null`, la sección "Cómo se paga" no se muestra.
- * - `address` y `floor`: con sesión, la EXACTA y el piso; sin sesión, la
- *   aproximada y sin piso (decisión del PO con la US-35 actualizada).
- *   NOTA: es solo cosmético: hoy la ruta es pública y ya manda `direccion`,
- *   `numero` y `piso` sin token (HANDOFF §10, gravedad alta).
+ * - `address` y `floor`: la dirección con el piso, con o sin sesión (US-41;
+ *   la aproximada se sacó el 10/12, ver `direccion.ts`).
  * - `requiredGuarantees`: `garantias_exigidas` del back (872d821, SCRUM-256), por código.
  */
-export function inmuebleDetalleToPropiedadDetalle(dto: InmuebleDetalleResponse, opciones: { conSesion?: boolean } = {}): PropiedadDetalle {
-  const exacta = opciones.conSesion === true
+export function inmuebleDetalleToPropiedadDetalle(dto: InmuebleDetalleResponse): PropiedadDetalle {
   const type = propertyTypeFromTipoId(dto.tipo.id)
   const barrio = barrioDe(dto.barrio)
   const characteristics = dto.tags
@@ -536,7 +532,7 @@ export function inmuebleDetalleToPropiedadDetalle(dto: InmuebleDetalleResponse, 
   return {
     id: String(dto.id),
     title: tituloDePublicacion({ type, bedrooms: dto.dormitorios, neighborhoodName: barrio.name }),
-    address: exacta ? formatExactAddress(dto.direccion, dto.numero, dto.piso) : formatApproxAddress(dto.direccion, dto.numero),
+    address: formatExactAddress(dto.direccion, dto.numero, dto.piso),
     province: dto.provincia,
     city: normalizarCiudad(dto.ciudad),
     neighborhoodSlug: barrio.slug,
@@ -566,8 +562,7 @@ export function inmuebleDetalleToPropiedadDetalle(dto: InmuebleDetalleResponse, 
       : null,
     conditions: null,
     paymentMethods: null,
-    addressPrecision: exacta ? 'exacta' : 'aproximada',
-    floor: exacta ? (dto.piso ?? null) : null,
+    floor: dto.piso ?? null,
     requiredGuarantees: garantiasDeCatalogo(dto.garantias_exigidas ?? []),
   }
 }

@@ -331,16 +331,15 @@ const CANTIDAD_SIMILARES = 3
  * `HANDOFF-BACKEND.md` §7, US-41).
  *
  * NOTA: con sesión, el request lleva `Authorization: Bearer …` (lo agrega
- * `apiClient`). Hoy la ruta es pública y lo ignora; queda listo para cuando
- * el back mande la dirección exacta solo con token. Mientras tanto la manda
- * siempre, y la aproximada sin sesión la arma el adaptador (`opciones.conSesion`).
+ * `apiClient`); la ruta es pública y lo ignora. La dirección (con altura y
+ * piso) es la misma con o sin sesión desde el 10/12 (US-41, ver `direccion.ts`).
  *
  * NOTA (PROP-14): como el back (`GET /inmuebles/disponibles/:id` solo trae
  * `publicado` y `publicado/alquilado`), en mock una pausada o una alquilada sin
  * fecha de disponibilidad también da `not_found`. Antes el mock la abría con
  * "Ya no está disponible".
  */
-export async function getPropiedad(id: string, opciones: { conSesion?: boolean } = {}): Promise<PropiedadDetalle> {
+export async function getPropiedad(id: string): Promise<PropiedadDetalle> {
   if (USE_MOCKS) {
     await delay()
     const propiedad = readPropiedadesMock().find((item) => item.id === id)
@@ -350,11 +349,11 @@ export async function getPropiedad(id: string, opciones: { conSesion?: boolean }
     // Dueño: nombre solo si está en el elenco de cuentas (Nicolás, Sofía); si no, "el dueño".
     const cuenta = readUsuariosMock().find((usuario) => usuario.id === propiedad.ownerId)
     const fullName = cuenta ? `${cuenta.nombre} ${cuenta.apellido}` : null
-    return propiedadMockToDetalle(propiedad, { id: propiedad.ownerId, fullName }, opciones)
+    return propiedadMockToDetalle(propiedad, { id: propiedad.ownerId, fullName })
   }
   try {
     const dto = await apiRequest<InmuebleDetalleResponse>(`/inmuebles/disponibles/${encodeURIComponent(id)}`)
-    return inmuebleDetalleToPropiedadDetalle(dto, opciones)
+    return inmuebleDetalleToPropiedadDetalle(dto)
   } catch (error) {
     // 400 (id que no es un número, ej. un link viejo de modo mock) y 404 se ven igual: no existe.
     if (error instanceof ServiceError && (error.code === 'not_found' || error.code === 'validation')) {

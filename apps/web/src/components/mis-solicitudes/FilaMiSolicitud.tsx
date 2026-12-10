@@ -4,9 +4,8 @@
  * FilaMiSolicitud.tsx — una solicitud enviada, en Mis solicitudes.
  *
  * Qué muestra (Claude Design, "Flujo de solicitudes" · 04): foto principal
- * de la propiedad (US-36), dirección APROXIMADA y barrio (US-36: "la
- * dirección de la propiedad"; decisión del PO: el postulante nunca ve la
- * exacta), `StatusTag` y la línea que dice qué pasó y qué sigue. Acciones
+ * de la propiedad (US-36), dirección y barrio (US-36: "la dirección de la
+ * propiedad"), `StatusTag` y la línea que dice qué pasó y qué sigue. Acciones
  * según el estado:
  * - Pendiente: "Cancelar solicitud" (US-38) y "Ver".
  * - Aceptada: "Ver". No la puede cancelar: se lo pide al dueño (regla del PO, sin US).

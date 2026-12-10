@@ -1,7 +1,7 @@
 'use client'
 
 /**
- * PropertyCardBusqueda.tsx — la tarjeta de `/buscar`: precio, dirección aproximada, barrio,
+ * PropertyCardBusqueda.tsx — la tarjeta de `/buscar`: precio, dirección (calle y altura), barrio,
  * descripción, disponibilidad, chips y carrusel.
  *
  * Diseño: "Búsqueda de propiedades" · 01.
@@ -33,7 +33,7 @@ export interface PropertyCardBusquedaProps {
   href: string
   /** Expensas mensuales. `0` muestra "Sin expensas"; sin valor, no se muestra la línea. */
   expenses?: number
-  /** Dirección aproximada, ej. "Rondeau al 400". Es el link principal de la tarjeta. */
+  /** Calle y altura, ej. "Rondeau 480". Es el link principal de la tarjeta. */
   address?: string
   /** Descripción; se recorta a 2 líneas. */
   description?: string
@@ -70,7 +70,7 @@ function availabilityLabel(availableFrom: string | null | undefined, referenceDa
 /**
  * Tarjeta de propiedad de `/buscar` (Claude Design, "Búsqueda de
  * propiedades" · 01 y 03): foto (con carrusel si hay más de una), precio en
- * dorado "por mes", expensas, dirección aproximada, "barrio · título",
+ * dorado "por mes", expensas, dirección, "barrio · título",
  * descripción, disponibilidad y chips (dormitorios o ambientes, m², una
  * característica e índice).
  *

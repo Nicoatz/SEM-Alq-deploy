@@ -374,7 +374,7 @@ const elenco: PropiedadMock[] = [
     publishedAt: '2026-08-20',
     availableFrom: '2026-10-01',
     // Título descriptivo (no la dirección): en /buscar la tarjeta ya muestra la
-    // dirección aproximada arriba, y abajo "barrio · título".
+    // dirección arriba, y abajo "barrio · título".
     title: '1 dormitorio en planta baja con cochera',
     street: 'Rondeau',
     streetNumber: 480,

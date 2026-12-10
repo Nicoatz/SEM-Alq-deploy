@@ -5,8 +5,8 @@
  * el usuario en sesión.
  *
  * Cubre (numeración de Jira):
- * - US-36 Consultar solicitudes: estado, dirección de la propiedad (la
- *   APROXIMADA: decisión del PO), imagen principal y la línea que explica el
+ * - US-36 Consultar solicitudes: estado, dirección de la propiedad,
+ *   imagen principal y la línea que explica el
  *   estado.
  * - Cancelar una solicitud pendiente: US-38 Cancelar solicitud de alquiler. La
  *   aceptada no la cancela el postulante: la cancela el locador (regla del PO, sin US).
