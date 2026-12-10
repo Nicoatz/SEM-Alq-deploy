@@ -168,6 +168,30 @@ describe('CobroConsultaService', () => {
     expect(result.resumen_anual.pagos_a_termino).toBe(0);
   });
 
+  it('devuelve los períodos no pagados aparte del banner y del historial', async () => {
+    const records = [
+      makePeriodo(1, '2026-11', '2026-11-20', 'pendiente'),
+      makePeriodo(2, '2026-10', '2026-10-01', 'vencido'),
+      makePeriodo(3, '2026-09', '2026-09-10', 'pagado', [makeCobro(3, '2026-09-10', 100000)]),
+    ];
+    const service = new CobroConsultaService(makeRepository(records), now);
+
+    const all = await service.pagosLocatario(2, {});
+
+    expect(all.proximo_periodo).toMatchObject({ id_periodo: 2, estado: 'vencido' });
+    expect(all.periodos_no_pagados.map(({ id_periodo, estado }) => ({ id_periodo, estado }))).toEqual([
+      { id_periodo: 1, estado: 'pendiente' },
+      { id_periodo: 2, estado: 'vencido' },
+    ]);
+    expect(all.total_periodos_no_pagados).toBe(2);
+    expect(all.items.map(item => item.id_periodo)).toEqual([3]);
+
+    const pending = await service.pagosLocatario(2, { estado: 'pendiente' });
+
+    expect(pending.periodos_no_pagados.map(item => item.id_periodo)).toEqual([1]);
+    expect(pending.total_periodos_no_pagados).toBe(1);
+  });
+
   it('devuelve 404 genérico para períodos inexistentes o ajenos', async () => {
     const repository = makeRepository([]);
     const service = new CobroConsultaService(repository, now);

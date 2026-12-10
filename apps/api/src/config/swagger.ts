@@ -337,6 +337,12 @@ const options: swaggerJsdoc.Options = {
               allOf: [{ $ref: '#/components/schemas/PeriodoCobroConsulta' }],
               nullable: true
             },
+            periodos_no_pagados: {
+              type: 'array',
+              description: 'Todos los períodos pendientes o vencidos coincidentes con los filtros, sin paginar; combinar con el historial en el listado.',
+              items: { $ref: '#/components/schemas/PeriodoCobroConsulta' }
+            },
+            total_periodos_no_pagados: { type: 'integer' },
             items: { type: 'array', items: { $ref: '#/components/schemas/PagoLocatarioConsulta' } },
             resumen_anual: {
               type: 'object',

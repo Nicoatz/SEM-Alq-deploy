@@ -349,6 +349,11 @@ export class CobroConsultaService {
       ? nextCandidate.summary
       : null;
 
+    const periodosNoPagados = summaries
+      .filter(({ finances }) => finances.state !== 'pagado')
+      .map(({ summary }) => summary)
+      .sort((left, right) => right.periodo.localeCompare(left.periodo) || right.id_periodo - left.id_periodo);
+
     const paidItems = summaries
       .filter(({ finances }) => finances.cobro !== null)
       .filter(({ finances }) => !filtros.medio || finances.cobro?.medio === filtros.medio)
@@ -358,6 +363,8 @@ export class CobroConsultaService {
 
     return {
       proximo_periodo: filtros.estado === 'pagado' ? null : proximoPeriodo,
+      periodos_no_pagados: periodosNoPagados,
+      total_periodos_no_pagados: periodosNoPagados.length,
       items: pageItems(paidItems, page, limit),
       resumen_anual: resumenAnual,
       total: paidItems.length,

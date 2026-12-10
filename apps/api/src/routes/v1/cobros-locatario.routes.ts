@@ -32,7 +32,7 @@ const router = Router();
  *         schema: { type: integer, minimum: 1, maximum: 100 }
  *     responses:
  *       200:
- *         description: Próximo período, historial de pagos e indicadores anuales.
+ *         description: Próximo período, períodos no pagados, historial de pagos e indicadores anuales.
  *         content:
  *           application/json:
  *             schema:

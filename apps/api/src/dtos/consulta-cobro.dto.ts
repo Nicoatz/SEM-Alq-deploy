@@ -113,6 +113,8 @@ export interface ResumenPagosLocatarioDTO {
 
 export interface PagosLocatarioResultadoDTO {
   proximo_periodo: PeriodoCobroResumenDTO | null;
+  periodos_no_pagados: PeriodoCobroResumenDTO[];
+  total_periodos_no_pagados: number;
   items: PagoLocatarioItemDTO[];
   resumen_anual: ResumenPagosLocatarioDTO;
   total: number;
