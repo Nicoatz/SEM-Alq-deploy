@@ -11,14 +11,17 @@
 import type { CharacteristicKey, CharacteristicOption } from '@rentar/shared-types'
 
 /**
- * Las 4 características, en el orden en que se muestran en filtros, en el
+ * Las 5 características, en el orden en que se muestran en filtros, en el
  * alta y en la edición. Son las mismas que `tags_inmueble` en la base.
+ * BUG-10 (SCRUM-250): "Gas natural" es el tag 5 (US-41 pide mostrar si la
+ * propiedad tiene gas natural).
  */
 export const characteristicOptions: CharacteristicOption[] = [
   { key: 'amoblado', label: 'Amoblado' },
   { key: 'mascotas', label: 'Acepta mascotas' },
   { key: 'cochera', label: 'Cochera' },
   { key: 'balcon', label: 'Balcón' },
+  { key: 'gas', label: 'Gas natural' },
 ]
 
 /**
@@ -30,4 +33,5 @@ export const characteristicShortLabel: Record<CharacteristicKey, string> = {
   mascotas: 'Mascotas',
   cochera: 'Cochera',
   balcon: 'Balcón',
+  gas: 'Gas natural',
 }

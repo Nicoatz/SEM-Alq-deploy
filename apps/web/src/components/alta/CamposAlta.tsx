@@ -74,7 +74,7 @@ interface CaracteristicasFieldProps {
 }
 
 /**
- * US-01: "Se pueden indicar tags de la propiedad". Las 4 del catálogo (las de
+ * US-01: "Se pueden indicar tags de la propiedad". Las 5 del catálogo (las de
  * `tags_inmueble`), como `Checkbox` de antd con forma de chip. También lo usa
  * la edición (US-03).
  */

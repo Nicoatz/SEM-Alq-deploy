@@ -1106,7 +1106,7 @@ Campos del formulario de `/editar`:
 | Tipo, calle, número, barrio | `tipo`, `direccion`, `numero`, `barrio` | Editable |
 | Piso y departamento | `piso` (van juntos: "7° B") | Editable |
 | Ambientes, dormitorios, baños, antigüedad, superficie total y cubierta | columnas homónimas | Editable |
-| Características | `tags` (ids; el `PUT` reemplaza la lista) | Editable. Las 4 de `tags_inmueble` |
+| Características | `tags` (ids; el `PUT` reemplaza la lista) | Editable. Las 5 de `tags_inmueble` (con "Gas natural", id 5, BUG-10) |
 | Descripción | `descripcion` | Editable |
 | Disponible desde | `fecha_disponible` | Editable |
 | Fotos y principal | `fotos` (el `PUT` reemplaza la lista) | Editable |
@@ -1283,7 +1283,7 @@ fecha le da 404; su detalle completo está en `/panel/propiedades/[id]`.
 | **`-1` o `null` en `precio` y `expensas`:** desde el 29/09 manda `null` sin contrato; el adaptador también acepta el `-1` viejo. Confirmar que ya no se manda `-1`. | backend |
 | No hay fecha de publicación (el diseño dice "Publicada hace 6 días"). | db |
 | **Dirección exacta sin token:** la ruta es pública y manda `direccion`, `numero` y `piso` a cualquiera. El adaptador la recorta sin sesión ("Av. Colón al 1500"), pero es solo cosmético (`api-endpoints.md`, observación 🔴). Sin token, mandar calle y cuadra, nunca la altura ni el piso. | backend |
-| `fotos` sale con `select *` (`id_inmueble`, `peso_kb`, `formato`), que el detalle público no necesita. `servicio` tampoco se muestra (US-41 no lo pide). | backend |
+| `fotos` sale con `select *` (`id_inmueble`, `peso_kb`, `formato`), que el detalle público no necesita. `servicio` tampoco se muestra. **Corrección (09/12, BUG-10):** US-41 sí pide mostrar gas natural e internet; el gas se resolvió como el tag 5 de `tags_inmueble` (se ve en Características, el alta, la edición y los filtros). TODO(db): el tag 5 está en la base real pero falta en las migraciones y en `seed.sql`. Internet sigue sin mostrarse (`inmueble.servicios` guarda uno solo). | backend |
 
 ### US-35 a US-38 Solicitudes de alquiler (Sprint 2; conectadas en la tanda 5, 13/10)
 
