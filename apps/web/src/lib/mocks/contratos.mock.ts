@@ -73,6 +73,15 @@ export interface FirmasMock {
 }
 
 /**
+ * Las condiciones como se guardan en mock. BUG-17 (SCRUM-261): el cobro
+ * (medios, gracia e interés) es del contrato, pero el elenco y los borradores
+ * guardados antes no lo tienen: si falta, se toma el de la propiedad
+ * (`contratos.service.ts#condicionesConCobro`), como hace el back al crear el borrador.
+ */
+export type CondicionesContratoMock = Omit<CondicionesNuevoContrato, 'paymentMethods' | 'graceDays' | 'dailyInterestPct'> &
+  Partial<Pick<CondicionesNuevoContrato, 'paymentMethods' | 'graceDays' | 'dailyInterestPct'>>
+
+/**
  * Un contrato como lo guardaría el back. JSON puro: los borradores que se
  * crean en el navegador se guardan con esta forma en `rentar:mock:contratos`
  * (sin el DNI de los garantes: ver `contrato-mock.adapter.ts`).
@@ -93,7 +102,7 @@ export interface ContratoMock {
   /** Nombre y apellido del locatario (para los que no tienen cuenta). */
   tenantName: string
   garantes: GaranteContrato[]
-  condiciones: CondicionesNuevoContrato
+  condiciones: CondicionesContratoMock
   /** Paso en que quedó el borrador (0 a 3). */
   ultimoPaso: number
   /** Fecha y hora ISO de creación y del último cambio. */

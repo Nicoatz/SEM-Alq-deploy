@@ -13,7 +13,7 @@ export { conversacionDeReclamo, conversaciones, mensajes, SIN_CUENTA_PREFIJO, ty
 export { solicitudes, type SolicitudMock } from './solicitudes.mock'
 export { notificaciones, type NotificacionMock } from './notificaciones.mock'
 export { reporteUso } from './reporteUso.mock'
-export { contratos, type ContratoMock, type FirmaMock, type FirmasMock } from './contratos.mock'
+export { contratos, type CondicionesContratoMock, type ContratoMock, type FirmaMock, type FirmasMock } from './contratos.mock'
 export {
   cobrosDePeriodos,
   periodos,

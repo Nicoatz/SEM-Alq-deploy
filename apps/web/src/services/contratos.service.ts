@@ -27,6 +27,7 @@ import type {
   AlquilerResumen,
   ContractStatus,
   CambiosBorrador,
+  CondicionesNuevoContrato,
   ContratoBorrador,
   ContratoDePropiedad,
   ContratoDetalle,
@@ -50,7 +51,7 @@ import { cabeceraDe, errorDeArchivoPdf } from '@/lib/contratos/pdfCarga'
 import { separarContratos } from '@/lib/contratos/propiedad'
 import { PLAZO_VENCIMIENTO_POR_DEFECTO, DURACION_POR_DEFECTO, errorParaEnviar } from '@/lib/contratos/validaciones'
 import { hoy } from '@/lib/utils/fechas'
-import { PLAZO_POR_CONTRATO, type ContratoMock, type FirmaMock, type FirmasMock, type NotificacionMock, type PropiedadMock } from '@/lib/mocks'
+import { PLAZO_POR_CONTRATO, type CondicionesContratoMock, type ContratoMock, type FirmaMock, type FirmasMock, type NotificacionMock, type PropiedadMock } from '@/lib/mocks'
 import { MOCK_GARANTIA_PDF_URL } from '@/lib/mocks/solicitudes.mock'
 import { exigeGarantes } from '@/lib/catalogs/garantias'
 import {
@@ -165,6 +166,28 @@ function nombreDeCuenta(userId: string): string | null {
   return perfil ? `${perfil.nombre} ${perfil.apellido}`.trim() : null
 }
 
+/**
+ * Las condiciones de un contrato mock con su cobro (BUG-17): lo que falta sale
+ * de la propiedad, como en real, donde el back lo copia de la oferta.
+ */
+function condicionesConCobro(condiciones: CondicionesContratoMock, propiedad: PropiedadMock): CondicionesNuevoContrato {
+  return {
+    ...condiciones,
+    paymentMethods: condiciones.paymentMethods ?? propiedad.paymentMethods.map((medio) => medio.method),
+    graceDays: condiciones.graceDays === undefined ? propiedad.graceDays : condiciones.graceDays,
+    dailyInterestPct: condiciones.dailyInterestPct === undefined ? propiedad.dailyInterestPct : condiciones.dailyInterestPct,
+  }
+}
+
+/** El cobro de la vista a partir de las condiciones del contrato (lo muestran el detalle y la ficha). */
+function cobroDeCondiciones(condiciones: CondicionesNuevoContrato): ContratoBorrador['propiedad']['cobro'] {
+  return {
+    paymentMethods: condiciones.paymentMethods.map((method) => ({ method, surchargePct: 0 })),
+    graceDays: condiciones.graceDays,
+    dailyInterestPct: condiciones.dailyInterestPct,
+  }
+}
+
 /** La propiedad del contrato, como la necesita el alta (dirección exacta, precio, índice y cobro). */
 function propiedadDelContrato(propiedad: PropiedadMock): ContratoBorrador['propiedad'] {
   return {
@@ -203,13 +226,15 @@ function borradorDeContratoMock(contrato: ContratoMock): ContratoBorrador {
   const propiedad = readPropiedadesContratoMock().find((item) => item.id === contrato.propertyId)
   if (!propiedad) throw new ServiceError('not_found', CONTRATO_NO_ENCONTRADO_MESSAGE)
   const solicitud = contrato.solicitudId ? readSolicitudesMock().find((item) => item.id === contrato.solicitudId) : undefined
+  const condiciones = condicionesConCobro(contrato.condiciones, propiedad)
   const base: ContratoBorrador = {
     id: contrato.id,
     code: contrato.code,
     status: contrato.status,
     solicitudId: contrato.solicitudId ?? '',
     solicitudAceptadaEl: solicitud?.respondedAt ?? null,
-    propiedad: propiedadDelContrato(propiedad),
+    // El cobro que se muestra es el del contrato, no el de la publicación (BUG-17).
+    propiedad: { ...propiedadDelContrato(propiedad), cobro: cobroDeCondiciones(condiciones) },
     locador: parteDe(perfilMockDe(contrato.ownerId), contrato.ownerId),
     locatario: parteDe(contrato.tenantUserId ? perfilMockDe(contrato.tenantUserId) : null, contrato.tenantUserId ?? '', contrato.tenantName),
     garantiasOfrecidas: solicitud?.legajo?.guarantees ?? [],
@@ -218,7 +243,7 @@ function borradorDeContratoMock(contrato: ContratoMock): ContratoBorrador {
     garantiasPdf: (solicitud?.guaranteePdfs ?? []).map((pdf) => ({ ...pdf, url: MOCK_GARANTIA_PDF_URL })),
     requiereGarantes: exigeGarantes(propiedad.requiredGuarantees ?? []),
     garantes: contrato.garantes,
-    condiciones: contrato.condiciones,
+    condiciones,
     ultimoPaso: contrato.ultimoPaso,
     pdf: pdfDeContratoMock(contrato),
     fechaInicioVencida: contrato.status === 'borrador' && contrato.condiciones.startDate !== null && contrato.condiciones.startDate < hoyIso(),
@@ -280,6 +305,10 @@ export async function iniciarContrato(solicitudId: string): Promise<ContratoBorr
         // Decisión del PO: el índice de la publicación (IPC o ICL); si no tiene, "Sin ajuste".
         adjustmentIndex: indice,
         adjustmentPeriod: indice === 'sin_ajuste' ? null : periodicidadDePublicacion(propiedad),
+        // BUG-17: arrancan con los de la publicación, como en real.
+        paymentMethods: propiedad.paymentMethods.map((medio) => medio.method),
+        graceDays: propiedad.graceDays,
+        dailyInterestPct: propiedad.dailyInterestPct,
       },
       ultimoPaso: 0,
       createdAt: ahora,
@@ -552,7 +581,7 @@ function estadoDeFirmaMock({ estado, firmadoEl, rechazadoEl, motivoRechazo }: Fi
 }
 
 /** Cada cuántos meses ajusta un contrato de RentAR (`null` sin ajuste). */
-function cadaMesesDe(condiciones: ContratoBorrador['condiciones']): number | null {
+function cadaMesesDe(condiciones: Pick<CondicionesNuevoContrato, 'adjustmentIndex' | 'adjustmentPeriod'>): number | null {
   if (condiciones.adjustmentIndex === 'sin_ajuste' || !condiciones.adjustmentPeriod) return null
   return condiciones.adjustmentPeriod
 }
@@ -615,6 +644,9 @@ function detalleDeAlquilerMock(propiedad: PropiedadMock): ContratoDetalleConAjus
       paymentTermDays: plazoDelElenco(rental.contractId),
       adjustmentIndex: indice,
       adjustmentPeriod: indice === 'sin_ajuste' ? null : periodicidadDePublicacion(propiedad),
+      paymentMethods: propiedad.paymentMethods.map((medio) => medio.method),
+      graceDays: propiedad.graceDays,
+      dailyInterestPct: propiedad.dailyInterestPct,
     },
     ultimoPaso: 3,
     pdf: { nombre: `${rental.contractId}.pdf`, tamanoBytes: 1, subidoEl: null, url: PDF_FICTICIO_URL },

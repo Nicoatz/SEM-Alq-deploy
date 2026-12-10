@@ -11,11 +11,13 @@
  *   defecto);
  * - índice (Sin ajuste, ICL o IPC; CAC salió el 09/12, SCRUM-245) y periodicidad solo si hay índice;
  * - cantidad de ajustes y fecha del primero;
- * - condiciones de cobro de la propiedad en solo lectura.
+ * - condiciones de cobro (medios de pago, interés por mora y días de gracia):
+ *   arrancan con las de la publicación y se pueden cambiar para este contrato
+ *   (BUG-17, SCRUM-261, back 9028710; la US-05 dejó de pedirlas en solo lectura, 08107f9).
  * Las reglas y las cuentas están en `lib/contratos/` (validaciones y fechas).
  *
  * Qué muestra (Claude Design, "Flujo de contratos" · 03): "Plazo", "Dinero y
- * ajuste" con la caja de resumen de ajustes, y el cobro de la propiedad.
+ * ajuste" con la caja de resumen de ajustes, y el cobro.
  * NOTA (diseño vs. US): el diseño usa un select de "36 meses" y "cada 6
  * meses"; manda la US en la duración (un entero). La periodicidad va de 1 a 12
  * meses y arranca con la de la publicación (BUG-16, SCRUM-258: antes solo
@@ -26,10 +28,12 @@
 import { DatePicker, Form, InputNumber, Radio, Select } from 'antd'
 import dayjs from 'dayjs'
 import type { CondicionesNuevoContrato, ContratoBorrador, IndiceContrato, PeriodicidadAjuste } from '@rentar/shared-types'
-import { DetailList, FormSection, IndexBadge, MoneyAmount, MoneyInput } from '@rentar/ui'
-import { AJUSTE_MESES_OPTIONS, MEDIO_PAGO_CORTO } from '@/lib/catalogs/propiedad'
+import { FormSection, IndexBadge, MoneyInput } from '@rentar/ui'
+import { MediosPagoField } from '@/components/alta/CamposAlta'
+import { AJUSTE_MESES_OPTIONS } from '@/lib/catalogs/propiedad'
 import { cantidadAjustes, fechaCorta, fechaFin, fechaPrimerAjuste } from '@/lib/contratos/fechas'
-import { PLAZO_VENCIMIENTO_MAX, PLAZO_VENCIMIENTO_MIN, erroresCondiciones } from '@/lib/contratos/validaciones'
+import { DIAS_GRACIA_MAX, PLAZO_VENCIMIENTO_MAX, PLAZO_VENCIMIENTO_MIN, erroresCondiciones } from '@/lib/contratos/validaciones'
+import { INTERES_DIARIO_MAXIMO } from '@/lib/validation/propiedad.rules'
 import { hoy } from '@/lib/utils/fechas'
 import styles from './AltaContrato.module.css'
 
@@ -83,7 +87,7 @@ function montoDe(valor: number | string | null | undefined): number | null {
   return numeroDe(valor) || null
 }
 
-/** Paso 2 del alta: plazo, dinero, ajuste y cobro. */
+/** Paso 2 del alta: plazo, dinero, ajuste y cobro (editable, BUG-17). */
 export function PasoCondiciones({ borrador, onCondicionesChange, mostrarErrores }: PasoCondicionesProps) {
   const { condiciones, propiedad } = borrador
   const hoyIso = hoy().format('YYYY-MM-DD')
@@ -215,24 +219,47 @@ export function PasoCondiciones({ borrador, onCondicionesChange, mostrarErrores 
           </div>
         </FormSection>
 
-        {/* US-05: "Se deben mostrar en solo lectura las condiciones de cobro cargadas en la propiedad." */}
-        <FormSection title="Condiciones de cobro de la propiedad" description="Las cargaste al publicar. Se cambian desde la propiedad, no desde el contrato.">
+        {/* BUG-17 (SCRUM-261): el cobro arranca con el de la publicación y se cambia solo para este contrato. */}
+        <FormSection title="Condiciones de cobro" description="Arrancan con las de la publicación. Lo que cambies acá vale solo para este contrato; la propiedad no cambia.">
           <div data-testid="contrato-cobro">
-            <DetailList
-              items={[
-                {
-                  label: 'Medios de pago',
-                  value: propiedad.cobro.paymentMethods.length > 0 ? propiedad.cobro.paymentMethods.map((medio) => MEDIO_PAGO_CORTO[medio.method]).join(', ') : 'Sin cargar',
-                },
-                { label: 'Días de gracia', value: propiedad.cobro.graceDays === null ? 'Sin cargar' : `${propiedad.cobro.graceDays}` },
-                {
-                  label: 'Interés por mora',
-                  value: propiedad.cobro.dailyInterestPct ? `${propiedad.cobro.dailyInterestPct.toLocaleString('es-AR')} % por día de atraso` : 'No se cobra',
-                },
-                ...(precioPublicado === null ? [] : [{ label: 'Precio publicado', value: <MoneyAmount amount={precioPublicado} /> }]),
-              ]}
-              column={1}
-            />
+            <Form.Item label="Medios de pago" {...item('paymentMethods', 'Al menos uno.')}>
+              <MediosPagoField
+                value={condiciones.paymentMethods.map((method) => ({ method, surchargePct: 0 }))}
+                onChange={(medios) => cambiar('paymentMethods', medios.map((medio) => medio.method))}
+                testIdPrefix="contrato"
+              />
+            </Form.Item>
+            <div className={styles.grid2}>
+              <Form.Item label="Interés por día de atraso (opcional)" {...item('dailyInterestPct', 'Sobre el monto impago. Dejalo vacío si no cobrás recargo.')}>
+                <InputNumber<number>
+                  value={condiciones.dailyInterestPct}
+                  onChange={(valor) => cambiar('dailyInterestPct', numeroDe(valor))}
+                  min={0}
+                  max={INTERES_DIARIO_MAXIMO}
+                  step={0.1}
+                  // Como en el alta: en es-AR el decimal se escribe con coma ("0,5").
+                  decimalSeparator=","
+                  suffix="% diario"
+                  className={styles.fullWidth}
+                  data-testid="contrato-interes"
+                />
+              </Form.Item>
+              <Form.Item
+                label={(condiciones.dailyInterestPct ?? 0) > 0 ? 'Días de gracia' : 'Días de gracia (opcional)'}
+                {...item('graceDays', 'Obligatorio si cobrás interés por mora.')}
+              >
+                <InputNumber<number>
+                  value={condiciones.graceDays}
+                  onChange={(valor) => cambiar('graceDays', numeroDe(valor))}
+                  min={0}
+                  max={DIAS_GRACIA_MAX}
+                  precision={0}
+                  suffix="días"
+                  className={styles.fullWidth}
+                  data-testid="contrato-dias-gracia"
+                />
+              </Form.Item>
+            </div>
           </div>
         </FormSection>
       </Form>

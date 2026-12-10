@@ -26,6 +26,7 @@ import type { ContratoBorrador } from '@rentar/shared-types'
 import { DetailList, IndexBadge, MoneyAmount } from '@rentar/ui'
 import { ListaGarantiasPdf } from '@/components/garantias/ListaGarantiasPdf'
 import { garantiasEnFrase } from '@/lib/catalogs/garantias'
+import { MEDIO_PAGO_CORTO } from '@/lib/catalogs/propiedad'
 import { cantidadAjustes, fechaCorta, fechaFin, textoCadaMeses, textoPlazo } from '@/lib/contratos/fechas'
 import { tamanoLegible } from '@/lib/contratos/pdfCarga'
 import { MENSAJES_CONTRATO } from '@/lib/contratos/validaciones'
@@ -142,6 +143,13 @@ export function PasoRevision({ borrador, pdfPendiente, onEditar, acepto, onAcept
             },
             { label: 'Depósito', value: condiciones.deposit === null ? 'Sin depósito' : <MoneyAmount amount={condiciones.deposit} /> },
             { label: 'Vencimiento del pago', value: condiciones.paymentTermDays === null ? falta : textoPlazo(condiciones.paymentTermDays) },
+            // BUG-17 (SCRUM-261): el cobro es del contrato y se revisa antes de enviar.
+            { label: 'Medios de pago', value: condiciones.paymentMethods.length > 0 ? condiciones.paymentMethods.map((medio) => MEDIO_PAGO_CORTO[medio]).join(', ') : falta },
+            {
+              label: 'Interés por mora',
+              value: condiciones.dailyInterestPct ? `${condiciones.dailyInterestPct.toLocaleString('es-AR')} % por día de atraso` : 'No se cobra',
+            },
+            { label: 'Días de gracia', value: condiciones.graceDays === null ? falta : `${condiciones.graceDays}` },
           ]}
           column={1}
         />

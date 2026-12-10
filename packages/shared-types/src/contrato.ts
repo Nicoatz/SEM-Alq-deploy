@@ -19,7 +19,7 @@
  * Quién lo usa: `apps/web/src/services/contratos.service.ts`,
  * `apps/web/src/lib/contratos/*` y `apps/web/src/components/contratos/*`.
  */
-import type { AdjustmentIndex, MedioPagoConRecargo } from './propiedad'
+import type { AdjustmentIndex, MedioPagoConRecargo, MedioPagoPreferido } from './propiedad'
 import type { GarantiaOfrecida, GarantiaPdf } from './solicitud'
 import type { ContractStatus, SignatureStatus } from './status'
 
@@ -82,9 +82,23 @@ export interface CondicionesNuevoContrato {
   adjustmentIndex: IndiceContrato
   /** Solo si el índice no es `sin_ajuste`; si no, `null`. */
   adjustmentPeriod: PeriodicidadAjuste | null
+  /**
+   * BUG-17 (SCRUM-261): medios de pago del contrato, al menos uno. Arrancan con
+   * los de la publicación (el back los copia al crear el borrador) y se pueden
+   * cambiar sin tocar la propiedad.
+   */
+  paymentMethods: MedioPagoPreferido[]
+  /** BUG-17: días de gracia antes del interés; obligatorio si hay interés. `null` si no se cargaron. */
+  graceDays: number | null
+  /** BUG-17: interés por día de atraso en %; `null` (o 0) si no se cobra. */
+  dailyInterestPct: number | null
 }
 
-/** Condiciones de cobro que el locador cargó en la propiedad (US-05, paso 2: solo lectura). */
+/**
+ * Condiciones de cobro que el locador cargó en la propiedad. NOTA: desde
+ * BUG-17 (SCRUM-261) el alta del contrato las edita en `CondicionesNuevoContrato`;
+ * esto queda para el detalle y la ficha, que las muestran en solo lectura.
+ */
 export interface CondicionesCobroPropiedad {
   paymentMethods: MedioPagoConRecargo[]
   /** Días de gracia; `null` si no se cargaron. */

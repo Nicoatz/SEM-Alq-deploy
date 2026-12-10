@@ -19,6 +19,11 @@ export function avisoAlDescartar(code: string | null): string {
   return code ? `${solicitud} También se pierde el código ${code}.` : solicitud
 }
 
+/** Igualdad de un campo de las condiciones: las listas, por contenido. */
+function mismoValor(a: unknown, b: unknown): boolean {
+  return Array.isArray(a) && Array.isArray(b) ? JSON.stringify(a) === JSON.stringify(b) : a === b
+}
+
 /**
  * Compara el borrador con lo último guardado.
  * El paso viaja siempre: "recuerda el último paso en que estaba el usuario".
@@ -28,12 +33,14 @@ export function avisoAlDescartar(code: string | null): string {
  * - Cambió el monto: `condiciones` trae solo el monto, no la fecha vencida.
  * - Pasó a "Sin ajuste": índice y periodicidad, los dos.
  * - Cambió un garante: `garantes` trae la lista entera (el back la reemplaza).
+ * - Cambió un medio de pago: `paymentMethods` trae la lista entera (BUG-17; se
+ *   compara por contenido, no por referencia).
  */
 export function cambiosDeBorrador(guardado: ContratoBorrador, actual: ContratoBorrador, paso: number): CambiosBorrador {
   const cambios: CambiosBorrador = { paso }
   const condiciones: Partial<CondicionesNuevoContrato> = {}
   for (const clave of Object.keys(actual.condiciones) as (keyof CondicionesNuevoContrato)[]) {
-    if (actual.condiciones[clave] !== guardado.condiciones[clave]) Object.assign(condiciones, { [clave]: actual.condiciones[clave] })
+    if (!mismoValor(actual.condiciones[clave], guardado.condiciones[clave])) Object.assign(condiciones, { [clave]: actual.condiciones[clave] })
   }
   if (Object.keys(condiciones).length > 0) cambios.condiciones = condiciones
   const sinClave = (borrador: ContratoBorrador) => JSON.stringify(borrador.garantes.map(({ fullName, dni, email }) => ({ fullName, dni, email })))
