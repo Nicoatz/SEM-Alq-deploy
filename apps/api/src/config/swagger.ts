@@ -339,7 +339,7 @@ const options: swaggerJsdoc.Options = {
             },
             periodos_no_pagados: {
               type: 'array',
-              description: 'Todos los períodos pendientes o vencidos coincidentes con los filtros, sin paginar; combinar con el historial en el listado.',
+              description: 'Todos los períodos pendientes o vencidos hasta el mes calendario actual que coincidan con los filtros, sin paginar; excluye períodos futuros.',
               items: { $ref: '#/components/schemas/PeriodoCobroConsulta' }
             },
             total_periodos_no_pagados: { type: 'integer' },

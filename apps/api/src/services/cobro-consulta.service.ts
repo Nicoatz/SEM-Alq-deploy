@@ -349,8 +349,9 @@ export class CobroConsultaService {
       ? nextCandidate.summary
       : null;
 
+    const periodoActual = fechaActualCalendario(now).toISOString().slice(0, 7);
     const periodosNoPagados = summaries
-      .filter(({ finances }) => finances.state !== 'pagado')
+      .filter(({ record, finances }) => finances.state !== 'pagado' && record.periodo <= periodoActual)
       .map(({ summary }) => summary)
       .sort((left, right) => right.periodo.localeCompare(left.periodo) || right.id_periodo - left.id_periodo);
 
