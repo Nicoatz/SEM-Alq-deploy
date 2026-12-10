@@ -93,6 +93,23 @@ router.get(
  *                             nullable: true
  *                             type: string
  *                             format: date
+ *                           pago:
+ *                             nullable: true
+ *                             type: object
+ *                             description: Estado del pago (US-02). null si no está alquilada o no hay períodos empezados.
+ *                             properties:
+ *                               estado:
+ *                                 type: string
+ *                                 enum: [al_dia, pago_pendiente, retrasada]
+ *                               periodo:
+ *                                 type: string
+ *                                 description: Mes (AAAA-MM) en que empieza el período que define el estado.
+ *                               fecha_vencimiento:
+ *                                 type: string
+ *                                 format: date
+ *                               dias_atraso:
+ *                                 nullable: true
+ *                                 type: integer
  *       401:
  *         description: No autenticado
  *       403:

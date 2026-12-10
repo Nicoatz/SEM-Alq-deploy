@@ -129,7 +129,7 @@ export function misPropiedadesMock(ownerId: string): PropiedadLocador[] {
     .map((propiedad) => {
       const fila = delMes.find((item) => item.propiedadId === propiedad.id)
       return propiedadMockToLocador(propiedad, {
-        cobro: fila ? { dueDate: fila.vencimiento, paidAt: fila.fechaPago } : null,
+        cobro: fila ? { period: fila.periodo, dueDate: fila.vencimiento, paidAt: fila.fechaPago } : null,
         openClaims: reclamos.filter((reclamo) => reclamo.propertyId === propiedad.id && esReclamoAbiertoMock(reclamo)).length,
       })
     })

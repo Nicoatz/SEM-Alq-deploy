@@ -6,6 +6,7 @@ import type {
   Inmueble as SharedInmueble,
   InmuebleXTag as SharedInmuebleXTag,
   MisAlquileresItem,
+  PagoAlquiler,
   ResumenMisAlquileresLocador as SharedResumenMisAlquileresLocador,
   TipoGarantiaItem,
 } from '@rentar/shared-types';
@@ -133,6 +134,16 @@ export interface UpdateInmuebleDTO {
 
 export type CreateInmuebleCompletoDTO = CreateInmuebleCompletoPayload;
 export type MisAlquileresDTO = MisAlquileresItem;
+export type PagoAlquilerDTO = PagoAlquiler;
+
+/** Lo que se necesita de un período de cobro (US-08) para calcular el estado del pago. */
+export interface PeriodoPagoDTO {
+  id_contrato: number;
+  fecha_inicio: string;
+  fecha_vencimiento: string;
+  estado: 'pendiente' | 'vencido' | 'pagado';
+}
+
 export type { Reclamo as ReclamoDTO } from '@rentar/shared-types';
 
 export interface FiltrosMisAlquileresDTO {

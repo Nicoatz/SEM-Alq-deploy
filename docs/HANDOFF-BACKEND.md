@@ -1103,7 +1103,7 @@ y la pantalla "Esta publicación ya no está disponible". Con sesión, todos los
 
 | Brecha | Dueño |
 |---|---|
-| Desde el 29/09 `/mis-alquileres` trae `contrato.locatario`, `contrato.fecha_proximo_ajuste` y `posee_reclamos_no_resueltos` (sí/no, no la cantidad). El front todavía no los muestra: van en el próximo PR (hoy esas columnas siguen en "—"). Siguen faltando el estado del pago y los días de atraso. | front (próximo PR) / backend |
+| Desde el 29/09 `/mis-alquileres` trae `contrato.locatario`, `contrato.fecha_proximo_ajuste` y `posee_reclamos_no_resueltos` (sí/no, no la cantidad). El front todavía no los muestra: van en el próximo PR (hoy esas columnas siguen en "—"). **Estado del pago (10/12):** conectado; el back lo manda en `contrato.pago` y el adaptador lo lee (`docs/CAMBIOS-FRONT-ESTADO-ALQUILER.md`). | front |
 | **`/mis-alquileres` ignora sus filtros:** documenta `barrio`, `tipo`, `estado` y `reclamos`, pero `findByLocadorId` no los aplica. Sin impacto en el front (US-02 filtra en el cliente). | backend |
 | **`reclamos` se lee con `Boolean(req.query.reclamos)`**: cualquier texto, incluido `"false"`, da `true`. Comparar con `=== 'true'`. | backend |
 | No hay fecha de alta: el orden "Más recientes" no tiene efecto. | db |
