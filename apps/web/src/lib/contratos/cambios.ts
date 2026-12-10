@@ -31,7 +31,7 @@ function mismoValor(a: unknown, b: unknown): boolean {
  * Casos verificados:
  * - Sin cambios: solo `paso`.
  * - Cambió el monto: `condiciones` trae solo el monto, no la fecha vencida.
- * - Pasó a "Sin ajuste": índice y periodicidad, los dos.
+ * - Cambió el índice: solo `adjustmentIndex` (la periodicidad se conserva).
  * - Cambió un garante: `garantes` trae la lista entera (el back la reemplaza).
  * - Cambió un medio de pago: `paymentMethods` trae la lista entera (BUG-17; se
  *   compara por contenido, no por referencia).

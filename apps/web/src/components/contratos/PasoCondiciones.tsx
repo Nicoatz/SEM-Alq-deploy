@@ -9,7 +9,8 @@
  * - monto inicial (entero > 0, el precio publicado por defecto), depósito
  *   (entero ≥ 0, un mes por defecto) y plazo de vencimiento (1 a 28 días, 10 por
  *   defecto);
- * - índice (Sin ajuste, ICL o IPC; CAC salió el 09/12, SCRUM-245) y periodicidad solo si hay índice;
+ * - índice (ICL o IPC) y periodicidad. CAC salió el 09/12 (SCRUM-245) y "Sin
+ *   ajuste" también: el back exige un índice para enviar a firma (3efde13);
  * - cantidad de ajustes y fecha del primero;
  * - condiciones de cobro (medios de pago, interés por mora y días de gracia):
  *   arrancan con las de la publicación y se pueden cambiar para este contrato
@@ -45,9 +46,13 @@ interface PasoCondicionesProps {
   mostrarErrores: boolean
 }
 
-/** Opciones del índice, en el orden de la US. */
+/**
+ * Opciones del índice. NOTA: "Sin ajuste" ya no se ofrece (09/12): el back
+ * rechaza enviar a firma sin índice (`FALTAN_CONDICIONES`, 3efde13). El tipo
+ * `sin_ajuste` queda para los contratos viejos y, en el alta, significa "sin
+ * elegir" (una publicación sin índice).
+ */
 const INDICES: { value: IndiceContrato; label: string }[] = [
-  { value: 'sin_ajuste', label: 'Sin ajuste' },
   { value: 'ICL', label: 'ICL' },
   { value: 'IPC', label: 'IPC' },
   { value: 'CAC', label: 'CAC' },
@@ -102,9 +107,9 @@ export function PasoCondiciones({ borrador, onCondicionesChange, mostrarErrores 
     onCondicionesChange({ ...condiciones, [campo]: valor })
   }
 
-  /** "Sin ajuste" borra la periodicidad (US-05: "si es 'Sin ajuste', no se muestra el campo de periodicidad"). */
+  /** Cambia el índice y conserva la periodicidad elegida. */
   function cambiarIndice(indice: IndiceContrato): void {
-    onCondicionesChange({ ...condiciones, adjustmentIndex: indice, adjustmentPeriod: indice === 'sin_ajuste' ? null : condiciones.adjustmentPeriod })
+    onCondicionesChange({ ...condiciones, adjustmentIndex: indice })
   }
 
   /** Estado y ayuda de un `Form.Item`. */
@@ -169,11 +174,12 @@ export function PasoCondiciones({ borrador, onCondicionesChange, mostrarErrores 
           </div>
 
           <div className={styles.grid2}>
-            <Form.Item label="Índice de ajuste">
+            <Form.Item label="Índice de ajuste" {...item('adjustmentIndex')}>
               <Radio.Group
                 optionType="button"
-                value={condiciones.adjustmentIndex}
-                onChange={(evento) => cambiarIndice(INDICES.find((opcion) => opcion.value === evento.target.value)?.value ?? 'sin_ajuste')}
+                // Sin índice elegido, ninguna opción marcada.
+                value={conIndice ? condiciones.adjustmentIndex : undefined}
+                onChange={(evento) => cambiarIndice(INDICES.find((opcion) => opcion.value === evento.target.value)?.value ?? condiciones.adjustmentIndex)}
                 options={indicesOfrecidos(condiciones.adjustmentIndex).map((opcion) => ({ value: opcion.value, label: <span data-testid={`contrato-indice-${opcion.value}`}>{opcion.label}</span> }))}
               />
             </Form.Item>
@@ -193,9 +199,7 @@ export function PasoCondiciones({ borrador, onCondicionesChange, mostrarErrores 
           {/* US-05: "Se debe informar la cantidad de ajustes que tendrá el contrato y la fecha del primero." */}
           <div className={styles.resumenAjustes} data-testid="contrato-ajustes">
             {!conIndice ? (
-              <span>
-                <strong>Sin ajustes:</strong> el monto queda fijo durante todo el contrato.
-              </span>
+              <span>Elegí el índice de ajuste (ICL o IPC) para ver cuántos ajustes tiene el contrato.</span>
             ) : !condiciones.adjustmentPeriod ? (
               <span>Elegí la periodicidad para ver cuántos ajustes tiene el contrato.</span>
             ) : (

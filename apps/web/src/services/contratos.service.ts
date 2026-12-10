@@ -302,7 +302,8 @@ export async function iniciarContrato(solicitudId: string): Promise<ContratoBorr
         // US-05: "por defecto equivale a un mes de alquiler".
         deposit: precio,
         paymentTermDays: PLAZO_VENCIMIENTO_POR_DEFECTO,
-        // Decisión del PO: el índice de la publicación (IPC o ICL); si no tiene, "Sin ajuste".
+        // Decisión del PO: el índice de la publicación (IPC o ICL). Si no tiene, queda sin
+        // elegir (`sin_ajuste`) y el paso 2 lo pide: "Sin ajuste" ya no se ofrece (09/12).
         adjustmentIndex: indice,
         adjustmentPeriod: indice === 'sin_ajuste' ? null : periodicidadDePublicacion(propiedad),
         // BUG-17: arrancan con los de la publicación, como en real.

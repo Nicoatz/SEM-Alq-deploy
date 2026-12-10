@@ -865,6 +865,12 @@ en el listado. En mock, el DNI de los garantes que se cargan no se guarda en `lo
 memoria hasta recargar; ver §10).
 
 
+**"Sin ajuste" sale del alta (09/12).** El back rechaza enviar a firma sin índice (3efde13:
+`contrato-envio.validacion.ts` y el trigger `20261209000005`), así que el paso 2 solo ofrece ICL e IPC y el índice
+es obligatorio ("Elegí un índice de ajuste (ICL o IPC).", el texto del back). Si la publicación no tiene índice, el
+borrador arranca sin elegir (`sin_ajuste` en el tipo, que queda para mostrar contratos viejos). El criterio de la
+US-05 todavía nombra "Sin ajuste": lo corrige el PO.
+
 **BUG-17 (SCRUM-261), 09/12: el cobro se edita en el contrato.** Back en `develop` (9028710: `PATCH /contratos/:id`
 acepta `medios_pago`, `interes_por_dia` y `dias_gracia`; la US-05 dejó de pedirlos en solo lectura en 08107f9). En el
 paso 2 los tres arrancan con los de la publicación (el back los copia al crear el borrador) y se editan con las mismas
