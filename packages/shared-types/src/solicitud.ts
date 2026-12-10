@@ -126,10 +126,9 @@ export interface Solicitud {
   property: {
     id: string
     /**
-     * Dirección de la propiedad (US-36: la ve el locatario). Depende de quién
-     * mira: EXACTA para el locador en Solicitudes recibidas ("Rondeau 480,
-     * PB": es su propia propiedad) y APROXIMADA para el postulante en Mis
-     * solicitudes ("Rondeau al 400"), igual que en la zona pública.
+     * Dirección de la propiedad con el piso ("Rondeau 480, PB"), para el
+     * locador y para el postulante (US-36). Desde el 10/12 no hay dirección
+     * aproximada en ninguna pantalla.
      */
     address: string
     /** Slug del barrio, para el atajo "Ver propiedades en <barrio>" (ej. `guemes`); `''` si no se conoce. */

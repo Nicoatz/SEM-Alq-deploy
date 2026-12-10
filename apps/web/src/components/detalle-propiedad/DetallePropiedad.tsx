@@ -3,8 +3,8 @@
 /**
  * DetallePropiedad.tsx — la pantalla `/propiedad/[id]`: fotos, precio,
  * características, descripción, condiciones, ubicación con mapa de Google
- * (exacta con sesión, aproximada sin sesión: decisión del PO con la US-35
- * actualizada; ver `UbicacionMapa.tsx`), la tarjeta del dueño con
+ * (la dirección con altura y piso, con o sin sesión: US-41; ver
+ * `UbicacionMapa.tsx`), la tarjeta del dueño con
  * "Solicitar alquiler" y las propiedades similares.
  *
  * Diseño: Claude Design, "Detalle de propiedad" · 01 (escritorio), · 02
@@ -94,13 +94,10 @@ export function DetallePropiedad({ id }: DetallePropiedadProps) {
   // (mismo patrón que `BuscarPropiedades`): "cargando" se deriva de que la
   // key no coincida, sin poner estado a mano dentro de un efecto.
   const [intento, setIntento] = useState(0)
-  // La dirección depende de la sesión (exacta con sesión, aproximada sin): se
-  // espera a que el AuthProvider la resuelva, así no se pide dos veces ni se ve
-  // la aproximada un instante (decisión del PO con la US-35 actualizada).
-  const conSesion = isLoading ? undefined : user !== null
-  const cargaKey = conSesion === undefined ? null : `${id}:${intento}:${conSesion ? 'con-sesion' : 'sin-sesion'}`
+  // NOTA (10/12): la dirección ya no depende de la sesión, así que no se espera al AuthProvider.
+  const cargaKey = `${id}:${intento}`
   const [cargaGuardada, setCargaGuardada] = useState<{ key: string; carga: CargaPropiedad } | null>(null)
-  const carga: CargaPropiedad = cargaKey !== null && cargaGuardada?.key === cargaKey ? cargaGuardada.carga : { estado: 'cargando' }
+  const carga: CargaPropiedad = cargaGuardada?.key === cargaKey ? cargaGuardada.carga : { estado: 'cargando' }
 
   const userId = isLoading ? undefined : (user?.id ?? null)
   // Sube después de enviar una solicitud, para volver a pedir "mi solicitud".
@@ -121,9 +118,8 @@ export function DetallePropiedad({ id }: DetallePropiedadProps) {
   // ─── Datos ──────────────────────────────────────────────────────────────
 
   useEffect(() => {
-    if (cargaKey === null) return
     let vigente = true
-    getPropiedad(id, { conSesion: conSesion === true })
+    getPropiedad(id)
       .then((propiedad) => {
         if (vigente) setCargaGuardada({ key: cargaKey, carga: { estado: 'lista', propiedad } })
       })
@@ -135,7 +131,7 @@ export function DetallePropiedad({ id }: DetallePropiedadProps) {
     return () => {
       vigente = false
     }
-  }, [id, cargaKey, conSesion])
+  }, [id, cargaKey])
 
   useEffect(() => {
     if (!userId) return
@@ -232,8 +228,8 @@ export function DetallePropiedad({ id }: DetallePropiedadProps) {
             {/* ─── Título ─── */}
             <header className={styles.titleBlock}>
               <h1 className={styles.title}>
-                {/* Con sesión, la exacta con el piso; sin sesión, la aproximada (ver `getPropiedad`). */}
-                <span data-testid="detalle-propiedad-direccion" data-precision={propiedad.addressPrecision}>
+                {/* Calle, altura y piso, con o sin sesión (US-41). */}
+                <span data-testid="detalle-propiedad-direccion">
                   {propiedad.address}
                 </span>
                 {propiedad.neighborhoodName && <span className={styles.titleBarrio}> · {propiedad.neighborhoodName}</span>}
@@ -325,28 +321,21 @@ export function DetallePropiedad({ id }: DetallePropiedadProps) {
               </section>
             )}
 
-            {/* ─── Ubicación (exacta con sesión, aproximada sin) ─── */}
+            {/* ─── Ubicación ─── */}
             <section className={styles.section} aria-labelledby="detalle-ubicacion">
               <h2 id="detalle-ubicacion" className={styles.sectionTitle}>
-                {propiedad.addressPrecision === 'exacta' ? 'Ubicación' : 'Ubicación aproximada'}
+                Ubicación
               </h2>
               <p className={styles.sectionSubtitle}>
                 {[propiedad.neighborhoodName, propiedad.address].filter(Boolean).join(' · ')}
               </p>
-              {/* NOTA: Google Maps embebido sin API key. Busca lo mismo que dice el texto: sin sesión, la cuadra
-                  ("Rondeau 400"), nunca la altura exacta (US-35 actualizada, decisión del PO). */}
+              {/* NOTA: Google Maps embebido sin API key. Busca lo mismo que dice el texto, sin el piso. */}
               <UbicacionMapa
                 address={propiedad.address}
-                addressPrecision={propiedad.addressPrecision}
                 neighborhoodName={propiedad.neighborhoodName}
                 city={propiedad.city}
                 province={propiedad.province}
               />
-              <p className={styles.mapNote}>
-                {propiedad.addressPrecision === 'exacta'
-                  ? 'Ves la dirección exacta porque iniciaste sesión.'
-                  : 'Mostramos la cuadra, no la altura. Iniciá sesión para ver la dirección exacta.'}
-              </p>
             </section>
           </div>
 

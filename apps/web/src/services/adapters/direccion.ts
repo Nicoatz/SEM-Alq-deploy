@@ -1,37 +1,23 @@
 /**
  * direccion.ts — formatos de dirección.
  *
- * Qué es: la dirección aproximada de la zona pública ("Rondeau 480, PB" →
- * "Rondeau al 400") y el piso/depto del alta ("7" + "B" → "7° B").
+ * Qué es: la dirección ("Rondeau 480, PB") y el piso/depto del alta ("7" +
+ * "B" → "7° B").
  *
- * NOTA: es una decisión de privacidad del diseño ("Búsqueda de propiedades"):
- * en la zona pública (landing, `/buscar`) nunca se muestra la altura exacta
- * ni el piso, solo la calle y la cuadra. Cumple el "mostrar la dirección de
- * cada propiedad" de US-34 sin exponer dónde vive alguien. La dirección
- * exacta la ven el locador (US-02) y, desde la US-35 actualizada, cualquier
- * usuario con sesión en el detalle, el modal "Solicitar alquiler" y Mis
- * solicitudes (decisión del PO). Las tarjetas de `/buscar` siguen con la
- * aproximada para todos.
- * NOTA: mientras el back mande la altura y el piso sin token, esto es solo
- * cosmético (HANDOFF §10).
+ * NOTA (10/12): ya no hay dirección aproximada. Antes la zona pública mostraba
+ * la cuadra ("Rondeau al 400") y el detalle sin sesión también; era solo
+ * cosmético (el back manda altura y piso sin token) y confundía: la misma
+ * propiedad aparecía con dos alturas. US-41 pide "la dirección, altura, número
+ * de piso (si corresponde) y barrio". Ahora las tarjetas muestran calle y
+ * altura, y el detalle, la dirección con el piso, con o sin sesión.
  *
  * Quién lo usa: `propiedad-mock.adapter.ts`, `propiedad.adapter.ts` y los
  * adaptadores de solicitudes.
  */
 
 /**
- * Calle + cuadra, redondeando la altura hacia abajo al centenar ("al 400").
- * Las alturas de 1 a 99 no tienen un "al 0" natural: se muestran como
- * "primera cuadra".
- */
-export function formatApproxAddress(street: string, streetNumber: number): string {
-  const cuadra = Math.floor(streetNumber / 100) * 100
-  return cuadra > 0 ? `${street} al ${cuadra}` : `${street} (primera cuadra)`
-}
-
-/**
- * Dirección exacta: "Rondeau 480, PB". Solo para quien tiene derecho a verla
- * (el locador, sobre sus propias propiedades); nunca en la zona pública.
+ * Dirección: "Rondeau 480" o, con piso, "Rondeau 480, PB". Las tarjetas de
+ * `/buscar` la usan sin piso; el detalle, con piso (US-41).
  */
 export function formatExactAddress(street: string, streetNumber: number, floor?: string | null): string {
   const base = `${street} ${streetNumber}`

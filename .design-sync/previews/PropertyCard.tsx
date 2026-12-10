@@ -40,7 +40,7 @@ export function Default() {
   )
 }
 
-/** Tarjeta de /buscar (layout="busqueda"): dirección aproximada, descripción, disponibilidad y chips. */
+/** Tarjeta de /buscar (layout="busqueda"): dirección, descripción, disponibilidad y chips. */
 export function Busqueda() {
   return (
     <div style={{ width: 300 }}>
@@ -56,7 +56,7 @@ export function Busqueda() {
         adjustmentIndex="IPC"
         imageSrc={fotoNuevaCordoba as unknown as string}
         photoSrcs={[fotoNuevaCordoba as unknown as string, fotoAltaCordoba as unknown as string]}
-        address="Rondeau al 400"
+        address="Rondeau 480"
         description="Departamento de un dormitorio en planta baja, con cochera, a una cuadra del Paseo de las Artes."
         availableFrom="2026-10-01"
         referenceDate={new Date('2026-09-23T00:00:00-03:00')}

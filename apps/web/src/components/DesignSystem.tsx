@@ -921,8 +921,8 @@ export default function DesignSystem() {
 
               <p className={styles.subheading}>PropertyCard · layout=&quot;busqueda&quot;</p>
               <p className={styles.sectionLead} style={{ marginBottom: '0.75rem' }}>
-                La tarjeta de <code>/buscar</code> (US-34): precio en dorado, expensas, dirección aproximada
-                (calle al centenar, por privacidad), descripción en 2 líneas, disponibilidad y chips. El
+                La tarjeta de <code>/buscar</code> (US-34): precio en dorado, expensas, dirección (calle y
+                altura), descripción en 2 líneas, disponibilidad y chips. El
                 carrusel aparece solo con más de una foto. Es también la tarjeta de &quot;Recién publicadas&quot; en
                 la landing. En hover (solo con puntero fino) la foto se acerca y la sombra pasa a{' '}
                 <code>lifted</code> con una capa de opacidad; con &quot;reducir movimiento&quot;, sin zoom.
