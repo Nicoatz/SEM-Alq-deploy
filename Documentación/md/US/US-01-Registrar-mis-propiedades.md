@@ -34,6 +34,13 @@
 | - Se puede indicar la duración del contrato. |
 | - Se puede indicar el depósito solicitado al locatario. |
 | - Se debe verificar el rol del usuario y, tras registrar la propiedad, asignarle automáticamente el rol de locador si aún no lo tiene. |
+| - Se debe tener la identidad acreditada (US-45). Si no lo está, se debe informar el motivo (sin cargar, en revisión o rechazada) con acceso a "Mi perfil". |
+| - Se debe adjuntar, en un único campo, la documentación que acredite la titularidad de la propiedad. No se pide indicar de qué tipo de documento se trata: lo evalúa el administrador (US-48). |
+| - Se pueden adjuntar de 1 a 5 archivos de titularidad, en formato PDF, JPG o PNG, de hasta 5 MB cada uno. |
+| - La documentación de titularidad es privada: no se muestra en la publicación ni a otros usuarios. |
+| - Al registrar la propiedad, se debe generar una solicitud de verificación y la propiedad debe quedar "En revisión", sin publicarse. |
+| - El estado elegido en el alta (publicado o pausado) se debe guardar y aplicar cuando el administrador aprueba la propiedad. |
+| - El rol de locador se asigna al registrar la propiedad, aunque todavía esté en revisión. |
 | **Pruebas de usuario:** |
 | - Probar registrar una propiedad sin contar con una sesión iniciada (falla). |
 | - Probar registrar una propiedad y no haber adjuntado ninguna foto (falla). |
@@ -65,4 +72,9 @@
 | - Probar registrar una propiedad sin indicar los métodos de pago preferidos (pasa). |
 | - Probar registrar una propiedad indicando el interés por día pero no los días de gracia (falla). |
 | - Probar registrar una propiedad indicando el interés por día pero no los días de gracia (falla). |
-
+| - Probar registrar una propiedad sin haber cargado el DNI (falla). |
+| - Probar registrar una propiedad con la identidad en revisión o rechazada (falla). |
+| - Probar registrar una propiedad con la identidad acreditada y la documentación de titularidad (pasa). |
+| - Probar registrar una propiedad sin adjuntar documentación de titularidad (falla). |
+| - Probar adjuntar más de 5 archivos de titularidad, uno de más de 5 MB o uno en un formato distinto a PDF, JPG o PNG (falla). |
+| - Probar registrar una propiedad con estado "publicado" y verificar que quede en revisión y no aparezca en la búsqueda (pasa). |

@@ -17,6 +17,8 @@
 | - Una notificación no leída se distingue de una leída por tres señales: fondo, título en negrita y un punto. |
 | - La lista se puede filtrar por "Todas" y "No leídas"; el filtro "No leídas" muestra la cantidad. |
 | - La lista se puede filtrar por tipo de notificación: Cobros, Reclamos, Contratos, Mensajes y Solicitudes. Las notificaciones de una propiedad pausada o eliminada se incluyen en Solicitudes. |
+| - Las notificaciones de verificación de identidad y de propiedades se incluyen en el filtro Solicitudes. |
+| - Al tocar una notificación de identidad se debe abrir "Mi perfil", sin cambiar el rol activo. Al tocar una de una propiedad se debe abrir esa propiedad. |
 | - El filtro por tipo se puede combinar con "No leídas", y la lista se sigue paginando de a 20 sin repetir notificaciones. |
 | - Los filtros por tipo no muestran cantidades. |
 | - Al tocar una notificación, se marca como leída y se navega a la pantalla relacionada, en la misma pestaña. |
@@ -64,3 +66,6 @@
 | - Probar verificar que el contador de la campana y el del menú de usuario muestren el mismo número y desaparezcan en cero (pasa). |
 | - Probar consultar o marcar como leída una notificación de otro usuario (falla). |
 | - Probar consultar las notificaciones sin conexión con el servidor y verificar que se informe el error con la opción de reintentar y que el resto del panel funcione (pasa). |
+| - Probar tocar una notificación de identidad rechazada y verificar que lleve a "Mi perfil" (pasa). |
+| - Probar tocar una notificación de propiedad aprobada y verificar que lleve a esa propiedad (pasa). |
+| - Probar filtrar por Solicitudes y verificar que incluya las notificaciones de verificación (pasa). |

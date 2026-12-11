@@ -16,6 +16,10 @@
 | - Se puede modificar el teléfono, con las mismas reglas que en US-35: UIT-T E.164 de 10 a 15 dígitos, solo caracteres numéricos, prefijo "+" visible y no editable, y formato visual E.123. |
 | - Se puede modificar la fecha de nacimiento: el usuario debe ser mayor de 18 años. |
 | - Se puede modificar el correo electrónico con el mismo formato que en US-35 y debe ser único en la plataforma. |
+| - El nombre, el apellido y el DNI no se pueden modificar mientras la identidad está en revisión. En ese caso se debe explicar el motivo. |
+| - Si un usuario con la identidad acreditada modifica el nombre, el apellido o el DNI, la identidad debe volver a "Sin acreditar". Se debe avisar y pedir confirmación antes de guardar. |
+| - Hasta que cargue nuevamente las fotos del DNI (US-45) y un administrador las apruebe, el usuario no puede publicar propiedades ni solicitar alquileres. Las propiedades ya publicadas y las solicitudes ya enviadas no se modifican. |
+| - Modificar el teléfono, el correo electrónico o la fecha de nacimiento no afecta el estado de la identidad. |
 | *Contraseña* |
 | - Para cambiar la contraseña se deben ingresar la contraseña actual, la nueva y su confirmación. |
 | - La contraseña nueva debe cumplir las mismas reglas que en el registro (US-19) y ser distinta de la actual. |
@@ -38,3 +42,7 @@
 | - Probar cancelar la edición de un bloque y verificar que se restauren los valores guardados (pasa). |
 | - Probar salir de la pantalla con cambios sin guardar y verificar que se muestre el aviso (pasa). |
 | - Probar modificar el teléfono del perfil y verificar que no cambie en una solicitud ya enviada (pasa). |
+| - Probar modificar el DNI con la identidad acreditada y verificar que pase a "Sin acreditar" (pasa). |
+| - Probar modificar el apellido con la identidad acreditada y después solicitar un alquiler (falla). |
+| - Probar modificar el nombre, el apellido o el DNI con la identidad en revisión (falla). |
+| - Probar modificar el teléfono con la identidad acreditada y verificar que siga acreditada (pasa). |

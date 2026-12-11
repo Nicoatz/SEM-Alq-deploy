@@ -21,6 +21,9 @@
 | - Al enviarse un mensaje, se debe notificar al otro participante de la conversación. |
 | - Mientras la notificación de una conversación siga sin leer, los mensajes nuevos de esa conversación se agrupan en ella, indicando la cantidad; no se genera una notificación por cada mensaje. |
 | - Al pausarse o eliminarse una propiedad con solicitudes pendientes, se debe notificar a cada postulante con una solicitud pendiente. |
+| - Al aprobarse o rechazarse la identidad de un usuario, se debe notificar a ese usuario. Si fue rechazada, se debe incluir el motivo. |
+| - Al aprobarse o rechazarse el alta o el cambio de dirección de una propiedad, se debe notificar al locador. Si fue rechazada, se debe incluir el motivo. |
+| - El administrador no recibe notificaciones por las solicitudes de verificación nuevas: las ve en el contador de pendientes (US-46). |
 | - Cada notificación debe mostrar un título, una descripción que identifique la propiedad, el reclamo o la conversación a la que se refiere, y la fecha y hora. |
 | - Toda notificación nueva se recibe como no leída. |
 | - La campana de la barra superior debe mostrar la cantidad de notificaciones no leídas y ocultar el contador cuando no haya ninguna. |
@@ -57,3 +60,6 @@
 | - Probar recibir una notificación y verificar que aumente el contador de la campana y del menú de usuario (pasa). |
 | - Probar sin notificaciones no leídas y verificar que la campana no muestre contador (pasa). |
 | - Probar con una cuenta con los dos roles que reciba notificaciones del rol que no está viendo (pasa). |
+| - Probar aprobar la identidad de un usuario y verificar que reciba la notificación (pasa). |
+| - Probar rechazar la identidad de un usuario y verificar que la notificación incluya el motivo (pasa). |
+| - Probar aprobar y rechazar una propiedad y verificar que el locador reciba la notificación correspondiente (pasa). |

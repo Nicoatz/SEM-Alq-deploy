@@ -26,6 +26,7 @@
 | - Se debe mostrar el prefijo internacional ("+"), pero no ser editable. |
 | - Se debe ingresar el correo electrónico en formato general "nombre@dominio.extension", admitiendo variaciones comunes tales como "nombre.apellido@dominio.extension", "nombre+var@dominio.extension.extension2", "nombre_apellido@dominio.extension", etc. |
 | - Se deben mostrar los datos de la propiedad a la que se enviará la solicitud (dirección, piso, barrio, cantidad de ambientes, metros cuadrados (superficie cubierta), aceptación de mascotas, monto mensual y foto principal). | 
+| - Se debe tener la identidad acreditada (US-45). Si no lo está, se debe informar el motivo (sin cargar, en revisión o rechazada) antes de mostrar el formulario, con acceso a "Mi perfil". |
 | **Pruebas de usuario:** |
 | - Probar enviar una solicitud de alquiler sin haber iniciado sesión (falla). |
 | - Probar enviar una solicitud de alquiler sin adjuntar un mensaje (pasa). |
@@ -67,3 +68,6 @@
 | - Probar enviar una solicitud de alquiler con un correo electrónico de formato inválido (falla). |
 | - Probar enviar una solicitud de alquiler y verificar que se muestren los datos de la propiedad seleccionada: dirección, piso, barrio, ambientes, metros cuadrados (superficie cubierta), aceptación de mascotas, monto mensual y foto principal (pasa). |
 | - Probar enviar una solicitud de alquiler y verificar que quede asociada a la propiedad seleccionada e incluya los datos y opciones ingresados (pasa). |
+| - Probar enviar una solicitud de alquiler sin haber cargado el DNI (falla). |
+| - Probar enviar una solicitud de alquiler con la identidad en revisión o rechazada (falla). |
+| - Probar enviar una solicitud de alquiler con la identidad acreditada (pasa). |
