@@ -55,11 +55,11 @@ INSERT INTO tipo_firmante (id, descripcion) VALUES
 (3, 'Garante')
 ON CONFLICT ("id") DO NOTHING;
 
--- Usuarios
-INSERT INTO usuario (id, nombre, apellido, email, numero_documento, telefono) VALUES
-(1, 'Carlos', 'Propietario', 'locador@rentar.com', '30111222', '3511112233'),
-(2, 'Ana', 'Inquilina', 'locatario@rentar.com', '30222333', '3514445566'),
-(3, 'Segundo', 'Locador', 'otro.locador@rentar.com', '30333444', '3517778899')
+-- Usuarios (con la identidad ya aprobada, para que puedan publicar y solicitar: US-45)
+INSERT INTO usuario (id, nombre, apellido, email, numero_documento, telefono, estado_verificacion) VALUES
+(1, 'Carlos', 'Propietario', 'locador@rentar.com', '30111222', '3511112233', 'aprobada'),
+(2, 'Ana', 'Inquilina', 'locatario@rentar.com', '30222333', '3514445566', 'aprobada'),
+(3, 'Segundo', 'Locador', 'otro.locador@rentar.com', '30333444', '3517778899', 'aprobada')
 ON CONFLICT ("id") DO NOTHING;
 
 INSERT INTO usuario_x_rol (id_usuario, id_rol) VALUES
@@ -90,8 +90,10 @@ INSERT INTO medio_pago_x_contrato (id_contrato, id_medio_pago) VALUES
 
 
 -- Inmueble 2: Carlos (Alquilado con fecha disponible)
+-- NOTA: se carga como 'pausado' y pasa a 'alquilado' más abajo, con su contrato. Un trigger impide
+-- registrar una propiedad ya alquilada (migración 20261208010000).
 INSERT INTO inmueble (id, id_locador, tipo, descripcion, provincia, ciudad, barrio, direccion, numero, piso, m2_totales, m2_cubiertos, ambientes, dormitorios, banos, antiguedad, precio_publicado, estado_alquiler, fecha_disponible, servicios) VALUES
-(2, 1, 1, 'Departamento en Nueva Córdoba', 'Córdoba', 'Córdoba', 'Nueva Córdoba', 'Bv. Chacabuco', 720, '2A', 52, 48, 2, 1, 1, 3, 290000.00, 'alquilado', '2028-03-01', 1);
+(2, 1, 1, 'Departamento en Nueva Córdoba', 'Córdoba', 'Córdoba', 'Nueva Córdoba', 'Bv. Chacabuco', 720, '2A', 52, 48, 2, 1, 1, 3, 290000.00, 'pausado', '2028-03-01', 1);
 
 INSERT INTO inmueble_x_tag (id_inmueble, id_tag) VALUES
 (2, 2);
@@ -110,6 +112,8 @@ INSERT INTO medio_pago_x_contrato (id_contrato, id_medio_pago) VALUES
 INSERT INTO contrato_x_usuario (id_contrato, id_usuario, tipo_firmante) VALUES
 (2, 1, 1),
 (2, 2, 2);
+
+UPDATE inmueble SET estado_alquiler = 'alquilado' WHERE id = 2;
 
 -- Ajuste de secuencias
 SELECT setval(pg_get_serial_sequence('rol', 'id'), coalesce(max(id), 1)) FROM rol;

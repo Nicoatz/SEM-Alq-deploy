@@ -11,6 +11,9 @@
 | - Se debe ingresar un número de teléfono. |
 | - Se debe ingresar un número de documento. |
 | - Se debe aceptar los términos y condiciones. |
+| - Después de crear la cuenta, se debe ofrecer cargar las fotos del DNI (US-45). Este paso es opcional y se puede completar más tarde desde "Mi perfil". |
+| - Registrarse sin cargar las fotos del DNI no genera una solicitud de verificación. |
+| - Se debe informar que, sin la identidad acreditada, no se puede publicar una propiedad ni solicitar un alquiler. |
 | **Pruebas de usuario:** |
 | - Probar registrar un usuario sin ingresar una dirección de mail (falla). | 
 | - Probar registrar un usuario sin ingresar un nombre (falla). | 
@@ -26,3 +29,6 @@
 | - Probar registrar un usuario sin ingresar un número de teléfono (falla). |
 | - Probar registrar un usuario sin ingresar un número de documento (falla). |
 | - Probar registrar un usuario sin aceptar los términos y condiciones (falla). |
+| - Probar registrar un usuario y omitir la carga de las fotos del DNI (pasa). |
+| - Probar registrar un usuario sin cargar las fotos del DNI y verificar que el administrador no reciba una solicitud (pasa). |
+| - Probar registrar un usuario, cargar las fotos del DNI y verificar que la identidad quede "En revisión" (pasa). |
