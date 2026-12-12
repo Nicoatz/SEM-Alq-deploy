@@ -30,7 +30,7 @@ export class UsuarioController {
     try {
       const user = (req as any).user as AuthenticatedUser;
 
-      const usuario = await usuarioService.obtenerMiPerfil(user.authUserId);
+      const usuario = await usuarioService.obtenerMiPerfil(user.authUserId, user.roles);
 
       res.status(200).json({
         success: true,
@@ -56,7 +56,8 @@ export class UsuarioController {
 
       const usuario = await usuarioService.actualizarMiPerfil(
         user.authUserId,
-        req.body
+        req.body,
+        user.roles
       );
 
       res.status(200).json({

@@ -2,11 +2,14 @@ import { CreateUsuarioDTO, UsuarioDTO, UpdateUsuarioDTO} from '../dtos';
 import type { PerfilUsuarioDTO } from '../dtos/usuario.dto';
 import { IUsuarioRepository, usuarioRepository } from '../repositories/usuario.repository';
 import {IContratoRepository,contratoRepository} from '../repositories/contrato.repository';
+import { IVerificacionRepository, verificacionRepository } from '../repositories/verificacion.repository';
+import { aIdentidadDTO, acreditaIdentidad } from './verificacion.service';
 
 export class UsuarioService {
   constructor(
     private readonly repository: IUsuarioRepository = usuarioRepository,
-    private readonly contratos: IContratoRepository = contratoRepository
+    private readonly contratos: IContratoRepository = contratoRepository,
+    private readonly verificaciones: IVerificacionRepository = verificacionRepository
   ) {}
 
   async registrar(data: CreateUsuarioDTO): Promise<UsuarioDTO> {
@@ -63,15 +66,25 @@ export class UsuarioService {
   }
 
   /**
-   * US-21: suma al usuario el contrato que bloquea nombre, apellido y DNI (o `null`), para
-   * que el front lo avise antes de editar.
+   * Completa el perfil con:
+   * - US-21: el contrato que bloquea nombre, apellido y DNI (o `null`), para que el front lo avise
+   *   antes de editar.
+   * - US-20: el estado de la identidad, con el motivo si fue rechazada (mismos datos que
+   *   `GET /verificaciones/identidad`). `null` para el administrador, que no la acredita.
    */
-  private async conBloqueoIdentidad(usuario: UsuarioDTO): Promise<PerfilUsuarioDTO> {
-    const bloqueo = await this.contratos.findContratoQueBloqueaEdicion(usuario.id);
-    return { ...usuario, bloqueo_identidad: bloqueo };
+  private async completarPerfil(usuario: UsuarioDTO, roles: readonly string[]): Promise<PerfilUsuarioDTO> {
+    const [bloqueo, identidad] = await Promise.all([
+      this.contratos.findContratoQueBloqueaEdicion(usuario.id),
+      acreditaIdentidad(roles) ? this.verificaciones.findIdentidad(usuario.id) : Promise.resolve(null),
+    ]);
+    return {
+      ...usuario,
+      bloqueo_identidad: bloqueo,
+      identidad: identidad ? aIdentidadDTO(identidad) : null,
+    };
   }
 
-  async obtenerMiPerfil(authUserId: string): Promise<PerfilUsuarioDTO> {
+  async obtenerMiPerfil(authUserId: string, roles: readonly string[]): Promise<PerfilUsuarioDTO> {
     const usuario = await this.repository.findByAuthUserId(authUserId);
   
     if (!usuario) {
@@ -80,7 +93,7 @@ export class UsuarioService {
       throw error;
     }
   
-    return this.conBloqueoIdentidad(usuario);
+    return this.completarPerfil(usuario, roles);
   }
 
   
@@ -88,7 +101,8 @@ export class UsuarioService {
 
   async actualizarMiPerfil(
     authUserId: string,
-    data: UpdateUsuarioDTO
+    data: UpdateUsuarioDTO,
+    roles: readonly string[]
   ): Promise<PerfilUsuarioDTO> {
     const camposPermitidos = [
       'nombre',
@@ -303,7 +317,7 @@ export class UsuarioService {
       authUserId,
       datosActualizados
     );
-    return this.conBloqueoIdentidad(actualizado);
+    return this.completarPerfil(actualizado, roles);
   }
   
 

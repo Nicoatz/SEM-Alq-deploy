@@ -25,6 +25,26 @@ import {
   validarFormatoFoto,
 } from './verificacion-documento.validacion';
 
+/** Acreditan su identidad locadores y locatarios. El administrador no: es quien las revisa. */
+export function acreditaIdentidad(roles: readonly string[]): boolean {
+  return roles.some(rol => rol === 'locador' || rol === 'locatario');
+}
+
+/**
+ * Lo que el usuario ve de su identidad. La base conserva el último rechazo aunque la solicitud se haya
+ * reabierto (lo ve el administrador); al usuario se le muestra solo lo que corresponde a su estado.
+ * La usan `GET /verificaciones/identidad` (US-45) y `GET /usuarios/me` (US-20).
+ */
+export function aIdentidadDTO(fila: IdentidadRow): IdentidadDTO {
+  const resuelta = fila.estado === 'aprobada' || fila.estado === 'rechazada';
+  return {
+    estado: fila.estado,
+    motivo_rechazo: fila.estado === 'rechazada' ? fila.motivo_rechazo : null,
+    fecha_envio: fila.estado === 'sin_acreditar' ? null : fila.fecha_envio,
+    fecha_resolucion: resuelta ? fila.fecha_resolucion : null,
+  };
+}
+
 export interface EnvioIdentidad {
   /** 201 en el primer envío, 200 si se reabrió la solicitud. */
   statusCode: number;
@@ -39,12 +59,11 @@ export class VerificacionService {
     throw Object.assign(new Error(message), { statusCode, ...(codigo ? { codigo } : {}) });
   }
 
-  /** Acreditan su identidad locadores y locatarios. El administrador no: es quien las revisa. */
   private exigirLocadorOLocatario(user: AuthenticatedUser): void {
     if (!user?.id) {
       this.fallar('Debe iniciar sesión para acreditar su identidad.', 401);
     }
-    if (!user.roles.some(rol => rol === 'locador' || rol === 'locatario')) {
+    if (!acreditaIdentidad(user.roles)) {
       this.fallar('Solo los locadores y locatarios acreditan su identidad.', 403);
     }
   }
@@ -68,23 +87,9 @@ export class VerificacionService {
     }
   }
 
-  /**
-   * La base conserva el último rechazo aunque la solicitud se haya reabierto (lo ve el administrador).
-   * Al usuario se le muestra solo lo que corresponde a su estado actual.
-   */
-  private aIdentidadDTO(fila: IdentidadRow): IdentidadDTO {
-    const resuelta = fila.estado === 'aprobada' || fila.estado === 'rechazada';
-    return {
-      estado: fila.estado,
-      motivo_rechazo: fila.estado === 'rechazada' ? fila.motivo_rechazo : null,
-      fecha_envio: fila.estado === 'sin_acreditar' ? null : fila.fecha_envio,
-      fecha_resolucion: resuelta ? fila.fecha_resolucion : null,
-    };
-  }
-
   async obtenerIdentidad(user: AuthenticatedUser): Promise<IdentidadDTO> {
     this.exigirLocadorOLocatario(user);
-    return this.aIdentidadDTO(await this.buscarIdentidad(user));
+    return aIdentidadDTO(await this.buscarIdentidad(user));
   }
 
   async urlSubidaDni(user: AuthenticatedUser, formato: unknown): Promise<UrlSubidaDocumentoDTO> {
@@ -117,7 +122,7 @@ export class VerificacionService {
     return {
       statusCode: resultado.statusCode,
       message: resultado.message,
-      identidad: this.aIdentidadDTO(await this.buscarIdentidad(user)),
+      identidad: aIdentidadDTO(await this.buscarIdentidad(user)),
     };
   }
 

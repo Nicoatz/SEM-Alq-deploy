@@ -76,6 +76,14 @@ const router = Router();
  *                           type: string
  *                           enum: [vigente, pendiente_firma]
  *                       example: null
+ *                     identidad:
+ *                       allOf:
+ *                         - $ref: '#/components/schemas/Identidad'
+ *                       nullable: true
+ *                       description: >
+ *                         Estado de la acreditación de identidad (US-20, US-45): los mismos datos que
+ *                         GET /api/v1/verificaciones/identidad. Es null para el administrador. No
+ *                         incluye las fotos del DNI, que solo ve el administrador.
  *                     roles:
  *                       type: array
  *                       items:
@@ -181,7 +189,9 @@ router.get(
  *                 fecha_nacimiento: "1995-06-15"
  *     responses:
  *       200:
- *         description: Datos del perfil actualizados exitosamente.
+ *         description: >
+ *           Datos del perfil actualizados exitosamente. Mismo `data` que GET /api/v1/usuarios/me,
+ *           incluidos `bloqueo_identidad` e `identidad`.
  *       400:
  *         description: |
  *           Datos inválidos, body vacío, campos no permitidos,
