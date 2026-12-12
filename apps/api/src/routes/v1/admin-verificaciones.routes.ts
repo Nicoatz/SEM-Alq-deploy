@@ -1,5 +1,6 @@
 /**
- * Rutas del administrador para revisar las solicitudes de verificación (US-46). Solo rol administrador.
+ * Rutas del administrador para revisar las solicitudes de verificación (US-46) y resolverlas (US-47).
+ * Solo rol administrador.
  */
 import { Router } from 'express';
 
@@ -180,5 +181,61 @@ router.get('/pendientes', verificacionAdminController.contarPendientes.bind(veri
  *       404: { description: No existe la solicitud. }
  */
 router.get('/:id', verificacionAdminController.obtenerDetalle.bind(verificacionAdminController));
+
+/**
+ * @openapi
+ * /api/v1/admin/verificaciones/{id}/aprobar:
+ *   post:
+ *     summary: Aprobar una solicitud de verificación
+ *     description: >
+ *       US-47: la identidad del usuario pasa a acreditada y puede publicar y solicitar alquileres sin
+ *       volver a iniciar sesión. Se registran el administrador y la fecha. Solo para solicitudes
+ *       pendientes; una decisión tomada no se cambia. Las de propiedad responden 409 hasta US-48.
+ *     tags: [Verificaciones (administrador)]
+ *     security:
+ *       - SupabaseBearerAuth: []
+ *     parameters:
+ *       - { in: path, name: id, required: true, schema: { type: integer, minimum: 1 } }
+ *     responses:
+ *       200: { description: "Aprobada. `data` es el detalle actualizado (mismo formato que GET /admin/verificaciones/{id})." }
+ *       400: { description: El id no es válido. }
+ *       401: { description: Sin sesión válida. }
+ *       403: { description: El usuario no es administrador. }
+ *       404: { description: No existe la solicitud. }
+ *       409: { description: "`codigo`: VERIFICACION_YA_RESUELTA (otro administrador ya la resolvió) o TIPO_NO_DISPONIBLE (propiedad, hasta US-48)." }
+ */
+router.post('/:id/aprobar', verificacionAdminController.aprobar.bind(verificacionAdminController));
+
+/**
+ * @openapi
+ * /api/v1/admin/verificaciones/{id}/rechazar:
+ *   post:
+ *     summary: Rechazar una solicitud de verificación
+ *     description: >
+ *       US-47: la identidad del usuario pasa a rechazada; el usuario ve el motivo en su perfil y puede
+ *       volver a cargar las fotos, que reabren la misma solicitud. Solo para solicitudes pendientes.
+ *     tags: [Verificaciones (administrador)]
+ *     security:
+ *       - SupabaseBearerAuth: []
+ *     parameters:
+ *       - { in: path, name: id, required: true, schema: { type: integer, minimum: 1 } }
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required: [motivo]
+ *             properties:
+ *               motivo: { type: string, maxLength: 500, example: La foto del frente está borrosa. }
+ *     responses:
+ *       200: { description: "Rechazada. `data` es el detalle actualizado." }
+ *       400: { description: Falta el motivo o supera los 500 caracteres, o el id no es válido. }
+ *       401: { description: Sin sesión válida. }
+ *       403: { description: El usuario no es administrador. }
+ *       404: { description: No existe la solicitud. }
+ *       409: { description: "`codigo`: VERIFICACION_YA_RESUELTA o TIPO_NO_DISPONIBLE." }
+ */
+router.post('/:id/rechazar', verificacionAdminController.rechazar.bind(verificacionAdminController));
 
 export default router;

@@ -5,6 +5,7 @@
  */
 import { getSupabaseAdmin } from '../config/supabase';
 import type {
+  DecisionVerificacionDTO,
   EstadoVerificacionDTO,
   FotoPropiedadDTO,
   PersonaResumenDTO,
@@ -66,6 +67,14 @@ export interface InmuebleDetalleFila extends InmuebleResumenFila {
   fecha_disponible: string | null;
 }
 
+/** Respuesta de la función SQL `resolver_verificacion` (US-47). */
+export interface ResultadoResolucion {
+  success: boolean;
+  statusCode: number;
+  message: string;
+  codigo?: string;
+}
+
 export interface FiltrosListadoVerificaciones {
   tipo?: TipoVerificacionDTO;
   estado: EstadoVerificacionDTO;
@@ -84,6 +93,13 @@ export interface IVerificacionAdminRepository {
   findDocumentos(idVerificacion: number): Promise<DocumentoFila[]>;
   /** Enlace temporal por ruta. */
   crearUrlsDescarga(paths: string[], segundos: number): Promise<Map<string, string>>;
+  /** Aprueba o rechaza una pendiente, de forma atómica (US-47). */
+  resolver(
+    id: number,
+    idRevisor: number,
+    decision: DecisionVerificacionDTO,
+    motivo: string | null
+  ): Promise<ResultadoResolucion>;
 }
 
 export class VerificacionAdminRepository implements IVerificacionAdminRepository {
@@ -227,6 +243,23 @@ export class VerificacionAdminRepository implements IVerificacionAdminRepository
       if (item.path && item.signedUrl) urls.set(item.path, item.signedUrl);
     }
     return urls;
+  }
+
+  async resolver(
+    id: number,
+    idRevisor: number,
+    decision: DecisionVerificacionDTO,
+    motivo: string | null
+  ): Promise<ResultadoResolucion> {
+    const { data, error } = await getSupabaseAdmin().rpc('resolver_verificacion', {
+      p_id_verificacion: id,
+      p_id_revisor: idRevisor,
+      p_decision: decision,
+      p_motivo: motivo,
+    });
+
+    if (error) throw error;
+    return data as ResultadoResolucion;
   }
 }
 

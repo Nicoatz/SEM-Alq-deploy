@@ -1,5 +1,6 @@
 /**
  * US-46 Consultar solicitudes de verificación: lista, cantidad de pendientes y detalle para el administrador.
+ * US-47 Aprobar o rechazar la identidad de un usuario.
  *
  * Una sola lista para las de identidad (US-45) y las de propiedades (US-01). El DNI y los documentos solo
  * aparecen en el detalle, y los documentos se abren con enlaces que vencen a los pocos minutos.
@@ -7,7 +8,9 @@
  * Quién lo usa: `verificacion-admin.controller.ts`. Contra qué: `verificacion-admin.repository.ts`.
  * El rol de administrador lo exige la ruta (`requireRole('administrador')`).
  */
+import { MAX_MOTIVO_RECHAZO } from '../dtos';
 import type {
+  DecisionVerificacionDTO,
   DocumentoVerificacionDTO,
   FiltrosVerificacionesDTO,
   PendientesVerificacionDTO,
@@ -41,8 +44,39 @@ export function direccionCompleta(inmueble: InmuebleResumenFila): string {
 export class VerificacionAdminService {
   constructor(private readonly repo: IVerificacionAdminRepository = verificacionAdminRepository) {}
 
-  private fallar(message: string, statusCode: number): never {
-    throw Object.assign(new Error(message), { statusCode });
+  private fallar(message: string, statusCode: number, codigo?: string): never {
+    throw Object.assign(new Error(message), { statusCode, ...(codigo ? { codigo } : {}) });
+  }
+
+  /**
+   * US-47: aprueba o rechaza una solicitud pendiente y devuelve el detalle actualizado. La función SQL
+   * resuelve en una sola transacción: si otro administrador ya la resolvió, responde 409
+   * (`VERIFICACION_YA_RESUELTA`) sin modificar nada. Las de propiedad llegan con US-48.
+   */
+  async resolver(
+    id: number,
+    idRevisor: number,
+    decision: DecisionVerificacionDTO,
+    motivoCrudo: unknown
+  ): Promise<{ message: string; detalle: VerificacionDetalleDTO }> {
+    let motivo: string | null = null;
+    if (decision === 'rechazar') {
+      // El usuario ve este texto en su perfil: tiene que explicar qué corregir (criterio de US-47).
+      motivo = typeof motivoCrudo === 'string' ? motivoCrudo.trim() : '';
+      if (!motivo) {
+        this.fallar('Para rechazar, indicá el motivo.', 400);
+      }
+      if (motivo.length > MAX_MOTIVO_RECHAZO) {
+        this.fallar(`El motivo no puede superar los ${MAX_MOTIVO_RECHAZO} caracteres.`, 400);
+      }
+    }
+
+    const resultado = await this.repo.resolver(id, idRevisor, decision, motivo);
+    if (!resultado.success) {
+      this.fallar(resultado.message, resultado.statusCode, resultado.codigo);
+    }
+
+    return { message: resultado.message, detalle: await this.obtenerDetalle(id) };
   }
 
   async contarPendientes(): Promise<PendientesVerificacionDTO> {

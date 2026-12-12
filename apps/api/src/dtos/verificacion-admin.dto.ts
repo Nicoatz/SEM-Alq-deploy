@@ -6,6 +6,12 @@ export type TipoVerificacionDTO = 'identidad' | 'propiedad';
 export type EstadoVerificacionDTO = 'pendiente' | 'aprobada' | 'rechazada';
 export type TipoDocumentoVerificacionDTO = 'dni_frente' | 'dni_dorso' | 'titularidad';
 
+/** Decisión del administrador sobre una solicitud pendiente (US-47). */
+export type DecisionVerificacionDTO = 'aprobar' | 'rechazar';
+
+/** Largo máximo del motivo de rechazo (US-47). */
+export const MAX_MOTIVO_RECHAZO = 500;
+
 /** Filtros de `GET /admin/verificaciones`, ya validados. */
 export interface FiltrosVerificacionesDTO {
   /** Sin tipo se listan las de identidad y las de propiedades juntas. */

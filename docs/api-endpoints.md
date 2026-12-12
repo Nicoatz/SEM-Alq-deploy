@@ -78,9 +78,10 @@ PDF"), como el reporte de cobros. El bootstrap `npm run seed:admin:local --works
 | `fecha_firma_completa`, `firmas_registradas`, `firmantes` | `firmas.firmado_por_todos_el`, `firmas.registradas`, `firmas.firmantes` |
 | `monto_actual` en la raíz | `condiciones.monto_actual` |
 
-## US-46 — Solicitudes de verificación (administrador)
+## US-46 y US-47 — Solicitudes de verificación (administrador)
 
-Implementado en el back (12/12, rama `feature/consultar_solicitudes_verificacion`); falta el front. Todas
+Implementado en el back (12/12: US-46 en `develop`, US-47 en `feature/aprobar_rechazar_identidad`, con la
+migración `20261212000000_us47_resolver_verificacion.sql`); falta el front. Todas
 piden Bearer + rol `administrador` (403 para el resto). Paso a paso para el front en
 [`indicaciones_front_verificacion.md`](indicaciones_front_verificacion.md).
 
@@ -89,6 +90,8 @@ piden Bearer + rol `administrador` (403 para el resto). Paso a paso para el fron
 | `GET /admin/verificaciones` | `tipo` (`identidad`, `propiedad`; sin tipo, las dos), `estado` (`pendiente` por defecto, `aprobada`, `rechazada`), `page` | `{ items, total, page, limit: 20, pendientes: { total, identidad, propiedad } }` | Pendientes de la más antigua a la más reciente; resueltas, al revés. Sin DNI ni documentos. 400 si un filtro no es válido |
 | `GET /admin/verificaciones/pendientes` | — | `{ total, identidad, propiedad }` | Para el contador del menú |
 | `GET /admin/verificaciones/:id` | — | Solicitante (con DNI y fecha de nacimiento), propiedad (si corresponde, con fotos), documentos con enlace de 5 minutos, `rechazo_anterior` y `resolucion` | 404 si no existe |
+| `POST /admin/verificaciones/:id/aprobar` | — | El detalle actualizado | US-47. 409 `VERIFICACION_YA_RESUELTA` si ya está resuelta (otro administrador se adelantó); 409 `TIPO_NO_DISPONIBLE` para propiedades hasta US-48 |
+| `POST /admin/verificaciones/:id/rechazar` | Body `{ motivo }` (hasta 500) | El detalle actualizado | US-47. 400 sin motivo o con más de 500 caracteres; mismos 409 |
 
 ## Autenticación y usuarios
 

@@ -1,10 +1,11 @@
 /**
- * Controlador de la revisión de verificaciones (US-46): valida los parámetros y arma la respuesta.
+ * Controlador de la revisión de verificaciones (US-46 y US-47): valida los parámetros y arma la respuesta.
  */
 import type { NextFunction, Request, Response } from 'express';
 
 import type {
   ApiResponse,
+  DecisionVerificacionDTO,
   EstadoVerificacionDTO,
   FiltrosVerificacionesDTO,
   PendientesVerificacionDTO,
@@ -12,6 +13,7 @@ import type {
   VerificacionDetalleDTO,
   VerificacionesResultadoDTO,
 } from '../dtos';
+import type { AuthenticatedUser } from '../gateway/middlewares/auth.middleware';
 import { VerificacionAdminService, verificacionAdminService } from '../services/verificacion-admin.service';
 
 const TIPOS: readonly TipoVerificacionDTO[] = ['identidad', 'propiedad'];
@@ -68,6 +70,35 @@ export class VerificacionAdminController {
     try {
       const data = await this.service.contarPendientes();
       res.status(200).json({ success: true, data });
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  async aprobar(req: Request, res: Response<ApiResponse<VerificacionDetalleDTO>>, next: NextFunction): Promise<void> {
+    await this.resolver('aprobar', req, res, next);
+  }
+
+  async rechazar(req: Request, res: Response<ApiResponse<VerificacionDetalleDTO>>, next: NextFunction): Promise<void> {
+    await this.resolver('rechazar', req, res, next);
+  }
+
+  private async resolver(
+    decision: DecisionVerificacionDTO,
+    req: Request,
+    res: Response<ApiResponse<VerificacionDetalleDTO>>,
+    next: NextFunction
+  ): Promise<void> {
+    try {
+      // La ruta exige el rol administrador: `req.user` siempre está. Queda registrado como revisor.
+      const admin = (req as Request & { user: AuthenticatedUser }).user;
+      const { message, detalle } = await this.service.resolver(
+        enteroPositivo(req.params.id, 'id'),
+        admin.id,
+        decision,
+        req.body?.motivo
+      );
+      res.status(200).json({ success: true, message, data: detalle });
     } catch (error) {
       next(error);
     }
