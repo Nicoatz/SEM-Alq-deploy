@@ -8,6 +8,10 @@ const router = Router();
  * /api/v1/registrar-usuario:
  *   post:
  *     summary: Registrar un usuario como locatario
+ *     description: >
+ *       La cuenta nueva queda con la identidad sin acreditar y no genera ninguna solicitud de
+ *       verificación (US-19). La solicitud se crea recién cuando el usuario envía las fotos del DNI
+ *       con POST /api/v1/verificaciones/identidad (US-45), al terminar el registro o desde Mi perfil.
  *     tags:
  *       - Usuarios
  *     requestBody:
