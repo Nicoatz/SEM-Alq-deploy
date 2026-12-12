@@ -78,6 +78,18 @@ PDF"), como el reporte de cobros. El bootstrap `npm run seed:admin:local --works
 | `fecha_firma_completa`, `firmas_registradas`, `firmantes` | `firmas.firmado_por_todos_el`, `firmas.registradas`, `firmas.firmantes` |
 | `monto_actual` en la raíz | `condiciones.monto_actual` |
 
+## US-46 — Solicitudes de verificación (administrador)
+
+Implementado en el back (12/12, rama `feature/consultar_solicitudes_verificacion`); falta el front. Todas
+piden Bearer + rol `administrador` (403 para el resto). Paso a paso para el front en
+[`indicaciones_front_verificacion.md`](indicaciones_front_verificacion.md).
+
+| Método y ruta | Query | Respuesta (`data`) | Notas |
+|---|---|---|---|
+| `GET /admin/verificaciones` | `tipo` (`identidad`, `propiedad`; sin tipo, las dos), `estado` (`pendiente` por defecto, `aprobada`, `rechazada`), `page` | `{ items, total, page, limit: 20, pendientes: { total, identidad, propiedad } }` | Pendientes de la más antigua a la más reciente; resueltas, al revés. Sin DNI ni documentos. 400 si un filtro no es válido |
+| `GET /admin/verificaciones/pendientes` | — | `{ total, identidad, propiedad }` | Para el contador del menú |
+| `GET /admin/verificaciones/:id` | — | Solicitante (con DNI y fecha de nacimiento), propiedad (si corresponde, con fotos), documentos con enlace de 5 minutos, `rechazo_anterior` y `resolucion` | 404 si no existe |
+
 ## Autenticación y usuarios
 
 | Método y ruta | Auth | Estado | US | Service | Body | Respuesta (`data`) |
