@@ -6,7 +6,7 @@
 | - Se puede cargar el DNI al terminar el registro (US-19) o después, desde "Mi perfil" (US-20). |
 | - Se deben cargar dos fotos: el frente y el dorso del DNI. |
 | - Las fotos deben estar en formato JPG o PNG y no superar los 5 MB cada una. |
-| - Se deben tener cargados el nombre, el apellido y el DNI en el perfil. |
+| - Se deben tener cargados el nombre, el apellido, el DNI y la fecha de nacimiento en el perfil. |
 | - Al enviar las dos fotos se debe generar una solicitud de verificación para el administrador, y la identidad debe pasar a "En revisión". |
 | - La solicitud se genera al cargar las fotos, no al registrarse. |
 | - No se puede enviar otra solicitud mientras haya una en revisión ni cuando la identidad ya está acreditada. |
@@ -19,7 +19,8 @@
 | **Pruebas de usuario:** |
 | - Probar cargar las fotos del DNI sin haber iniciado sesión (falla). |
 | - Probar cargar el frente y el dorso del DNI y verificar que la identidad quede "En revisión" (pasa). |
-| - Probar enviar solo el frente del DNI (falla). |
+| - Probar enviar solo el frente del DNI (falla).
+- Probar cargar las fotos del DNI sin tener cargada la fecha de nacimiento en el perfil (falla). |
 | - Probar cargar un archivo en un formato distinto a JPG o PNG, o de más de 5 MB (falla). |
 | - Probar cargar un archivo que no es una imagen con la extensión cambiada a .jpg (falla). |
 | - Probar enviar otra solicitud con una en revisión (falla). |

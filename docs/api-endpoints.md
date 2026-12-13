@@ -116,9 +116,13 @@ Notas:
   mergear. Errores: 400 con el mensaje de la validación; **409** si el mail ya existe
   (Supabase Auth) o si el DNI ya existe (índice único `uq_usuario_numero_documento`). El back crea
   la cuenta confirmada: el front inicia sesión solo después del 201.
+- **`PATCH /usuarios/me` y la identidad (US-21):** con la identidad en revisión, cambiar nombre, apellido,
+  DNI o fecha de nacimiento da 409 `IDENTIDAD_EN_REVISION`. Con la identidad acreditada, cambiarlos la pasa a `sin_acreditar` (la
+  respuesta trae `identidad` actualizada). Migración `20261212000001_us21_identidad_al_modificar_datos.sql`.
 - **Verificación de identidad (US-45):** las fotos van directo al bucket privado `documentos-verificacion`
   y la API nunca las devuelve al usuario. 409 con `codigo`: `IDENTIDAD_EN_REVISION`,
-  `IDENTIDAD_YA_ACREDITADA` o `PERFIL_INCOMPLETO`; 413 si una foto supera los 5 MB; 403 para el
+  `IDENTIDAD_YA_ACREDITADA` o `PERFIL_INCOMPLETO` (falta nombre, apellido, DNI o fecha de nacimiento; la
+  fecha, desde la migración `20261213000000`); 413 si una foto supera los 5 MB; 403 para el
   administrador. Paso a paso en [`indicaciones_front_verificacion.md`](indicaciones_front_verificacion.md).
 - **`/usuarios/me`:** 401 sin token o con token inválido. Desde `feature/consultar_usuario` el perfil
   sale de la fila de `usuario` (`usuarioService.obtenerMiPerfil`, por `authUserId`) y, si no existe,

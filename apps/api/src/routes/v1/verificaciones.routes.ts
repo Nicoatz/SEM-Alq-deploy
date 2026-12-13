@@ -137,7 +137,7 @@ router.post('/identidad/url-subida', verificacionController.urlSubidaDni.bind(ve
  *       400: { description: "Falta una foto, la ruta no es propia, no se subió el archivo o no es JPG ni PNG." }
  *       401: { description: Sin sesión válida. }
  *       403: { description: La cuenta es de administrador. }
- *       409: { description: "`codigo`: IDENTIDAD_EN_REVISION, IDENTIDAD_YA_ACREDITADA o PERFIL_INCOMPLETO (falta nombre, apellido o DNI)." }
+ *       409: { description: "`codigo`: IDENTIDAD_EN_REVISION, IDENTIDAD_YA_ACREDITADA o PERFIL_INCOMPLETO (falta nombre, apellido, DNI o fecha de nacimiento)." }
  *       413: { description: Una foto supera los 5 MB. }
  */
 router.post('/identidad', verificacionController.enviarIdentidad.bind(verificacionController));

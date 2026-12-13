@@ -300,6 +300,40 @@ export class UsuarioService {
       }
     }
   
+    // US-21: nombre, apellido, DNI y fecha de nacimiento son los datos que el administrador compara con
+    // las fotos del DNI. Con la identidad en revisión no se pueden cambiar. Solo cuenta si el valor cambia
+    // de verdad. El trigger `trg_identidad_al_modificar_datos` repite el control en la base, y con la
+    // identidad acreditada la deja "sin acreditar" al guardar.
+    const tocaDatosDelDni =
+      data.nombre !== undefined ||
+      data.apellido !== undefined ||
+      data.numero_documento !== undefined ||
+      data.fecha_nacimiento !== undefined;
+
+    if (tocaDatosDelDni) {
+      const usuario = await this.repository.findByAuthUserId(authUserId);
+      const cambia = (nuevo: string | undefined, actual: string | null | undefined): boolean =>
+        nuevo !== undefined && nuevo.trim() !== (actual ?? '');
+
+      if (
+        usuario &&
+        (cambia(data.nombre, usuario.nombre) ||
+          cambia(data.apellido, usuario.apellido) ||
+          cambia(data.numero_documento, usuario.numero_documento) ||
+          cambia(data.fecha_nacimiento, usuario.fecha_nacimiento))
+      ) {
+        const identidad = await this.verificaciones.findIdentidad(usuario.id);
+        if (identidad?.estado === 'pendiente') {
+          const error = new Error(
+            'No se puede modificar el nombre, el apellido, el DNI ni la fecha de nacimiento mientras la identidad está en revisión.'
+          );
+          (error as any).statusCode = 409;
+          (error as any).codigo = 'IDENTIDAD_EN_REVISION';
+          throw error;
+        }
+      }
+    }
+
     // Preparar los datos limpios para actualizar.
     const datosActualizados: UpdateUsuarioDTO = {};
   

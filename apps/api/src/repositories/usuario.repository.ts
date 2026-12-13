@@ -31,6 +31,13 @@ export class UsuarioRepository implements IUsuarioRepository {
     // US-21: si cambia el correo, se guarda una copia de lo que había para poder revertir
     // si Supabase Auth rechaza el cambio (los dos lugares tienen que quedar iguales).
     const anterior = data.email !== undefined ? await this.findByAuthUserId(authUserId) : null;
+    // También el estado de la identidad: si en el mismo cambio iba el nombre, el apellido o el DNI, el
+    // trigger `trg_identidad_al_modificar_datos` la pudo pasar a "sin acreditar" (US-21).
+    const estadoIdentidadAnterior =
+      data.email !== undefined
+        ? (await supabase.from('usuario').select('estado_verificacion').eq('auth_user_id', authUserId).maybeSingle())
+            .data?.estado_verificacion
+        : undefined;
 
     const { data: usuario, error } = await supabase
       .from('usuario')
@@ -45,6 +52,16 @@ export class UsuarioRepository implements IUsuarioRepository {
       // 23505 = violación de unicidad. Los campos únicos que se pueden tocar son el DNI y el
       // correo: se responde un mensaje claro (nunca el texto crudo de Postgres) con `codigo`
       // para que el front distinga cada 409 (y el del contrato).
+      // US-21: el trigger `trg_identidad_al_modificar_datos` no deja cambiar el nombre, el apellido ni
+      // el DNI con la identidad en revisión. El service ya lo controla antes; esto cubre un envío de
+      // fotos que llegó en el medio.
+      if (error.code === 'P0001' && error.hint === 'IDENTIDAD_EN_REVISION') {
+        const err = new Error(error.message);
+        (err as any).statusCode = 409;
+        (err as any).codigo = 'IDENTIDAD_EN_REVISION';
+        throw err;
+      }
+
       if (error.code === '23505') {
         const esCorreo = /email/i.test(`${error.message} ${error.details ?? ''}`);
         const err = new Error(
@@ -80,6 +97,9 @@ export class UsuarioRepository implements IUsuarioRepository {
           const previo: Record<string, unknown> = {};
           for (const campo of Object.keys(data)) {
             previo[campo] = (anterior as unknown as Record<string, unknown>)[campo];
+          }
+          if (estadoIdentidadAnterior !== undefined) {
+            previo.estado_verificacion = estadoIdentidadAnterior;
           }
           await supabase.from('usuario').update(previo).eq('auth_user_id', authUserId);
         }

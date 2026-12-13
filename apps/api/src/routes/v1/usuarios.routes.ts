@@ -120,6 +120,11 @@ router.get(
  *       si el usuario participa en un contrato vigente o pendiente de firma,
  *       debido a que son datos de identificación asociados al contrato.
  *
+ *       US-21: con la identidad en revisión no se pueden modificar nombre, apellido, DNI ni fecha
+ *       de nacimiento (409 `IDENTIDAD_EN_REVISION`). Con la identidad acreditada, cambiar alguno
+ *       de esos cuatro la pasa a "sin acreditar": la respuesta trae `identidad.estado`
+ *       actualizado. Teléfono y correo no la afectan.
+ *
  *       El correo se puede modificar acá: se aplica de inmediato (sin enlace de
  *       confirmación), en Supabase Auth y en `usuario.email`, y debe ser único.
  *       La contraseña NO se cambia por este endpoint ni por ninguno de esta API:
@@ -204,7 +209,9 @@ router.get(
  *         description: |
  *           No se puede modificar el nombre, apellido o DNI porque el usuario
  *           participa en un contrato vigente o pendiente de firma
- *           (`codigo`: `IDENTIDAD_BLOQUEADA_POR_CONTRATO`), o el número de
+ *           (`codigo`: `IDENTIDAD_BLOQUEADA_POR_CONTRATO`), o no se puede modificar nombre,
+ *           apellido, DNI ni fecha de nacimiento porque la identidad está en revisión
+ *           (`codigo`: `IDENTIDAD_EN_REVISION`), o el número de
  *           documento ya está registrado por otro usuario (`codigo`: `DNI_DUPLICADO`),
  *           o el correo ya pertenece a otra cuenta (`codigo`: `EMAIL_DUPLICADO`).
  *         content:
@@ -223,7 +230,7 @@ router.get(
  *                   example: El DNI ya está registrado por otro usuario.
  *                 codigo:
  *                   type: string
- *                   enum: [DNI_DUPLICADO, EMAIL_DUPLICADO, IDENTIDAD_BLOQUEADA_POR_CONTRATO]
+ *                   enum: [DNI_DUPLICADO, EMAIL_DUPLICADO, IDENTIDAD_BLOQUEADA_POR_CONTRATO, IDENTIDAD_EN_REVISION]
  */
 
 router.patch(
