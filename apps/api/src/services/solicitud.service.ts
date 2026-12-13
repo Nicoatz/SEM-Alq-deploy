@@ -18,6 +18,7 @@ import {
   solicitudRepository
 } from '../repositories/solicitud.repository';
 import { lookupRepository } from '../repositories/lookup.repository';
+import { IVerificacionRepository, verificacionRepository } from '../repositories/verificacion.repository';
 import { MAX_NUMERO_ENDPOINT } from '../validation/numeros.validacion';
 import {
   MAX_GARANTIA_PDF_BYTES,
@@ -25,11 +26,14 @@ import {
   validarArchivoGarantiaPdf,
   validarGarantiasPdfInput
 } from './garantia-pdf.validacion';
+import { exigirIdentidadAcreditada } from './identidad-acreditada';
 
 export class SolicitudService {
   constructor(
     private readonly solicitudRepo: ISolicitudRepository = solicitudRepository,
-    private readonly inmuebleRepo: Pick<IInmuebleRepository, 'findById'> = inmuebleRepository
+    private readonly inmuebleRepo: Pick<IInmuebleRepository, 'findById'> = inmuebleRepository,
+    // US-35: para solicitar un alquiler hace falta la identidad acreditada (US-45).
+    private readonly verificacionRepo: Pick<IVerificacionRepository, 'findIdentidad'> = verificacionRepository
   ) {}
 
   private throwValidationError(message: string, statusCode = 400, codigo?: string): never {
@@ -68,6 +72,11 @@ export class SolicitudService {
     }
 
     this.validarRecibeSolicitudes(inmueble.estado_alquiler);
+
+    // US-35: sin la identidad acreditada no se muestra el formulario. El 403 explica qué falta (sin
+    // cargar, en revisión o rechazada); va después de los controles de la propiedad, que son más
+    // importantes para el usuario si la propiedad ya no está disponible.
+    await exigirIdentidadAcreditada(this.verificacionRepo, user.id, 'solicitar un alquiler');
 
     const [usuario, situaciones, garantias, garantiasExigidas] = await Promise.all([
       lookupRepository.getUsuarioById(user.id),
@@ -172,6 +181,10 @@ export class SolicitudService {
     // Se repite el control de `prepare`: la propiedad puede alquilarse o pausarse
     // mientras el locatario completa el formulario.
     this.validarRecibeSolicitudes(inmueble.estado_alquiler);
+
+    // US-35: también se repite el de la identidad; `create` se puede llamar sin pasar por `prepare`.
+    // Va antes de descargar los PDF de garantías.
+    await exigirIdentidadAcreditada(this.verificacionRepo, user.id, 'solicitar un alquiler');
 
     const solicitudActiva = await this.solicitudRepo.findActiveByInmuebleAndLocatario(
       payload.id_inmueble,

@@ -352,7 +352,11 @@ router.patch(
  *       401:
  *         description: No autorizado.
  *       403:
- *         description: El usuario es propietario de la propiedad.
+ *         description: |
+ *           El usuario es propietario de la propiedad, o su identidad no está acreditada
+ *           (US-35, codigo IDENTIDAD_NO_VERIFICADA). El mensaje dice el motivo: no cargó las
+ *           fotos del DNI, están en revisión o fueron rechazadas. Se controla después de que la
+ *           propiedad exista, no sea propia y reciba solicitudes, y antes de leer los PDF.
  *       404:
  *         description: La propiedad no existe.
  *       409:
@@ -476,7 +480,11 @@ router.post(
  *       401:
  *         description: No autorizado.
  *       403:
- *         description: El usuario es propietario de la propiedad.
+ *         description: |
+ *           El usuario es propietario de la propiedad, o su identidad no está acreditada
+ *           (US-35, codigo IDENTIDAD_NO_VERIFICADA). El mensaje dice el motivo: no cargó las
+ *           fotos del DNI, están en revisión o fueron rechazadas. Se controla después de que la
+ *           propiedad exista, no sea propia y reciba solicitudes, y antes de leer los PDF.
  *       404:
  *         description: La propiedad no existe.
  *       409:
