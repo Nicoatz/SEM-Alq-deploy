@@ -496,6 +496,8 @@ el título del pago, y la propiedad en los textos de `reclamo_en_proceso` y `men
 | `pago_registrado` | El locador registra un cobro | Locatario |
 | `mensaje_nuevo` | Mensaje común o de reclamo; uno por conversación mientras esté sin leer (`cantidad`) | La otra parte |
 | `propiedad_pausada`, `propiedad_eliminada` | Cambio en una propiedad con solicitudes pendientes | Postulantes |
+| `identidad_aprobada`, `identidad_rechazada` | El administrador resuelve la identidad (US-47). El rechazo incluye el motivo. Migración `20261222000005` | El usuario (`rol_destino` `locatario`, sin ids) |
+| `propiedad_aprobada`, `propiedad_rechazada` | El administrador resuelve el alta o el cambio de dirección de una propiedad (US-48). La aprobada dice si quedó publicada o pausada; la rechazada incluye el motivo. La baja de una propiedad en revisión no avisa (la hizo el locador). Migración `20261222000005` | Locador (con `id_inmueble`) |
 
 `GET /mensajes/conversaciones/:id/mensajes` marca como leído el `mensaje_nuevo` de esa conversación.
 La base cambió `registrar_rechazo_contrato`: ahora recibe `p_id_usuario` (quién rechazó).
@@ -516,7 +518,8 @@ Fuera de alcance por ahora: avisos por fecha (vencimientos, fin de contrato, aju
   20), grupos por día con `fecha_actualizacion` y "Ver N anteriores" sin ids repetidos.
 - **Filtro por tipo (02/12, `develop` aad67a6; front en `feature/vistas`, probado en mock):**
   `GET /notificaciones` acepta `categoria` (cobros, reclamos, contratos, mensajes, solicitudes;
-  propiedad pausada o eliminada va en solicitudes). En la pantalla es una segunda fila de pastillas,
+  propiedad pausada o eliminada va en solicitudes, y desde el 22/12 (US-23) también los cuatro avisos de
+  verificación: `identidad_*` y `propiedad_aprobada`/`propiedad_rechazada`). En la pantalla es una segunda fila de pastillas,
   "Todos los tipos" y las cinco categorías, **sin contador** (la API no da cantidades por categoría),
   que se combina con Todas / No leídas. La categoría viaja también en "Ver N anteriores". El subtítulo
   y el contador de "Todas" no cambian con la categoría. Sin avisos de un tipo: "No tenés

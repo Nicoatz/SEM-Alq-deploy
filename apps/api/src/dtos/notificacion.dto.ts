@@ -24,16 +24,24 @@ export type TipoNotificacionDTO =
   | 'pago_registrado'
   | 'mensaje_nuevo'
   | 'propiedad_pausada'
-  | 'propiedad_eliminada';
+  | 'propiedad_eliminada'
+  // Resultado de una verificación (US-22, migración `us22_notificar_verificacion`). Los de identidad llegan
+  // con `rol_destino` 'locatario' y sin ids; los de propiedad, con 'locador' e `id_inmueble`.
+  | 'identidad_aprobada'
+  | 'identidad_rechazada'
+  | 'propiedad_aprobada'
+  | 'propiedad_rechazada';
 
 export type EstadoFiltroNotificacionDTO = 'todas' | 'no_leidas';
 
-/** Categorías para filtrar la lista (US-23). Agrupan los 19 tipos como las pastillas de la pantalla. */
+/** Categorías para filtrar la lista (US-23). Agrupan los tipos como las pastillas de la pantalla. */
 export type CategoriaNotificacionDTO = 'cobros' | 'reclamos' | 'contratos' | 'mensajes' | 'solicitudes';
 
 /**
- * Tipos que contiene cada categoría. Una propiedad pausada o eliminada va en "solicitudes" porque
- * avisa sobre las solicitudes pendientes del postulante.
+ * Tipos que contiene cada categoría. Cada tipo está en una sola, así ningún aviso queda fuera de los
+ * filtros. En "solicitudes" van también:
+ * - Una propiedad pausada o eliminada, porque avisa sobre las solicitudes pendientes del postulante.
+ * - El resultado de una verificación de identidad o de propiedad (criterio de US-23).
  */
 export const TIPOS_POR_CATEGORIA: Readonly<Record<CategoriaNotificacionDTO, readonly TipoNotificacionDTO[]>> = {
   cobros: ['pago_registrado'],
@@ -55,6 +63,10 @@ export const TIPOS_POR_CATEGORIA: Readonly<Record<CategoriaNotificacionDTO, read
     'solicitud_cancelada',
     'propiedad_pausada',
     'propiedad_eliminada',
+    'identidad_aprobada',
+    'identidad_rechazada',
+    'propiedad_aprobada',
+    'propiedad_rechazada',
   ],
 };
 

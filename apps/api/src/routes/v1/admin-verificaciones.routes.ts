@@ -203,7 +203,8 @@ router.get('/:id', verificacionAdminController.obtenerDetalle.bind(verificacionA
  *       volver a iniciar sesión. Propiedad (US-48): pasa a aprobada y toma el estado que el locador
  *       eligió en el alta (publicada, y aparece en la búsqueda, o pausada); el locador tiene que tener la
  *       identidad acreditada en ese momento. Se registran el administrador y la fecha. Solo para
- *       solicitudes pendientes; una decisión tomada no se cambia.
+ *       solicitudes pendientes; una decisión tomada no se cambia. La base le avisa al usuario o al
+ *       locador en sus notificaciones (US-22: identidad_aprobada o propiedad_aprobada).
  *     tags: [Verificaciones (administrador)]
  *     security:
  *       - SupabaseBearerAuth: []
@@ -233,7 +234,8 @@ router.post('/:id/aprobar', verificacionAdminController.aprobar.bind(verificacio
  *       las fotos, que reabren la misma solicitud. Propiedad (US-48): pasa a rechazada y sigue sin
  *       publicarse; el locador ve el motivo y la puede modificar y reenviar (US-03) o eliminar (US-04).
  *       Se puede rechazar aunque el locador no tenga la identidad acreditada. Solo para solicitudes
- *       pendientes.
+ *       pendientes. La base le avisa al usuario o al locador en sus notificaciones, con el motivo
+ *       (US-22: identidad_rechazada o propiedad_rechazada).
  *     tags: [Verificaciones (administrador)]
  *     security:
  *       - SupabaseBearerAuth: []

@@ -24,7 +24,7 @@ router.use(authenticateGateway);
  *         schema: { type: string, enum: [todas, no_leidas], default: todas }
  *       - in: query
  *         name: categoria
- *         description: "Filtra por tipo de aviso. Sin valor, trae todas. Propiedad pausada o eliminada va en solicitudes."
+ *         description: "Filtra por tipo de aviso. Sin valor, trae todas. Propiedad pausada o eliminada y el resultado de una verificación de identidad o de propiedad (identidad_aprobada, identidad_rechazada, propiedad_aprobada, propiedad_rechazada) van en solicitudes."
  *         schema: { type: string, enum: [cobros, reclamos, contratos, mensajes, solicitudes] }
  *       - in: query
  *         name: page
