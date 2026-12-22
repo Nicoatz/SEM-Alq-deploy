@@ -133,6 +133,29 @@ export interface UpdateInmuebleDTO {
 }
 
 export type CreateInmuebleCompletoDTO = CreateInmuebleCompletoPayload;
+
+/** US-01/US-48: validación de una propiedad por el administrador (`inmueble.estado_validacion`). */
+export type EstadoValidacionInmuebleDTO = 'pendiente' | 'aprobada' | 'rechazada';
+
+/**
+ * Cuerpo de `POST /inmuebles` (US-01): el alta completa más la documentación de titularidad.
+ * NOTA: `documentos_titularidad` llega sin tipar (`unknown`) porque viene del cliente tal cual; lo
+ * valida `validarDocumentosTitularidad`. TODO(front): sumarlo a `CreateInmuebleCompletoPayload` en
+ * `@rentar/shared-types` (este cambio es solo del back).
+ */
+export type CrearInmuebleConTitularidadDTO = CreateInmuebleCompletoDTO & {
+  documentos_titularidad?: unknown;
+};
+
+/**
+ * Respuesta del alta (US-01): la propiedad con su estado de validación. Una propiedad nueva vuelve
+ * `pendiente`, pausada, y con el estado elegido en `estado_al_aprobar`.
+ * TODO(front): sumar los dos campos a `Inmueble` en `@rentar/shared-types`.
+ */
+export type InmuebleConValidacionDTO = InmuebleDTO & {
+  estado_validacion: EstadoValidacionInmuebleDTO;
+  estado_al_aprobar: 'publicado' | 'pausado' | null;
+};
 export type MisAlquileresDTO = MisAlquileresItem;
 export type PagoAlquilerDTO = PagoAlquiler;
 

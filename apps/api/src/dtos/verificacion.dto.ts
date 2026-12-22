@@ -1,5 +1,6 @@
 /**
- * DTOs de la verificación de identidad (US-45 Acreditar identidad).
+ * DTOs de la verificación de identidad (US-45 Acreditar identidad) y de la documentación de titularidad
+ * que se adjunta al registrar una propiedad (US-01).
  */
 
 /** Estado de la identidad del usuario (`usuario.estado_verificacion`). */
@@ -37,4 +38,18 @@ export interface UrlSubidaDocumentoDTO {
   token: string;
   url_firmada: string;
   tamano_maximo_bytes: number;
+}
+
+// ─── Titularidad de una propiedad (US-01) ───
+
+/** Formatos que se aceptan para la documentación de titularidad. */
+export type FormatoTitularidadDTO = 'pdf' | 'jpg' | 'png';
+
+/**
+ * Un documento de titularidad ya subido a Storage: la ruta que devolvió
+ * `POST /verificaciones/titularidad/url-subida` y el nombre del archivo.
+ */
+export interface DocumentoTitularidadInput {
+  path: string;
+  nombre: string;
 }

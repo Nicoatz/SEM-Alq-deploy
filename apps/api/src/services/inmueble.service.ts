@@ -1,6 +1,10 @@
+import { createHash } from 'crypto';
+
 import {
   InmuebleDTO,
   InmuebleDetalleDTO,
+  InmuebleConValidacionDTO,
+  CrearInmuebleConTitularidadDTO,
   InmuebleDisponibleDTO,
   CreateInmuebleDTO,
   UpdateInmuebleDTO,
@@ -26,17 +30,35 @@ import { calcularPagoAlquiler } from './estado-pago-alquiler';
 import { mesesDeFrecuenciaAjuste } from './frecuencia-ajuste.validacion';
 import { fechaActualCalendario } from '../utils/fecha-calendario';
 import { validarNumeroEndpoint } from '../validation/numeros.validacion';
+import {
+  DocumentoVerificacion,
+  IVerificacionRepository,
+  verificacionRepository,
+} from '../repositories/verificacion.repository';
+import { exigirIdentidadAcreditada } from './identidad-acreditada';
+import {
+  validarArchivoTitularidad,
+  validarDocumentosTitularidad,
+} from './verificacion-documento.validacion';
+import type { DocumentoTitularidadInput } from '../dtos';
+
+/** Resultado del alta (US-01): el mensaje para el locador y la propiedad en revisión. */
+export interface RegistroPropiedad {
+  message: string;
+  inmueble: InmuebleConValidacionDTO;
+}
 
 export class InmuebleService {
   constructor(
     private inmRepo: IInmuebleRepository = inmuebleRepository,
     private contRepo: IContratoRepository = contratoRepository,
-    private readonly now: () => Date = () => new Date()
+    private readonly now: () => Date = () => new Date(),
+    /** US-01: identidad del locador y documentos de titularidad en Storage. */
+    private readonly verificacionRepo: Pick<
+      IVerificacionRepository,
+      'findIdentidad' | 'descargar' | 'eliminarArchivos'
+    > = verificacionRepository
   ) {}
-
-  async findAll(): Promise<InmuebleDTO[]> {
-    return await this.inmRepo.findAll();
-  }
 
   async getGarantiasCatalogo(): Promise<TipoGarantiaItemDTO[]> {
     return await lookupRepository.getAllGarantias(true);
@@ -305,8 +327,12 @@ export class InmuebleService {
 
     const resultado = await this.inmRepo.cambiarEstadoPublicacion(id, idLocador, activa);
     if (!resultado.success) {
+      // US-01: `codigo` distingue una propiedad en revisión o rechazada de los demás 409.
       const error = new Error(resultado.message);
-      Object.assign(error, { statusCode: resultado.statusCode });
+      Object.assign(error, {
+        statusCode: resultado.statusCode,
+        ...(resultado.codigo ? { codigo: resultado.codigo } : {}),
+      });
       throw error;
     }
   }
@@ -480,16 +506,82 @@ export class InmuebleService {
   }
 
   /**
-   * Orquestación atómica: Crea Inmueble + Fotos + Tags + Contrato (condiciones comerciales) + Medios de pago.
-   * Con rollback ante cualquier fallo o excepción.
+   * US-01 Registrar mis propiedades. Crea en una sola transacción la propiedad, sus fotos, tags,
+   * condiciones comerciales, medios de pago y garantías, y la solicitud de verificación con la
+   * documentación de titularidad. La propiedad queda "En revisión" y pausada hasta que un administrador
+   * la apruebe (US-48); el estado elegido en el alta se guarda en `estado_al_aprobar`.
+   *
+   * Orden de los controles: la identidad primero (el criterio pide informarla antes que nada), después
+   * los datos de la propiedad y por último los documentos, que hay que descargar de Storage.
+   *
+   * NOTA: `authUserId` es opcional en la firma solo para no romper la compilación de quien todavía llama
+   * con dos argumentos (tests). Sin él no se puede comprobar de quién son los documentos: responde 401.
    */
   async registrarPropiedadCompleta(
-    data: CreateInmuebleCompletoDTO,
-    idLocador: number
-  ): Promise<InmuebleDTO> {
-    await this.validarReglasUS01(data, idLocador);
+    data: CrearInmuebleConTitularidadDTO,
+    idLocador: number,
+    authUserId?: string
+  ): Promise<RegistroPropiedad> {
+    if (!idLocador || !authUserId) {
+      this.fallar('Se debe haber iniciado sesión.', 401);
+    }
 
-    return this.inmRepo.registrarPropiedadCompleta(idLocador, data);
+    await exigirIdentidadAcreditada(this.verificacionRepo, idLocador, 'publicar una propiedad');
+
+    const { documentos_titularidad: documentosCrudos, ...datosPropiedad } = data;
+    await this.validarReglasUS01(datosPropiedad, idLocador);
+    const documentos = await this.revisarTitularidad(
+      validarDocumentosTitularidad(documentosCrudos, authUserId)
+    );
+
+    const resultado = await this.inmRepo.registrarPropiedadCompleta(idLocador, datosPropiedad, documentos);
+    if (!resultado.success || !resultado.inmueble) {
+      // NOTA: los documentos no se borran: son del usuario y los puede reusar al reintentar.
+      this.fallar(resultado.message, resultado.statusCode, resultado.codigo);
+    }
+
+    return { message: resultado.message, inmueble: resultado.inmueble };
+  }
+
+  /**
+   * Descarga y valida cada documento de titularidad ya subido (formato real, hasta 5 MB). Un archivo que
+   * no sirve se borra de Storage. Dos archivos con el mismo contenido se rechazan.
+   */
+  private async revisarTitularidad(
+    documentos: DocumentoTitularidadInput[]
+  ): Promise<DocumentoVerificacion<'titularidad'>[]> {
+    const revisados: DocumentoVerificacion<'titularidad'>[] = [];
+
+    for (const [indice, documento] of documentos.entries()) {
+      const numero = indice + 1;
+      const archivo = await this.verificacionRepo.descargar(documento.path);
+      if (!archivo) {
+        this.fallar(`No encontramos el documento de titularidad ${numero}. Volvé a subirlo.`, 400);
+      }
+
+      try {
+        revisados.push({
+          tipo: 'titularidad',
+          storage_path: documento.path,
+          nombre_original: documento.nombre,
+          formato: validarArchivoTitularidad(archivo, numero),
+          tamano_bytes: archivo.length,
+          sha256: createHash('sha256').update(archivo).digest('hex'),
+        });
+      } catch (error) {
+        await this.verificacionRepo.eliminarArchivos([documento.path]);
+        throw error;
+      }
+    }
+
+    if (new Set(revisados.map(({ sha256 }) => sha256)).size !== revisados.length) {
+      this.fallar('Adjuntaste dos veces el mismo documento de titularidad.', 400);
+    }
+    return revisados;
+  }
+
+  private fallar(message: string, statusCode: number, codigo?: string): never {
+    throw Object.assign(new Error(message), { statusCode, ...(codigo ? { codigo } : {}) });
   }
 
   async getMisInmueblesPublicados(

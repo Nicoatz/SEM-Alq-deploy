@@ -5,7 +5,8 @@ import { authenticateGateway, requireRole } from "../../gateway/middlewares/auth
 
 const router = Router();
 
-router.get("/", inmuebleController.getAll.bind(inmuebleController));
+// NOTA: `GET /inmuebles` (todas las propiedades, sin token) se eliminó en US-01: mostraba también las
+// que están en revisión. Las públicas se consultan con `/inmuebles/disponibles`.
 
 /**
  * @openapi
@@ -169,6 +170,113 @@ router.get(
  */
 router.get("/disponibles/:id", inmuebleController.getById.bind(inmuebleController));
 
+/**
+ * @openapi
+ * /api/v1/inmuebles:
+ *   post:
+ *     summary: Registrar una propiedad (US-01)
+ *     description: |
+ *       Crea en una sola transacción la propiedad, sus fotos, tags, condiciones comerciales, medios de
+ *       pago y garantías exigidas, y la solicitud de verificación de la titularidad.
+ *
+ *       - Lo puede usar cualquier usuario con sesión **y la identidad acreditada** (US-45). Al registrar
+ *         la primera propiedad, la cuenta suma el rol locador aunque la propiedad esté en revisión.
+ *       - `documentos_titularidad` es obligatorio: de 1 a 5 archivos (PDF, JPG o PNG, hasta 5 MB) ya
+ *         subidos con `POST /api/v1/verificaciones/titularidad/url-subida`.
+ *       - La propiedad queda **en revisión** (`estado_validacion: pendiente`) y **pausada**, aunque se
+ *         elija `publicado`: el estado elegido se guarda en `estado_al_aprobar` y se aplica cuando un
+ *         administrador la aprueba (US-48). Mientras tanto no aparece en la búsqueda.
+ *     tags:
+ *       - Inmuebles
+ *     security:
+ *       - bearerAuth: []
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required: [tipo, provincia, ciudad, barrio, direccion, numero, m2_totales, m2_cubiertos,
+ *               ambientes, dormitorios, banos, precio_publicado, estado_alquiler, fotos,
+ *               condiciones_contrato, documentos_titularidad]
+ *             properties:
+ *               tipo: { type: integer, example: 1 }
+ *               descripcion: { type: string, nullable: true }
+ *               provincia: { type: string, example: Córdoba }
+ *               ciudad: { type: string, example: Córdoba }
+ *               barrio: { type: string, example: Alberdi }
+ *               direccion: { type: string, example: Av. Colón }
+ *               numero: { type: integer, example: 1550 }
+ *               piso: { type: string, nullable: true, example: 4B }
+ *               m2_totales: { type: integer, example: 70 }
+ *               m2_cubiertos: { type: integer, example: 65 }
+ *               ambientes: { type: integer, example: 3 }
+ *               dormitorios: { type: integer, example: 2 }
+ *               banos: { type: integer, example: 1 }
+ *               antiguedad: { type: integer, nullable: true }
+ *               precio_publicado: { type: number, example: 360000 }
+ *               estado_alquiler:
+ *                 type: string
+ *                 enum: [publicado, pausado]
+ *                 description: Estado que toma la propiedad cuando un administrador la aprueba.
+ *               fecha_disponible: { type: string, format: date, nullable: true }
+ *               servicios: { type: integer, nullable: true }
+ *               tags: { type: array, items: { type: integer } }
+ *               garantias_exigidas: { type: array, items: { type: integer } }
+ *               fotos:
+ *                 type: array
+ *                 minItems: 3
+ *                 maxItems: 50
+ *                 items:
+ *                   type: object
+ *                   properties:
+ *                     url: { type: string }
+ *                     es_principal: { type: boolean }
+ *                     peso_kb: { type: integer, maximum: 350 }
+ *                     formato: { type: string, enum: [jpg, jpeg, png] }
+ *               condiciones_contrato:
+ *                 type: object
+ *                 required: [monto_alquiler, expensas, medios_pago]
+ *                 properties:
+ *                   monto_alquiler: { type: number }
+ *                   expensas: { type: number }
+ *                   indice_aumento: { type: integer, nullable: true }
+ *                   frecuencia_ajuste: { type: string, nullable: true }
+ *                   duracion_meses: { type: integer, nullable: true }
+ *                   deposito: { type: number, nullable: true }
+ *                   interes_por_dia: { type: number, nullable: true }
+ *                   dias_gracia: { type: integer, nullable: true }
+ *                   medios_pago: { type: array, items: { type: integer } }
+ *               documentos_titularidad:
+ *                 type: array
+ *                 minItems: 1
+ *                 maxItems: 5
+ *                 description: Rutas que devolvió `url-subida`, sin repetir. No se indica el tipo de documento.
+ *                 items:
+ *                   type: object
+ *                   required: [path, nombre]
+ *                   properties:
+ *                     path: { type: string, example: "<auth-user-id>/titularidad/<uuid>.pdf" }
+ *                     nombre: { type: string, maxLength: 255, example: escritura.pdf }
+ *     responses:
+ *       201:
+ *         description: >
+ *           Propiedad registrada y en revisión. `data` es la propiedad, con `estado_validacion:
+ *           pendiente`, `estado_alquiler: pausado` y `estado_al_aprobar` con el estado elegido.
+ *       400:
+ *         description: >
+ *           Datos inválidos, o falta la titularidad, hay más de 5 documentos, alguno se repite, no se
+ *           encuentra en Storage o no es un PDF, JPG o PNG válido. Algunas validaciones anteriores del alta
+ *           todavía salen como 500 (HANDOFF §10, punto 24).
+ *       401:
+ *         description: Sin sesión válida.
+ *       403:
+ *         description: >
+ *           La identidad no está acreditada (`codigo` IDENTIDAD_NO_VERIFICADA). El mensaje dice si falta
+ *           cargar el DNI, está en revisión o fue rechazada.
+ *       413:
+ *         description: Un documento de titularidad supera los 5 MB.
+ */
 router.post(
   "/",
   authenticateGateway,
@@ -409,7 +517,9 @@ router.put(
  * /api/v1/inmuebles/{id}/publicacion:
  *   patch:
  *     summary: Publicar o pausar una propiedad
- *     description: Permite alternar entre publicado y pausado. Las propiedades alquiladas no se pueden cambiar.
+ *     description: >
+ *       Permite alternar entre publicado y pausado. Las propiedades alquiladas no se pueden cambiar, ni
+ *       las que no fueron aprobadas por un administrador (US-01).
  *     tags:
  *       - Inmuebles
  *     security:
@@ -443,7 +553,10 @@ router.put(
  *       404:
  *         description: La propiedad no existe o no pertenece al locador.
  *       409:
- *         description: No se puede cambiar una propiedad alquilada.
+ *         description: >
+ *           No se puede cambiar una propiedad alquilada, ni una sin aprobar: `codigo`
+ *           PROPIEDAD_EN_REVISION (en revisión) o PROPIEDAD_RECHAZADA (rechazada, hay que corregirla y
+ *           reenviarla).
  */
 router.patch(
   "/:id/publicacion",

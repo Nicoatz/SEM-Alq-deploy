@@ -13,8 +13,10 @@ import {
   PeriodoPagoDTO,
   ResumenMisAlquileresLocadorDTO,
   TipoGarantiaItemDTO,
+  InmuebleConValidacionDTO,
 } from '../dtos';
 import { getSupabaseAdmin } from '../config/supabase';
+import type { DocumentoVerificacion } from './verificacion.repository';
 import { fetchAllPages } from './cobro-consulta.repository';
 import { getGarantiasExigidasByInmuebleId } from './garantia.helper';
 
@@ -31,8 +33,26 @@ export interface InmuebleDisponibleRepositoryDTO extends InmuebleDTO {
   inmueble_x_garantia?: { tipo_garantia: TipoGarantiaItemDTO | null }[];
 }
 
+/** Respuesta de la función SQL `registrar_propiedad_en_revision` (US-01). */
+export interface ResultadoRegistroPropiedad {
+  success: boolean;
+  statusCode: number;
+  message: string;
+  codigo?: string;
+  /** Solo si `success`: la propiedad creada, pendiente y pausada. */
+  inmueble?: InmuebleConValidacionDTO;
+}
+
+/** Respuesta de la función SQL `cambiar_estado_publicacion` (US-03, con los códigos de US-01). */
+export interface ResultadoCambioPublicacion {
+  success: boolean;
+  statusCode: number;
+  message: string;
+  /** `PROPIEDAD_EN_REVISION` o `PROPIEDAD_RECHAZADA` (US-01). */
+  codigo?: string;
+}
+
 export interface IInmuebleRepository {
-  findAll(): Promise<InmuebleDTO[]>     ;
   findById(id: number): Promise<InmuebleDTO | null>;
   findByLocadorId(locadorId: number, filtros?: FiltrosMisAlquileresDTO): Promise<InmuebleDTO[]>;
   getResumenMisAlquileres(locadorId: number): Promise<ResumenMisAlquileresLocadorDTO>;
@@ -55,7 +75,11 @@ export interface IInmuebleRepository {
     page: number;
     limit: number;
   }>;
-  registrarPropiedadCompleta(idLocador: number, data: CreateInmuebleCompletoDTO): Promise<InmuebleDTO>;
+  registrarPropiedadCompleta(
+    idLocador: number,
+    data: CreateInmuebleCompletoDTO,
+    documentos: DocumentoVerificacion<'titularidad'>[]
+  ): Promise<ResultadoRegistroPropiedad>;
   actualizarPropiedadCompleta(
     id: number,
     idLocador: number,
@@ -65,40 +89,30 @@ export interface IInmuebleRepository {
     id: number,
     idLocador: number,
     activa: boolean
-  ): Promise<{ success: boolean; statusCode: number; message: string }>;
+  ): Promise<ResultadoCambioPublicacion>;
   findMisAlquileresEnriched(locadorId: number, filtros?: FiltrosMisAlquileresDTO): Promise<MisAlquileresDTO[]>;
   findPeriodosEmpezados(idsContrato: number[], hoy: string): Promise<PeriodoPagoDTO[]>;
 }
 
 export class InmuebleRepository implements IInmuebleRepository {
+  /**
+   * US-01: alta completa en revisión, con la función SQL `registrar_propiedad_en_revision`. En una sola
+   * transacción exige la identidad acreditada, crea la propiedad pausada y pendiente, y genera la
+   * solicitud de verificación con la titularidad. Los rechazos de negocio vuelven en `success: false`.
+   */
   async registrarPropiedadCompleta(
     idLocador: number,
-    data: CreateInmuebleCompletoDTO
-  ): Promise<InmuebleDTO> {
-    const { data: inmuebles, error } = await getSupabaseAdmin().rpc(
-      'registrar_propiedad_completa_con_garantias',
-      {
-        p_id_locador: idLocador,
-        p_data: data
-      }
-    );
+    data: CreateInmuebleCompletoDTO,
+    documentos: DocumentoVerificacion<'titularidad'>[]
+  ): Promise<ResultadoRegistroPropiedad> {
+    const { data: resultado, error } = await getSupabaseAdmin().rpc('registrar_propiedad_en_revision', {
+      p_id_locador: idLocador,
+      p_data: data,
+      p_documentos: documentos,
+    });
 
-    if (error || !inmuebles?.[0]) {
-      throw error ?? new Error('No se pudo registrar la propiedad completa.');
-    }
-
-    return inmuebles[0] as InmuebleDTO;
-  }
-
-  async findAll(): Promise<InmuebleDTO[]> {
-    const { data, error } = await getSupabaseAdmin()
-      .from('inmueble')
-      .select('*')
-      .eq('activo', true)
-      .order('id');
-  
     if (error) throw error;
-    return (data ?? []) as InmuebleDTO[];
+    return resultado as ResultadoRegistroPropiedad;
   }
 
   async findById(id: number): Promise<InmuebleDTO | null> {
@@ -494,7 +508,7 @@ async eliminarLogicamente(
     id: number,
     idLocador: number,
     activa: boolean
-  ): Promise<{ success: boolean; statusCode: number; message: string }> {
+  ): Promise<ResultadoCambioPublicacion> {
     const { data, error } = await getSupabaseAdmin().rpc('cambiar_estado_publicacion', {
       p_id_inmueble: id,
       p_id_locador: idLocador,
@@ -502,7 +516,7 @@ async eliminarLogicamente(
     });
 
     if (error) throw error;
-    return data as { success: boolean; statusCode: number; message: string };
+    return data as ResultadoCambioPublicacion;
   }
 
   async findMisAlquileresEnriched(locadorId: number, filtros?: FiltrosMisAlquileresDTO): Promise<MisAlquileresDTO[]> {

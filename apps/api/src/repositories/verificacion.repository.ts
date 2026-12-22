@@ -1,9 +1,10 @@
 /**
  * Acceso a datos de las verificaciones: tablas `verificacion` y `verificacion_documento`, estado de la
- * identidad del usuario y bucket privado `documentos-verificacion` (US-45).
+ * identidad del usuario y bucket privado `documentos-verificacion` (US-45). El alta de una propiedad
+ * (US-01) también usa este bucket para la titularidad: sus métodos de Storage sirven para los dos.
  */
 import { getSupabaseAdmin } from '../config/supabase';
-import type { EstadoIdentidadDTO, FormatoFotoDTO } from '../dtos';
+import type { EstadoIdentidadDTO, FormatoFotoDTO, FormatoTitularidadDTO } from '../dtos';
 import { BUCKET_VERIFICACION } from '../services/verificacion-documento.validacion';
 
 /** Estado de la identidad y, si alguna vez se envió, los datos de su verificación. */
@@ -14,11 +15,15 @@ export interface IdentidadRow {
   fecha_resolucion: string | null;
 }
 
-export interface DocumentoVerificacion {
-  tipo: 'dni_frente' | 'dni_dorso';
+/** Un documento ya validado, listo para registrarlo en `verificacion_documento`. */
+export interface DocumentoVerificacion<
+  Tipo extends 'dni_frente' | 'dni_dorso' | 'titularidad' = 'dni_frente' | 'dni_dorso',
+> {
+  tipo: Tipo;
   storage_path: string;
   nombre_original: string;
-  formato: FormatoFotoDTO;
+  /** Las fotos del DNI solo pueden ser JPG o PNG; la titularidad también PDF (US-01). */
+  formato: Tipo extends 'titularidad' ? FormatoTitularidadDTO : FormatoFotoDTO;
   tamano_bytes: number;
   sha256: string;
 }
@@ -113,7 +118,7 @@ export class VerificacionRepository implements IVerificacionRepository {
       const { error } = await getSupabaseAdmin().storage.from(BUCKET_VERIFICACION).remove(paths);
       if (error) throw error;
     } catch (error) {
-      console.error('[verificaciones] No se pudieron borrar fotos del DNI de Storage:', error);
+      console.error('[verificaciones] No se pudieron borrar documentos de Storage:', error);
     }
   }
 }

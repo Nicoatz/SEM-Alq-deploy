@@ -1,5 +1,6 @@
 /**
- * Controlador de verificaciones (US-45 Acreditar identidad): arma la respuesta de cada endpoint.
+ * Controlador de verificaciones (US-45 Acreditar identidad y la titularidad de US-01): arma la
+ * respuesta de cada endpoint.
  */
 import type { NextFunction, Request, Response } from 'express';
 
@@ -35,6 +36,20 @@ export class VerificacionController {
   ): Promise<void> {
     try {
       const data = await this.service.urlSubidaDni(usuarioAutenticado(req), req.body?.formato);
+      res.status(200).json({ success: true, data });
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  /** US-01: URL para subir un documento de titularidad. */
+  async urlSubidaTitularidad(
+    req: Request,
+    res: Response<ApiResponse<UrlSubidaDocumentoDTO>>,
+    next: NextFunction
+  ): Promise<void> {
+    try {
+      const data = await this.service.urlSubidaTitularidad(usuarioAutenticado(req), req.body?.formato);
       res.status(200).json({ success: true, data });
     } catch (error) {
       next(error);

@@ -1,5 +1,6 @@
 /**
- * Rutas de verificación del usuario (US-45 Acreditar identidad). Cada usuario ve y envía solo lo suyo.
+ * Rutas de verificación del usuario (US-45 Acreditar identidad) y subida de la documentación de
+ * titularidad de una propiedad (US-01). Cada usuario ve y envía solo lo suyo.
  */
 import { Router } from 'express';
 
@@ -141,5 +142,56 @@ router.post('/identidad/url-subida', verificacionController.urlSubidaDni.bind(ve
  *       413: { description: Una foto supera los 5 MB. }
  */
 router.post('/identidad', verificacionController.enviarIdentidad.bind(verificacionController));
+
+/**
+ * @openapi
+ * /api/v1/verificaciones/titularidad/url-subida:
+ *   post:
+ *     summary: Obtener la URL para subir un documento de titularidad (US-01)
+ *     description: >
+ *       Se llama una vez por archivo (de 1 a 5, PDF, JPG o PNG, hasta 5 MB cada uno). El navegador sube
+ *       el archivo directo al bucket privado `documentos-verificacion` con
+ *       `uploadToSignedUrl(path, token, archivo)` y después manda las rutas en `documentos_titularidad`
+ *       de `POST /api/v1/inmuebles`. Hace falta la identidad acreditada.
+ *     tags: [Verificaciones]
+ *     security:
+ *       - SupabaseBearerAuth: []
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required: [formato]
+ *             properties:
+ *               formato: { type: string, enum: [pdf, jpg, jpeg, png] }
+ *     responses:
+ *       200:
+ *         description: Datos de subida.
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 success: { type: boolean, example: true }
+ *                 data:
+ *                   type: object
+ *                   properties:
+ *                     path: { type: string, example: "<auth-user-id>/titularidad/<uuid>.pdf" }
+ *                     token: { type: string }
+ *                     url_firmada: { type: string, format: uri }
+ *                     tamano_maximo_bytes: { type: integer, example: 5242880 }
+ *       400: { description: El formato no es PDF, JPG ni PNG. }
+ *       401: { description: Sin sesión válida. }
+ *       403:
+ *         description: >
+ *           La cuenta es de administrador, o la identidad no está acreditada (`codigo`
+ *           IDENTIDAD_NO_VERIFICADA; el mensaje dice si falta cargar el DNI, está en revisión o fue
+ *           rechazada).
+ */
+router.post(
+  '/titularidad/url-subida',
+  verificacionController.urlSubidaTitularidad.bind(verificacionController)
+);
 
 export default router;

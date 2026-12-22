@@ -41,19 +41,6 @@ function numeroOpcionalSimpleQuery(
 }
 
 export class InmuebleController {
-  async getAll(req: Request, res: Response<ApiResponse<InmuebleDTO[]>>, next: NextFunction): Promise<void> {
-    try {
-      const inmuebles = await inmuebleService.findAll();
-      res.status(200).json({
-        success: true,
-        message: 'Inmuebles obtenidos exitosamente',
-        data: inmuebles
-      });
-    } catch (error) {
-      next(error);
-    }
-  }
-
   async getGarantiasCatalogo(
     _req: Request,
     res: Response<ApiResponse<TipoGarantiaItemDTO[]>>,
@@ -162,13 +149,17 @@ export class InmuebleController {
   async create(req: Request, res: Response<ApiResponse<InmuebleDTO>>, next: NextFunction): Promise<void> {
     try {
       const user = (req as any).user;
-      const locadorId = user.id;
 
-      const nuevo = await inmuebleService.registrarPropiedadCompleta(req.body, locadorId);
+      // US-01: la propiedad queda en revisión hasta que un administrador apruebe la titularidad (US-48).
+      const { message, inmueble } = await inmuebleService.registrarPropiedadCompleta(
+        req.body,
+        user.id,
+        user.authUserId
+      );
       res.status(201).json({
         success: true,
-        message: 'Propiedad registrada exitosamente con contrato y fotos vinculadas.',
-        data: nuevo
+        message,
+        data: inmueble
       });
     } catch (error) {
       next(error);

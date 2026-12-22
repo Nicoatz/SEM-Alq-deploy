@@ -1,5 +1,6 @@
 /**
- * US-45 Acreditar identidad: el usuario sube las fotos de su DNI y las envía a revisión.
+ * US-45 Acreditar identidad: el usuario sube las fotos de su DNI y las envía a revisión. También da las
+ * URL para subir la documentación de titularidad de una propiedad (US-01).
  *
  * Cómo se usa: 1) pide una URL de subida por cada foto, 2) el navegador las sube directo a Storage
  * (Vercel no acepta cuerpos de más de 4,5 MB) y 3) envía las dos rutas. Recién ahí se genera la
@@ -17,12 +18,15 @@ import {
   IVerificacionRepository,
   verificacionRepository,
 } from '../repositories/verificacion.repository';
+import { exigirIdentidadAcreditada } from './identidad-acreditada';
 import {
   MAX_DOCUMENTO_BYTES,
   nuevaRutaDni,
+  nuevaRutaTitularidad,
   validarArchivoFoto,
   validarEnvioIdentidad,
   validarFormatoFoto,
+  validarFormatoTitularidad,
 } from './verificacion-documento.validacion';
 
 /** Acreditan su identidad locadores y locatarios. El administrador no: es quien las revisa. */
@@ -98,6 +102,22 @@ export class VerificacionService {
     await this.exigirQuePuedaEnviar(user);
 
     const subida = await this.repo.crearUrlSubida(nuevaRutaDni(user.authUserId, randomUUID(), formatoValido));
+    return { ...subida, tamano_maximo_bytes: MAX_DOCUMENTO_BYTES };
+  }
+
+  /**
+   * US-01: URL para subir un documento de titularidad antes de registrar la propiedad. Se pide una por
+   * archivo (hasta 5) y las rutas se envían en `documentos_titularidad` de `POST /inmuebles`.
+   * Exige la identidad acreditada para no dejar subir archivos a quien no va a poder publicar.
+   */
+  async urlSubidaTitularidad(user: AuthenticatedUser, formato: unknown): Promise<UrlSubidaDocumentoDTO> {
+    this.exigirLocadorOLocatario(user);
+    const formatoValido = validarFormatoTitularidad(formato);
+    await exigirIdentidadAcreditada(this.repo, user.id, 'publicar una propiedad');
+
+    const subida = await this.repo.crearUrlSubida(
+      nuevaRutaTitularidad(user.authUserId, randomUUID(), formatoValido)
+    );
     return { ...subida, tamano_maximo_bytes: MAX_DOCUMENTO_BYTES };
   }
 
