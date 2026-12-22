@@ -287,7 +287,7 @@ router.post(
  * @openapi
  * /api/v1/inmuebles/{id}:
  *   put:
- *     summary: Modificar una propiedad (US)
+ *     summary: Modificar una propiedad (US-03)
  *     description: |
  *       Permite al locador propietario modificar los datos editables de un inmueble,
  *       incluyendo sus fotos y tags.
@@ -303,6 +303,17 @@ router.post(
  *       contrato en curso (borrador, pendiente de firma o vigente) no se modifica.
  *       Tampoco se permite modificar una propiedad que se encuentre alquilada
  *       o publicada/alquilada.
+ *
+ *       **Revisión del administrador (US-03 y US-48):**
+ *       - En revisión no se puede modificar: 409 `PROPIEDAD_EN_REVISION`.
+ *       - Rechazada: guardar la **reenvía a revisión**. `documentos_titularidad` es opcional: si llega,
+ *         reemplaza la documentación; si no, se mantiene la anterior.
+ *       - Aprobada con cambio de dirección (provincia, ciudad, barrio, dirección, número o piso):
+ *         `documentos_titularidad` es obligatorio (400 `TITULARIDAD_REQUERIDA`). La propiedad vuelve a
+ *         revisión y deja de estar publicada; al aprobarla recupera el estado que tenía.
+ *       - En esos dos casos hace falta la identidad acreditada (403 `IDENTIDAD_NO_VERIFICADA`).
+ *       - Cualquier otro cambio de una aprobada se guarda sin revisión. Mandar
+ *         `documentos_titularidad` en ese caso es un 400.
  *     tags:
  *       - Inmuebles
  *     security:
@@ -447,6 +458,20 @@ router.post(
  *                 example:
  *                   - 1
  *                   - 4
+ *               documentos_titularidad:
+ *                 type: array
+ *                 maxItems: 5
+ *                 description: |
+ *                   Solo al cambiar la dirección de una aprobada (obligatorio) o al reenviar una rechazada
+ *                   (opcional). De 1 a 5 archivos (PDF, JPG o PNG, hasta 5 MB) subidos antes con
+ *                   `POST /api/v1/verificaciones/titularidad/url-subida`. Una lista vacía cuenta como
+ *                   "sin documentos".
+ *                 items:
+ *                   type: object
+ *                   required: [path, nombre]
+ *                   properties:
+ *                     path: { type: string, example: "<auth-user-id>/titularidad/<uuid>.pdf" }
+ *                     nombre: { type: string, example: escritura.pdf }
  *           example:
  *             descripcion: Departamento luminoso con balcón.
  *             barrio: Nueva Córdoba
@@ -488,20 +513,33 @@ router.post(
  *                   example: true
  *                 message:
  *                   type: string
+ *                   description: >
+ *                     "Inmueble actualizado exitosamente." o, si volvió a revisión, un texto que lo dice
+ *                     (reenvío o cambio de dirección).
  *                   example: Inmueble actualizado exitosamente.
  *                 data:
  *                   type: object
- *                   description: Datos del inmueble actualizado.
+ *                   description: >
+ *                     Datos del inmueble actualizado, con `estado_validacion` (pendiente si volvió a
+ *                     revisión) y `estado_al_aprobar`.
  *       400:
- *         description: ID inválido o datos enviados incorrectos.
+ *         description: >
+ *           ID inválido o datos enviados incorrectos. `codigo: TITULARIDAD_REQUERIDA` si cambió la
+ *           dirección sin documentos. También si un documento falta, no es PDF/JPG/PNG o se repite.
  *       401:
  *         description: No autorizado. Se requiere un token válido.
  *       403:
- *         description: El inmueble no pertenece al locador autenticado o el usuario no tiene el rol requerido.
+ *         description: >
+ *           El inmueble no pertenece al locador autenticado o el usuario no tiene el rol requerido.
+ *           `codigo: IDENTIDAD_NO_VERIFICADA` si la modificación va a revisión sin la identidad acreditada.
  *       404:
  *         description: Inmueble inexistente o inactivo.
  *       409:
- *         description: No se permite modificar el inmueble debido a su estado actual.
+ *         description: >
+ *           No se permite modificar el inmueble debido a su estado actual (alquilado). Si está en
+ *           revisión, `codigo: PROPIEDAD_EN_REVISION`.
+ *       413:
+ *         description: Un documento de titularidad supera los 5 MB.
  *       500:
  *         description: Error interno del servidor.
  */
@@ -686,7 +724,9 @@ router.get(
  *       Inactiva un inmueble sin eliminarlo físicamente de la base de datos.
  *       Los contratos asociados se marcan como finalizados (estado 3) e inactivos.
  *       Solo puede realizar esta operación el locador propietario del inmueble.
- *       No se permite eliminar inmuebles en estado alquilado o publicado/alquilado.
+ *       No se permite eliminar inmuebles en estado alquilado o publicado/alquilado, ni una propiedad en
+ *       revisión: se puede cuando el administrador la aprueba o la rechaza (US-04 y US-48). Una
+ *       propiedad rechazada sí se puede eliminar.
  *     tags:
  *       - Inmuebles
  *     security:
@@ -721,7 +761,9 @@ router.get(
  *       404:
  *         description: Inmueble inexistente o inactivo.
  *       409:
- *         description: No se permite eliminar el inmueble debido a su estado actual.
+ *         description: >
+ *           No se permite eliminar el inmueble debido a su estado actual (alquilado o con un contrato
+ *           pendiente de firma). Si está en revisión, `codigo: PROPIEDAD_EN_REVISION`.
  *       500:
  *         description: Error interno del servidor.
  */

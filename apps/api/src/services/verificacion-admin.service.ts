@@ -1,6 +1,7 @@
 /**
  * US-46 Consultar solicitudes de verificación: lista, cantidad de pendientes y detalle para el administrador.
  * US-47 Aprobar o rechazar la identidad de un usuario.
+ * US-48 Aprobar o rechazar el alta de una propiedad.
  *
  * Una sola lista para las de identidad (US-45) y las de propiedades (US-01). El DNI y los documentos solo
  * aparecen en el detalle, y los documentos se abren con enlaces que vencen a los pocos minutos.
@@ -49,9 +50,14 @@ export class VerificacionAdminService {
   }
 
   /**
-   * US-47: aprueba o rechaza una solicitud pendiente y devuelve el detalle actualizado. La función SQL
-   * resuelve en una sola transacción: si otro administrador ya la resolvió, responde 409
-   * (`VERIFICACION_YA_RESUELTA`) sin modificar nada. Las de propiedad llegan con US-48.
+   * US-47 y US-48: aprueba o rechaza una solicitud pendiente y devuelve el detalle actualizado. La función
+   * SQL resuelve en una sola transacción: si otro administrador ya la resolvió, responde 409
+   * (`VERIFICACION_YA_RESUELTA`) sin modificar nada.
+   *
+   * En las de propiedad, la base también exige que el locador tenga la identidad acreditada para aprobar
+   * (409 `IDENTIDAD_LOCADOR_NO_ACREDITADA`). Al aprobarla, la propiedad toma el estado elegido en el alta
+   * (publicada o pausada). Si el locador la da de baja, la base rechaza sola la solicitud (sin revisor y con
+   * el motivo "La propiedad fue dada de baja."), así que el administrador recibe `VERIFICACION_YA_RESUELTA`.
    */
   async resolver(
     id: number,
@@ -61,7 +67,7 @@ export class VerificacionAdminService {
   ): Promise<{ message: string; detalle: VerificacionDetalleDTO }> {
     let motivo: string | null = null;
     if (decision === 'rechazar') {
-      // El usuario ve este texto en su perfil: tiene que explicar qué corregir (criterio de US-47).
+      // El usuario lo ve en su perfil o en su propiedad: tiene que explicar qué corregir (US-47 y US-48).
       motivo = typeof motivoCrudo === 'string' ? motivoCrudo.trim() : '';
       if (!motivo) {
         this.fallar('Para rechazar, indicá el motivo.', 400);
@@ -223,6 +229,8 @@ export class VerificacionAdminService {
       estado_alquiler: inmueble.estado_alquiler,
       fecha_disponible: inmueble.fecha_disponible,
       fotos,
+      estado_validacion: inmueble.estado_validacion,
+      estado_al_aprobar: inmueble.estado_al_aprobar,
     };
   }
 }

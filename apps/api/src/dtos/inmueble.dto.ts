@@ -148,6 +148,17 @@ export type CrearInmuebleConTitularidadDTO = CreateInmuebleCompletoDTO & {
 };
 
 /**
+ * Cuerpo de `PUT /inmuebles/:id` (US-03). `documentos_titularidad` (los mismos `{ path, nombre }` que en el
+ * alta) solo se acepta cuando la modificación vuelve a revisión: cambio de dirección de una aprobada
+ * (obligatorio) o reenvío de una rechazada (opcional: sin documentos se mantienen los anteriores). Se recibe
+ * como `unknown` porque lo valida `validarDocumentosTitularidad`.
+ * TODO(front): sumar el campo opcional en `@rentar/shared-types` (ver docs/indicaciones_front_verificacion.md).
+ */
+export type UpdateInmuebleConTitularidadDTO = UpdateInmuebleDTO & {
+  documentos_titularidad?: unknown;
+};
+
+/**
  * Respuesta del alta (US-01): la propiedad con su estado de validación. Una propiedad nueva vuelve
  * `pendiente`, pausada, y con el estado elegido en `estado_al_aprobar`.
  * TODO(front): sumar los dos campos a `Inmueble` en `@rentar/shared-types`.

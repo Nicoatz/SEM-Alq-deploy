@@ -43,6 +43,19 @@ export interface ResultadoRegistroPropiedad {
   inmueble?: InmuebleConValidacionDTO;
 }
 
+/** Respuesta de la función SQL `actualizar_propiedad_con_revision` (US-03). */
+export interface ResultadoActualizacionPropiedad {
+  success: boolean;
+  statusCode: number;
+  message: string;
+  /** `PROPIEDAD_EN_REVISION`, `IDENTIDAD_NO_VERIFICADA` o `TITULARIDAD_REQUERIDA`. */
+  codigo?: string;
+  /** Solo si `success`: la propiedad modificada (pendiente si volvió a revisión). */
+  inmueble?: InmuebleConValidacionDTO;
+  /** Documentos de titularidad reemplazados: hay que borrar sus archivos de Storage. */
+  rutas_reemplazadas?: string[];
+}
+
 /** Respuesta de la función SQL `cambiar_estado_publicacion` (US-03, con los códigos de US-01). */
 export interface ResultadoCambioPublicacion {
   success: boolean;
@@ -52,16 +65,22 @@ export interface ResultadoCambioPublicacion {
   codigo?: string;
 }
 
+/** Respuesta de la función SQL `eliminar_inmueble_logico` (US-04). */
+export interface ResultadoEliminacion {
+  success: boolean;
+  statusCode: number;
+  message: string;
+  /** `PROPIEDAD_EN_REVISION`: no se elimina mientras el administrador no la resuelve (US-04 y US-48). */
+  codigo?: string;
+}
+
 export interface IInmuebleRepository {
   findById(id: number): Promise<InmuebleDTO | null>;
   findByLocadorId(locadorId: number, filtros?: FiltrosMisAlquileresDTO): Promise<InmuebleDTO[]>;
   getResumenMisAlquileres(locadorId: number): Promise<ResumenMisAlquileresLocadorDTO>;
   findBarriosByLocadorId(locadorId: number): Promise<string[]>;
   create(data: Omit<InmuebleDTO, 'id' | 'created_at'>): Promise<InmuebleDTO>;
-  eliminarLogicamente(
-    idInmueble: number,
-    idLocador: number
-  ): Promise<{ success: boolean; statusCode: number; message: string }>;
+  eliminarLogicamente(idInmueble: number, idLocador: number): Promise<ResultadoEliminacion>;
   addFotos(idInmueble: number, fotos: CreateFotoDTO[]): Promise<FotoInmuebleDTO[]>;
   getFotosByInmuebleId(idInmueble: number): Promise<FotoInmuebleDTO[]>;
   addTags(idInmueble: number, tagIds: number[]): Promise<void>;
@@ -80,11 +99,16 @@ export interface IInmuebleRepository {
     data: CreateInmuebleCompletoDTO,
     documentos: DocumentoVerificacion<'titularidad'>[]
   ): Promise<ResultadoRegistroPropiedad>;
+  /**
+   * US-03: modifica la propiedad y, si corresponde, la vuelve a revisión (cambio de dirección o reenvío
+   * después de un rechazo) con los documentos de titularidad nuevos. Sin documentos, `documentos` va vacío.
+   */
   actualizarPropiedadCompleta(
     id: number,
     idLocador: number,
-    data: UpdateInmuebleDTO
-  ): Promise<InmuebleDTO | null>;
+    data: UpdateInmuebleDTO,
+    documentos: DocumentoVerificacion<'titularidad'>[]
+  ): Promise<ResultadoActualizacionPropiedad>;
   cambiarEstadoPublicacion(
     id: number,
     idLocador: number,
@@ -182,7 +206,7 @@ export class InmuebleRepository implements IInmuebleRepository {
 async eliminarLogicamente(
   idInmueble: number,
   idLocador: number
-): Promise<{ success: boolean; statusCode: number; message: string }> {
+): Promise<ResultadoEliminacion> {
   const { data, error } = await getSupabaseAdmin().rpc(
     'eliminar_inmueble_logico',
     {
@@ -195,11 +219,7 @@ async eliminarLogicamente(
     throw error;
   }
 
-  return data as {
-    success: boolean;
-    statusCode: number;
-    message: string;
-  };
+  return data as ResultadoEliminacion;
 }
 
   
@@ -478,15 +498,21 @@ async eliminarLogicamente(
     };
   }
 
+  /**
+   * Llama a `actualizar_propiedad_con_revision` (US-03). Los rechazos de negocio (en revisión, identidad,
+   * titularidad) vuelven en `success: false`; los errores de los datos llegan como excepción de Postgres
+   * (P0001), que `error.middleware.ts` traduce a 400/403/404/409.
+   */
   async actualizarPropiedadCompleta(
     id: number,
     idLocador: number,
-    data: UpdateInmuebleDTO
-  ): Promise<InmuebleDTO | null> {
+    data: UpdateInmuebleDTO,
+    documentos: DocumentoVerificacion<'titularidad'>[]
+  ): Promise<ResultadoActualizacionPropiedad> {
     const { fotos, tags, garantias_exigidas, ...datosInmueble } = data;
   
     const { data: resultado, error } = await getSupabaseAdmin()
-      .rpc('actualizar_propiedad_completa_con_garantias', {
+      .rpc('actualizar_propiedad_con_revision', {
         p_id_inmueble: id,
         p_id_locador: idLocador,
         p_data: {
@@ -494,14 +520,15 @@ async eliminarLogicamente(
           ...(fotos !== undefined ? { fotos } : {}),
           ...(tags !== undefined ? { tags } : {}),
           ...(garantias_exigidas !== undefined ? { garantias_exigidas } : {})
-        }
+        },
+        p_documentos: documentos.length > 0 ? documentos : null
       });
   
     if (error) {
       throw error;
     }
   
-    return (resultado?.[0] ?? null) as InmuebleDTO | null;
+    return resultado as ResultadoActualizacionPropiedad;
   }
 
   async cambiarEstadoPublicacion(

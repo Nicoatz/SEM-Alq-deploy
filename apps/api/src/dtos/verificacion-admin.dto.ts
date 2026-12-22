@@ -1,6 +1,9 @@
 /**
- * DTOs de la revisión de verificaciones por el administrador (US-46 Consultar solicitudes de verificación).
+ * DTOs de la revisión de verificaciones por el administrador (US-46 Consultar solicitudes de verificación,
+ * US-47 y US-48 Aprobar o rechazar la identidad o el alta de una propiedad).
  */
+import type { EstadoIdentidadDTO } from './verificacion.dto';
+import type { EstadoValidacionInmuebleDTO } from './inmueble.dto';
 
 export type TipoVerificacionDTO = 'identidad' | 'propiedad';
 export type EstadoVerificacionDTO = 'pendiente' | 'aprobada' | 'rechazada';
@@ -75,6 +78,11 @@ export interface SolicitanteDetalleDTO {
   numero_documento: string | null;
   fecha_nacimiento: string | null;
   email: string;
+  /**
+   * Estado actual de su identidad (`usuario.estado_verificacion`). En las de propiedad, el administrador lo
+   * necesita para saber si puede aprobarla: sin la identidad acreditada no se aprueba (US-48).
+   */
+  estado_identidad: EstadoIdentidadDTO;
 }
 
 export interface FotoPropiedadDTO {
@@ -101,9 +109,17 @@ export interface PropiedadVerificacionDTO {
   banos: number;
   antiguedad: number | null;
   precio_publicado: number;
+  /** Mientras no está aprobada, siempre 'pausado' (US-01). */
   estado_alquiler: string;
   fecha_disponible: string | null;
   fotos: FotoPropiedadDTO[];
+  /** US-01/US-48: pendiente (en revisión), aprobada o rechazada. */
+  estado_validacion: EstadoValidacionInmuebleDTO;
+  /**
+   * Estado que eligió el locador en el alta y que la propiedad toma al aprobarla: 'publicado' (se publica
+   * sola) o 'pausado'. Null una vez aprobada.
+   */
+  estado_al_aprobar: 'publicado' | 'pausado' | null;
 }
 
 export interface VerificacionDetalleDTO {

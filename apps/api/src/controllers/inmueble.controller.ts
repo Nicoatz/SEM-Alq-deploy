@@ -1,6 +1,6 @@
 import { Request, Response, NextFunction } from 'express';
 import { inmuebleService } from '../services/inmueble.service';
-import { ApiResponse, InmuebleDTO, InmuebleDetalleDTO, FiltrosInmueblesDisponiblesDTO,
+import { ApiResponse, InmuebleDTO, InmuebleConValidacionDTO, InmuebleDetalleDTO, FiltrosInmueblesDisponiblesDTO,
   InmueblesDisponiblesResultadoDTO, TipoGarantiaItemDTO, } from '../dtos';
 import { validarNumeroEndpoint } from '../validation/numeros.validacion';
 
@@ -165,8 +165,11 @@ export class InmuebleController {
       next(error);
     }
   }
-  // TODO: mantener consistencia con la creación. Pendiente para cuando se defina la US de modificar propiedades.
-  async update(req: Request, res: Response<ApiResponse<InmuebleDTO>>, next: NextFunction): Promise<void> {
+  /**
+   * US-03: modifica una propiedad. Si vuelve a revisión (cambio de dirección o reenvío después de un
+   * rechazo) el mensaje lo dice y `data.estado_validacion` llega en 'pendiente'.
+   */
+  async update(req: Request, res: Response<ApiResponse<InmuebleConValidacionDTO>>, next: NextFunction): Promise<void> {
     try {
       const id = parseInt(req.params.id, 10);
       if (!Number.isInteger(id) || id <= 0) {
@@ -187,24 +190,12 @@ export class InmuebleController {
         return;
       }
 
-      const actualizado = await inmuebleService.update(
-        id,
-        user.id,
-        req.body
-      );
-
-      if (!actualizado) {
-        res.status(404).json({
-          success: false,
-          error: `Inmueble con ID ${id} no encontrado.`
-        });
-        return;
-      }
+      const { message, inmueble } = await inmuebleService.update(id, user.id, req.body, user.authUserId);
 
       res.status(200).json({
         success: true,
-        message: 'Inmueble actualizado exitosamente.',
-        data: actualizado
+        message,
+        data: inmueble
       });
     } catch (error) {
       next(error);

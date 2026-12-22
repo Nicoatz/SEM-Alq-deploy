@@ -5,6 +5,7 @@ import {
   InmuebleDetalleDTO,
   InmuebleConValidacionDTO,
   CrearInmuebleConTitularidadDTO,
+  UpdateInmuebleConTitularidadDTO,
   InmuebleDisponibleDTO,
   CreateInmuebleDTO,
   UpdateInmuebleDTO,
@@ -46,6 +47,28 @@ import type { DocumentoTitularidadInput } from '../dtos';
 export interface RegistroPropiedad {
   message: string;
   inmueble: InmuebleConValidacionDTO;
+}
+
+/** Resultado de una modificación (US-03): el mensaje cambia si la propiedad volvió a revisión. */
+export type ActualizacionPropiedad = RegistroPropiedad;
+
+/** Campos de la dirección: cambiar alguno en una propiedad aprobada pide una nueva aprobación (US-03). */
+const CAMPOS_DIRECCION = ['provincia', 'ciudad', 'barrio', 'direccion', 'numero', 'piso'] as const;
+
+/** Sin espacios alrededor ni mayúsculas, igual que la función SQL: reenviar el mismo texto no es un cambio. */
+function normalizarCampoDireccion(valor: unknown): string | null {
+  if (valor === null || valor === undefined) return null;
+  const texto = String(valor).trim().toLowerCase();
+  return texto === '' ? null : texto;
+}
+
+/** US-03: ¿alguno de los campos de la dirección que llegan es distinto del guardado? */
+export function cambiaLaDireccion(actual: InmuebleDTO, cambios: UpdateInmuebleDTO): boolean {
+  return CAMPOS_DIRECCION.some(
+    campo =>
+      cambios[campo] !== undefined &&
+      normalizarCampoDireccion(cambios[campo]) !== normalizarCampoDireccion(actual[campo])
+  );
 }
 
 export class InmuebleService {
@@ -238,11 +261,25 @@ export class InmuebleService {
     };
   }
 
+  /**
+   * US-03: modifica una propiedad del locador.
+   *
+   * - En revisión no se modifica (409 `PROPIEDAD_EN_REVISION`).
+   * - Rechazada: guardar la reenvía a revisión, con documentos de titularidad nuevos o con los anteriores.
+   * - Aprobada con cambio de dirección: exige documentos nuevos (400 `TITULARIDAD_REQUERIDA`) y vuelve a
+   *   revisión, sin publicarse hasta que la aprueben (recupera el estado que tenía, US-48).
+   * En esos dos casos hace falta la identidad acreditada (403 `IDENTIDAD_NO_VERIFICADA`). Cualquier otro
+   * cambio de una aprobada se guarda sin revisión.
+   *
+   * Estos controles se adelantan acá para responder antes de descargar los documentos; los que valen son
+   * los de `actualizar_propiedad_con_revision`, con la propiedad bloqueada.
+   */
   async update(
     id: number,
     idLocador: number,
-    data: UpdateInmuebleDTO
-  ): Promise<InmuebleDTO | null> {
+    data: UpdateInmuebleConTitularidadDTO,
+    authUserId?: string
+  ): Promise<ActualizacionPropiedad> {
     const existing = await this.inmRepo.findById(id);
 
     if (!existing) {
@@ -270,18 +307,76 @@ export class InmuebleService {
       throw error;
     }
 
-    const datosActualizables: UpdateInmuebleDTO = data.garantias_exigidas !== undefined
-      ? {
-          ...data,
-          garantias_exigidas: await this.validarGarantiasExigidas(data.garantias_exigidas)
-        }
-      : data;
+    // NOTA: `findById` trae todas las columnas, pero su tipo es el de antes de US-01 (lo implementan
+    // repositorios falsos en los tests); por eso se lee el estado de validación así.
+    const estadoValidacion = (existing as Partial<InmuebleConValidacionDTO>).estado_validacion;
+    if (estadoValidacion === 'pendiente') {
+      this.fallar(
+        'La propiedad está en revisión. Vas a poder modificarla cuando un administrador la apruebe o la rechace.',
+        409,
+        'PROPIEDAD_EN_REVISION'
+      );
+    }
 
-    return await this.inmRepo.actualizarPropiedadCompleta(
+    const { documentos_titularidad: documentosCrudos, ...datosPropiedad } = data;
+    const reenvio = estadoValidacion === 'rechazada';
+    const vaARevision = reenvio || cambiaLaDireccion(existing, datosPropiedad);
+    // Una lista vacía cuenta como "sin documentos": en un reenvío se mantienen los anteriores.
+    const conDocumentos =
+      documentosCrudos !== undefined &&
+      documentosCrudos !== null &&
+      !(Array.isArray(documentosCrudos) && documentosCrudos.length === 0);
+
+    if (conDocumentos && !vaARevision) {
+      this.fallar(
+        'La documentación de titularidad solo se adjunta al cambiar la dirección o al reenviar una propiedad rechazada.',
+        400
+      );
+    }
+
+    if (vaARevision) {
+      if (!authUserId) {
+        this.fallar('Se debe haber iniciado sesión.', 401);
+      }
+      await exigirIdentidadAcreditada(this.verificacionRepo, idLocador, 'publicar una propiedad');
+
+      if (!reenvio && !conDocumentos) {
+        this.fallar(
+          'Cambiaste la dirección: adjuntá de 1 a 5 documentos que acrediten la titularidad de la propiedad.',
+          400,
+          'TITULARIDAD_REQUERIDA'
+        );
+      }
+    }
+
+    const datosActualizables: UpdateInmuebleDTO = datosPropiedad.garantias_exigidas !== undefined
+      ? {
+          ...datosPropiedad,
+          garantias_exigidas: await this.validarGarantiasExigidas(datosPropiedad.garantias_exigidas)
+        }
+      : datosPropiedad;
+
+    // Los documentos se descargan y validan al final, después de los controles baratos.
+    const documentos = vaARevision && conDocumentos && authUserId
+      ? await this.revisarTitularidad(validarDocumentosTitularidad(documentosCrudos, authUserId))
+      : [];
+
+    const resultado = await this.inmRepo.actualizarPropiedadCompleta(
       id,
       idLocador,
-      datosActualizables
+      datosActualizables,
+      documentos
     );
+
+    // Como en el alta, si la base la rechaza (por ejemplo, cambió la identidad en el medio) los documentos
+    // subidos no se borran: el locador puede volver a intentar con los mismos.
+    if (!resultado.success || !resultado.inmueble) {
+      this.fallar(resultado.message, resultado.statusCode, resultado.codigo);
+    }
+
+    await this.verificacionRepo.eliminarArchivos(resultado.rutas_reemplazadas ?? []);
+
+    return { message: resultado.message, inmueble: resultado.inmueble };
   }
 
   private async validarGarantiasExigidas(garantias: unknown): Promise<number[]> {
@@ -337,12 +432,20 @@ export class InmuebleService {
     }
   }
 
+  /**
+   * US-04: baja lógica de una propiedad del locador. La función SQL controla dueño, estado y contratos, y
+   * rechaza las solicitudes abiertas. Una propiedad en revisión no se elimina: 409 con
+   * `codigo: PROPIEDAD_EN_REVISION` (criterio agregado por US-48).
+   */
   async delete(id: number, idLocador: number): Promise<boolean> {
     const resultado = await this.inmRepo.eliminarLogicamente(id, idLocador);
 
     if (!resultado.success) {
       const error = new Error(resultado.message);
-      Object.assign(error, { statusCode: resultado.statusCode });
+      Object.assign(error, {
+        statusCode: resultado.statusCode,
+        ...(resultado.codigo ? { codigo: resultado.codigo } : {}),
+      });
       throw error;
     }
 

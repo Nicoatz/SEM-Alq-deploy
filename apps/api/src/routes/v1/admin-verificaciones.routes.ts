@@ -1,5 +1,6 @@
 /**
- * Rutas del administrador para revisar las solicitudes de verificación (US-46) y resolverlas (US-47).
+ * Rutas del administrador para revisar las solicitudes de verificación (US-46) y resolverlas: identidad
+ * (US-47) y alta de propiedades (US-48).
  * Solo rol administrador.
  */
 import { Router } from 'express';
@@ -155,10 +156,20 @@ router.get('/pendientes', verificacionAdminController.contarPendientes.bind(veri
  *                         numero_documento: { type: string, nullable: true }
  *                         fecha_nacimiento: { type: string, format: date, nullable: true }
  *                         email: { type: string }
+ *                         estado_identidad:
+ *                           type: string
+ *                           enum: [sin_acreditar, pendiente, aprobada, rechazada]
+ *                           description: Estado actual. Para aprobar una propiedad tiene que ser aprobada (US-48).
  *                     propiedad:
  *                       type: object
  *                       nullable: true
- *                       description: Solo en las de propiedad. Datos del inmueble y sus fotos.
+ *                       description: >
+ *                         Solo en las de propiedad. Datos del inmueble y sus fotos, más `estado_validacion`
+ *                         (pendiente, aprobada o rechazada) y `estado_al_aprobar` (publicado o pausado: el
+ *                         estado que toma al aprobarla; null una vez aprobada).
+ *                       properties:
+ *                         estado_validacion: { type: string, enum: [pendiente, aprobada, rechazada] }
+ *                         estado_al_aprobar: { type: string, enum: [publicado, pausado], nullable: true }
  *                     documentos: { type: array, items: { $ref: '#/components/schemas/DocumentoVerificacion' } }
  *                     rechazo_anterior:
  *                       type: object
@@ -188,9 +199,11 @@ router.get('/:id', verificacionAdminController.obtenerDetalle.bind(verificacionA
  *   post:
  *     summary: Aprobar una solicitud de verificación
  *     description: >
- *       US-47: la identidad del usuario pasa a acreditada y puede publicar y solicitar alquileres sin
- *       volver a iniciar sesión. Se registran el administrador y la fecha. Solo para solicitudes
- *       pendientes; una decisión tomada no se cambia. Las de propiedad responden 409 hasta US-48.
+ *       Identidad (US-47): pasa a acreditada y el usuario puede publicar y solicitar alquileres sin
+ *       volver a iniciar sesión. Propiedad (US-48): pasa a aprobada y toma el estado que el locador
+ *       eligió en el alta (publicada, y aparece en la búsqueda, o pausada); el locador tiene que tener la
+ *       identidad acreditada en ese momento. Se registran el administrador y la fecha. Solo para
+ *       solicitudes pendientes; una decisión tomada no se cambia.
  *     tags: [Verificaciones (administrador)]
  *     security:
  *       - SupabaseBearerAuth: []
@@ -202,7 +215,11 @@ router.get('/:id', verificacionAdminController.obtenerDetalle.bind(verificacionA
  *       401: { description: Sin sesión válida. }
  *       403: { description: El usuario no es administrador. }
  *       404: { description: No existe la solicitud. }
- *       409: { description: "`codigo`: VERIFICACION_YA_RESUELTA (otro administrador ya la resolvió) o TIPO_NO_DISPONIBLE (propiedad, hasta US-48)." }
+ *       409:
+ *         description: >
+ *           `codigo`: VERIFICACION_YA_RESUELTA (otro administrador ya la resolvió, o el locador dio de
+ *           baja la propiedad y quedó rechazada sola) o IDENTIDAD_LOCADOR_NO_ACREDITADA (propiedad de un
+ *           locador sin la identidad acreditada).
  */
 router.post('/:id/aprobar', verificacionAdminController.aprobar.bind(verificacionAdminController));
 
@@ -212,8 +229,11 @@ router.post('/:id/aprobar', verificacionAdminController.aprobar.bind(verificacio
  *   post:
  *     summary: Rechazar una solicitud de verificación
  *     description: >
- *       US-47: la identidad del usuario pasa a rechazada; el usuario ve el motivo en su perfil y puede
- *       volver a cargar las fotos, que reabren la misma solicitud. Solo para solicitudes pendientes.
+ *       Identidad (US-47): pasa a rechazada; el usuario ve el motivo en su perfil y puede volver a cargar
+ *       las fotos, que reabren la misma solicitud. Propiedad (US-48): pasa a rechazada y sigue sin
+ *       publicarse; el locador ve el motivo y la puede modificar y reenviar (US-03) o eliminar (US-04).
+ *       Se puede rechazar aunque el locador no tenga la identidad acreditada. Solo para solicitudes
+ *       pendientes.
  *     tags: [Verificaciones (administrador)]
  *     security:
  *       - SupabaseBearerAuth: []
@@ -234,7 +254,7 @@ router.post('/:id/aprobar', verificacionAdminController.aprobar.bind(verificacio
  *       401: { description: Sin sesión válida. }
  *       403: { description: El usuario no es administrador. }
  *       404: { description: No existe la solicitud. }
- *       409: { description: "`codigo`: VERIFICACION_YA_RESUELTA o TIPO_NO_DISPONIBLE." }
+ *       409: { description: "`codigo`: VERIFICACION_YA_RESUELTA." }
  */
 router.post('/:id/rechazar', verificacionAdminController.rechazar.bind(verificacionAdminController));
 

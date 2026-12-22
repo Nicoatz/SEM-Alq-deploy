@@ -1,11 +1,13 @@
 /**
- * Acceso a datos para la revisión de verificaciones por el administrador (US-46): tablas `verificacion`,
+ * Acceso a datos para la revisión de verificaciones por el administrador (US-46, US-47 y US-48): tablas `verificacion`,
  * `verificacion_documento`, `usuario`, `inmueble` y `foto_inmueble`, y enlaces temporales del bucket
  * privado `documentos-verificacion`.
  */
 import { getSupabaseAdmin } from '../config/supabase';
 import type {
   DecisionVerificacionDTO,
+  EstadoIdentidadDTO,
+  EstadoValidacionInmuebleDTO,
   EstadoVerificacionDTO,
   FotoPropiedadDTO,
   PersonaResumenDTO,
@@ -65,9 +67,11 @@ export interface InmuebleDetalleFila extends InmuebleResumenFila {
   precio_publicado: number;
   estado_alquiler: string;
   fecha_disponible: string | null;
+  estado_validacion: EstadoValidacionInmuebleDTO;
+  estado_al_aprobar: 'publicado' | 'pausado' | null;
 }
 
-/** Respuesta de la función SQL `resolver_verificacion` (US-47). */
+/** Respuesta de la función SQL `resolver_verificacion` (US-47 y US-48). */
 export interface ResultadoResolucion {
   success: boolean;
   statusCode: number;
@@ -93,7 +97,7 @@ export interface IVerificacionAdminRepository {
   findDocumentos(idVerificacion: number): Promise<DocumentoFila[]>;
   /** Enlace temporal por ruta. */
   crearUrlsDescarga(paths: string[], segundos: number): Promise<Map<string, string>>;
-  /** Aprueba o rechaza una pendiente, de forma atómica (US-47). */
+  /** Aprueba o rechaza una pendiente, de identidad (US-47) o de propiedad (US-48), de forma atómica. */
   resolver(
     id: number,
     idRevisor: number,
@@ -165,12 +169,16 @@ export class VerificacionAdminRepository implements IVerificacionAdminRepository
   async findSolicitante(idUsuario: number): Promise<SolicitanteDetalleDTO | null> {
     const { data, error } = await getSupabaseAdmin()
       .from('usuario')
-      .select('id, nombre, apellido, numero_documento, fecha_nacimiento, email')
+      .select('id, nombre, apellido, numero_documento, fecha_nacimiento, email, estado_verificacion')
       .eq('id', idUsuario)
       .maybeSingle();
 
     if (error) throw error;
-    return data as SolicitanteDetalleDTO | null;
+    if (!data) return null;
+    const { estado_verificacion, ...persona } = data as Omit<SolicitanteDetalleDTO, 'estado_identidad'> & {
+      estado_verificacion: EstadoIdentidadDTO;
+    };
+    return { ...persona, estado_identidad: estado_verificacion };
   }
 
   async findInmueblesResumen(ids: number[]): Promise<InmuebleResumenFila[]> {
@@ -188,7 +196,7 @@ export class VerificacionAdminRepository implements IVerificacionAdminRepository
     const { data, error } = await getSupabaseAdmin()
       .from('inmueble')
       .select(
-        'id, tipo, provincia, ciudad, barrio, direccion, numero, piso, descripcion, m2_totales, m2_cubiertos, ambientes, dormitorios, banos, antiguedad, precio_publicado, estado_alquiler, fecha_disponible'
+        'id, tipo, provincia, ciudad, barrio, direccion, numero, piso, descripcion, m2_totales, m2_cubiertos, ambientes, dormitorios, banos, antiguedad, precio_publicado, estado_alquiler, fecha_disponible, estado_validacion, estado_al_aprobar'
       )
       .eq('id', id)
       .maybeSingle();
