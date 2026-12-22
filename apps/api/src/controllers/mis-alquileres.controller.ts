@@ -1,7 +1,7 @@
 import { Request, Response, NextFunction } from 'express';
 import { inmuebleService } from '../services/inmueble.service';
 import { ApiResponse, MisAlquileresDTO, ResumenMisAlquileresLocadorDTO } from '../dtos';
-import { FiltrosMisAlquileresDTO } from '../dtos';
+import { ESTADOS_PUBLICACION, EstadoPublicacionDTO, FiltrosMisAlquileresDTO } from '../dtos';
 import type { AuthenticatedUser } from '../gateway/middlewares/auth.middleware';
 
 export class MisAlquileresController {
@@ -69,10 +69,21 @@ export class MisAlquileresController {
       const locadorId = user.id;
       const tipo = req.query.tipo ? Number(req.query.tipo) : undefined;
       const reclamosParam = String(req.query.reclamos ?? '').toLowerCase();
+
+      // US-02: antes un estado desconocido devolvía la lista vacía; ahora se avisa.
+      const estado = req.query.estado ? String(req.query.estado) : undefined;
+      if (estado !== undefined && !ESTADOS_PUBLICACION.includes(estado as EstadoPublicacionDTO)) {
+        res.status(400).json({
+          success: false,
+          error: `El estado debe ser uno de: ${ESTADOS_PUBLICACION.join(', ')}.`
+        });
+        return;
+      }
+
       const filtros: FiltrosMisAlquileresDTO = {
         barrio: req.query.barrio ? String(req.query.barrio) : undefined,
         tipo: tipo !== undefined && Number.isInteger(tipo) ? tipo : undefined,
-        estado: req.query.estado ? String(req.query.estado) as FiltrosMisAlquileresDTO['estado'] : undefined,
+        estado: estado as EstadoPublicacionDTO | undefined,
         reclamos: reclamosParam === 'true' ? true : reclamosParam === 'false' ? false : undefined
       };
 

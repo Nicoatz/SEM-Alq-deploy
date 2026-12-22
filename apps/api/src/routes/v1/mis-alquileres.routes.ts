@@ -30,7 +30,11 @@ router.get(
  * /api/v1/mis-alquileres:
  *   get:
  *     summary: Consultar las propiedades del locador autenticado
- *     description: Retorna las propiedades del locador, con filtros opcionales por barrio, tipo, estado de alquiler y reclamos no resueltos.
+ *     description: >
+ *       Retorna las propiedades del locador, con filtros opcionales por barrio, tipo, estado de
+ *       publicación y reclamos no resueltos. US-02: cada propiedad trae `estado_publicacion` (el estado a
+ *       mostrar: en revisión y rechazada se distinguen de una pausada), `estado_validacion`,
+ *       `estado_al_aprobar` y, si está rechazada, `rechazo` con el motivo del administrador.
  *     tags:
  *       - Mis Alquileres
  *     parameters:
@@ -48,8 +52,10 @@ router.get(
  *         name: estado
  *         schema:
  *           type: string
- *           enum: [publicado, pausado, alquilado, publicado/alquilado]
- *         description: Filtra por estado de alquiler.
+ *           enum: [en_revision, rechazada, publicado, pausado, alquilado, publicado/alquilado]
+ *         description: >
+ *           Filtra por estado de publicación (US-02). `pausado` trae solo las que pausó el locador, sin
+ *           las que están en revisión ni las rechazadas. Otro valor responde 400.
  *       - in: query
  *         name: reclamos
  *         schema:
@@ -81,6 +87,25 @@ router.get(
  *                         type: string
  *                       estado_alquiler:
  *                         type: string
+ *                         description: Una propiedad sin aprobar siempre está `pausado`; para mostrar, usar `estado_publicacion`.
+ *                       estado_publicacion:
+ *                         type: string
+ *                         enum: [en_revision, rechazada, publicado, pausado, alquilado, publicado/alquilado]
+ *                       estado_validacion:
+ *                         type: string
+ *                         enum: [pendiente, aprobada, rechazada]
+ *                       estado_al_aprobar:
+ *                         type: string
+ *                         nullable: true
+ *                         enum: [publicado, pausado]
+ *                         description: Estado que toma al aprobarla. null si está aprobada.
+ *                       rechazo:
+ *                         type: object
+ *                         nullable: true
+ *                         description: Solo si está rechazada.
+ *                         properties:
+ *                           motivo: { type: string }
+ *                           fecha: { type: string, format: date-time }
  *                       posee_reclamos_no_resueltos:
  *                         type: boolean
  *                       contrato:
@@ -110,6 +135,8 @@ router.get(
  *                               dias_atraso:
  *                                 nullable: true
  *                                 type: integer
+ *       400:
+ *         description: Estado de publicación inválido.
  *       401:
  *         description: No autenticado
  *       403:

@@ -167,7 +167,34 @@ export type InmuebleConValidacionDTO = InmuebleDTO & {
   estado_validacion: EstadoValidacionInmuebleDTO;
   estado_al_aprobar: 'publicado' | 'pausado' | null;
 };
-export type MisAlquileresDTO = MisAlquileresItem;
+/**
+ * US-02: estado a mostrar en "Mis propiedades" y valor del filtro `estado`. Una propiedad sin aprobar
+ * (US-48) está pausada en `estado_alquiler`, pero se muestra como 'en_revision' o 'rechazada'.
+ */
+export type EstadoPublicacionDTO = EstadoAlquiler | 'en_revision' | 'rechazada';
+
+/** Estados que acepta el filtro de `GET /mis-alquileres` (US-02). */
+export const ESTADOS_PUBLICACION: readonly EstadoPublicacionDTO[] = [
+  'en_revision',
+  'rechazada',
+  'publicado',
+  'pausado',
+  'alquilado',
+  'publicado/alquilado',
+];
+
+/**
+ * Una propiedad de "Mis propiedades" (US-02): lo de siempre más la verificación de la titularidad.
+ * TODO(front): sumar estos cuatro campos a `MisAlquileresItem` en `@rentar/shared-types` (ver
+ * docs/indicaciones_front_verificacion.md, US-02).
+ */
+export type MisAlquileresDTO = MisAlquileresItem & {
+  estado_publicacion: EstadoPublicacionDTO;
+  estado_validacion: EstadoValidacionInmuebleDTO;
+  estado_al_aprobar: 'publicado' | 'pausado' | null;
+  /** Solo si está rechazada: el motivo que escribió el administrador y cuándo la rechazó. */
+  rechazo: { motivo: string | null; fecha: string | null } | null;
+};
 export type PagoAlquilerDTO = PagoAlquiler;
 
 /** Lo que se necesita de un período de cobro (US-08) para calcular el estado del pago. */
@@ -183,7 +210,8 @@ export type { Reclamo as ReclamoDTO } from '@rentar/shared-types';
 export interface FiltrosMisAlquileresDTO {
   barrio?: string;
   tipo?: number;
-  estado?: EstadoAlquiler;
+  /** US-02: 'pausado' trae solo las que pausó el locador; 'en_revision' y 'rechazada', las sin aprobar. */
+  estado?: EstadoPublicacionDTO;
   reclamos?: boolean;
 }
 
