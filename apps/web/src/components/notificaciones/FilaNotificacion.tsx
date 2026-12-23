@@ -14,10 +14,10 @@
  * Quién lo usa: `Notificaciones.tsx`.
  */
 import type { ReactNode } from 'react'
-import { DollarOutlined, FileTextOutlined, HomeOutlined, MessageOutlined, SolutionOutlined, ToolOutlined } from '@ant-design/icons'
+import { DollarOutlined, FileTextOutlined, HomeOutlined, IdcardOutlined, MessageOutlined, SolutionOutlined, ToolOutlined } from '@ant-design/icons'
 import { cuandoDeAviso } from '@/lib/notificaciones/agrupar'
 import { familiaDeNotificacion, type FamiliaNotificacion } from '@/lib/notificaciones/enlace'
-import type { Notificacion } from '@/lib/notificaciones/tipos'
+import { esAvisoDeLaCuenta, type Notificacion } from '@/lib/notificaciones/tipos'
 import styles from './Notificaciones.module.css'
 
 /** Ícono de cada familia (Ajustes §4; `propiedad_*` no está en el diseño: va la casa). */
@@ -28,6 +28,8 @@ const ICONOS: Record<FamiliaNotificacion, ReactNode> = {
   solicitud: <SolutionOutlined />,
   mensaje: <MessageOutlined />,
   propiedad: <HomeOutlined />,
+  // US-22: la identidad (US-47) no está en el diseño: va el DNI.
+  identidad: <IdcardOutlined />,
 }
 
 /** Rol del aviso, para cuentas con dos roles. */
@@ -64,7 +66,8 @@ export function FilaNotificacion({ aviso, mostrarRol, onAbrir }: FilaNotificacio
         <span className={styles.texto}>
           <span className={styles.titulo}>{aviso.titulo}</span>
           <span className={styles.mensaje}>{aviso.mensaje}</span>
-          {mostrarRol ? <span className={styles.rol}>{ROL[aviso.rolDestino]}</span> : null}
+          {/* US-23: los de identidad son de la cuenta: no se muestra "Como locatario". */}
+          {mostrarRol && !esAvisoDeLaCuenta(aviso.tipo) ? <span className={styles.rol}>{ROL[aviso.rolDestino]}</span> : null}
         </span>
         <span className={styles.meta}>
           <span className={styles.cuando}>{cuandoDeAviso(aviso.fecha)}</span>

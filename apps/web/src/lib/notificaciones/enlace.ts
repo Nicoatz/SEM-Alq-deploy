@@ -12,6 +12,9 @@
  *   conversación" con las conversaciones de reclamos.
  * - Un id en `null` (el registro se borró) nunca arma una URL: se va a la
  *   pantalla general de esa fila o, si no hay, no se navega.
+ * - Verificación (US-23, 22/12): los de identidad van a Mi perfil (el estado y el motivo están en el
+ *   bloque "Identidad"); los de propiedad, al detalle de esa propiedad del locador (si ya no existe,
+ *   el detalle muestra "No encontramos esta propiedad" con "Ir a mis propiedades").
  * - `pago_registrado` va a Mis pagos y no al comprobante: esa ruta usa el id del
  *   período y el aviso trae `id_cobro`.
  *   TODO(backend): sumar `id_periodo` al aviso para enlazar el comprobante.
@@ -64,11 +67,19 @@ export function enlaceDeNotificacion(aviso: Pick<Notificacion, 'tipo' | 'rolDest
     case 'mensaje_nuevo':
       if (reclamoId) return `/panel/reclamos/${encodeURIComponent(reclamoId)}`
       return conId('/panel/mensajes', conversacionId)
+
+    case 'identidad_aprobada':
+    case 'identidad_rechazada':
+      return '/panel/perfil#identidad'
+
+    case 'propiedad_aprobada':
+    case 'propiedad_rechazada':
+      return conId('/panel/propiedades', propiedadId)
   }
 }
 
 /** Familia del aviso, para elegir su ícono (Ajustes §4: sale del prefijo del `tipo`). */
-export type FamiliaNotificacion = 'pago' | 'reclamo' | 'contrato' | 'solicitud' | 'mensaje' | 'propiedad'
+export type FamiliaNotificacion = 'pago' | 'reclamo' | 'contrato' | 'solicitud' | 'mensaje' | 'propiedad' | 'identidad'
 
 /** `pago_registrado` → `pago`, `contrato_vigente` → `contrato`, etc. */
 export function familiaDeNotificacion(tipo: Notificacion['tipo']): FamiliaNotificacion {
@@ -80,6 +91,7 @@ export function familiaDeNotificacion(tipo: Notificacion['tipo']): FamiliaNotifi
     case 'solicitud':
     case 'mensaje':
     case 'propiedad':
+    case 'identidad':
       return prefijo
     default:
       return 'mensaje'
@@ -90,7 +102,8 @@ export function familiaDeNotificacion(tipo: Notificacion['tipo']): FamiliaNotifi
  * Categoría del filtro por tipo (US-23), igual que `TIPOS_POR_CATEGORIA` del back
  * (`apps/api/src/dtos/notificacion.dto.ts`). La usa la rama mock para filtrar.
  * NOTA: `propiedad_pausada` y `propiedad_eliminada` van en "solicitudes": avisan
- * sobre las solicitudes pendientes del postulante.
+ * sobre las solicitudes pendientes del postulante. Los de verificación (`identidad_*` y
+ * `propiedad_aprobada`/`propiedad_rechazada`, 22/12) también: son respuestas a una solicitud.
  */
 export function categoriaDeNotificacion(tipo: Notificacion['tipo']): CategoriaNotificacion {
   switch (familiaDeNotificacion(tipo)) {
@@ -104,6 +117,7 @@ export function categoriaDeNotificacion(tipo: Notificacion['tipo']): CategoriaNo
       return 'mensajes'
     case 'solicitud':
     case 'propiedad':
+    case 'identidad':
       return 'solicitudes'
   }
 }

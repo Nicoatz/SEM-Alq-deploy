@@ -52,6 +52,7 @@ import {
   IDENTIDAD_LOCADOR_NO_ACREDITADA_MESSAGE,
 } from './adapters/verificacion.adapter'
 import { guardarVerificacionMock, identidadMockDe, readVerificacionesMock, verificacionIdentidadMockDe } from './adapters/verificacion-mock.adapter'
+import { notificarVerificacionResueltaMock } from './adapters/notificacion-mock.adapter'
 import { perfilMockDe } from './perfil.service'
 import { readPropiedadesMockConBorradas } from './propiedades.service'
 import { apiRequest } from './shared/apiClient'
@@ -426,12 +427,13 @@ function alAprobarDto(propiedad: PropiedadMock): 'publicado' | 'pausado' | null 
  * US-48 en mock: lo que la función SQL hace con la propiedad al resolver su solicitud. Aprobada, toma
  * el estado que eligió el locador en el alta (publicada aparece en la búsqueda); rechazada, sigue
  * pausada y sin publicar.
+ * @returns la propiedad como quedó (para el aviso de US-22), o `null` si ya no existe.
  * @throws {ServiceError} `conflict` `IDENTIDAD_LOCADOR_NO_ACREDITADA` al aprobar si el locador no
  *   tiene la identidad acreditada.
  */
-function resolverPropiedadMock(verificacion: VerificacionMock, decision: 'aprobar' | 'rechazar', motivo: string | null): void {
+function resolverPropiedadMock(verificacion: VerificacionMock, decision: 'aprobar' | 'rechazar', motivo: string | null): PropiedadMock | null {
   const propiedad = readPropiedadesMockConBorradas().find((item) => item.id === verificacion.propertyId)
-  if (!propiedad) return
+  if (!propiedad) return null
   if (decision === 'aprobar' && identidadMockDe(propiedad.ownerId).estado !== 'aprobada') {
     throw new ServiceError('conflict', IDENTIDAD_LOCADOR_NO_ACREDITADA_MESSAGE, 'IDENTIDAD_LOCADOR_NO_ACREDITADA')
   }
@@ -445,6 +447,7 @@ function resolverPropiedadMock(verificacion: VerificacionMock, decision: 'aproba
           validacion: { estado: 'rechazada', alAprobar: propiedad.validacion?.alAprobar ?? null, rechazo: { motivo: motivo ?? '', fecha: ahoraIso() } },
         }
   if (!saveMockRecord('propiedades', resuelta)) throw new ServiceError('server', MOCK_STORAGE_FULL_MESSAGE)
+  return resuelta
 }
 
 /** Rama mock de la decisión, con las reglas de las funciones SQL `resolver_verificacion` (US-47 y US-48). */
@@ -453,7 +456,7 @@ function resolverMock(id: string, decision: 'aprobar' | 'rechazar', motivo: stri
   const verificacion = readVerificacionesMock().find((item) => item.id === id)
   if (!verificacion) throw new ServiceError('not_found', VERIFICACION_NO_ENCONTRADA_MESSAGE)
   if (verificacion.estado !== 'pendiente') throw new ServiceError('conflict', VERIFICACION_YA_RESUELTA_MESSAGE, 'VERIFICACION_YA_RESUELTA')
-  if (verificacion.tipo === 'propiedad') resolverPropiedadMock(verificacion, decision, motivo)
+  const propiedad = verificacion.tipo === 'propiedad' ? resolverPropiedadMock(verificacion, decision, motivo) : null
   const resuelta: VerificacionMock = {
     ...verificacion,
     estado: decision === 'aprobar' ? 'aprobada' : 'rechazada',
@@ -463,5 +466,24 @@ function resolverMock(id: string, decision: 'aprobar' | 'rechazar', motivo: stri
     motivoRechazo: decision === 'rechazar' ? motivo : verificacion.motivoRechazo,
   }
   if (!guardarVerificacionMock(resuelta)) throw new ServiceError('server', MOCK_STORAGE_FULL_MESSAGE)
+  // US-22: el aviso que crea la base al resolver (mismos textos). Si no se puede guardar, la decisión
+  // vale igual (en la base, un error del aviso tampoco deshace la resolución).
+  const aprobada = decision === 'aprobar'
+  if (verificacion.tipo === 'identidad') {
+    notificarVerificacionResueltaMock({ tipo: 'identidad', userId: verificacion.userId, aprobada, motivo }, resuelta.fechaResolucion ?? ahoraIso())
+  } else if (propiedad) {
+    notificarVerificacionResueltaMock(
+      {
+        tipo: 'propiedad',
+        userId: propiedad.ownerId,
+        aprobada,
+        motivo,
+        propertyId: propiedad.id,
+        direccion: `${propiedad.street} ${propiedad.streetNumber}`,
+        publicada: propiedad.status === 'publicada',
+      },
+      resuelta.fechaResolucion ?? ahoraIso(),
+    )
+  }
   return detalleMock(resuelta)
 }

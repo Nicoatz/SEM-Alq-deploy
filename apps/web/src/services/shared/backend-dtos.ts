@@ -1454,6 +1454,16 @@ export type TipoNotificacionResponse =
   | 'mensaje_nuevo'
   | 'propiedad_pausada'
   | 'propiedad_eliminada'
+  /**
+   * US-22 con US-47 y US-48 (22/12, migración `20261222000005_us22_notificar_verificacion.sql`): el
+   * administrador resolvió una solicitud de verificación. Los de identidad llegan con `rol_destino:
+   * 'locatario'` (la tabla exige un rol), pero son de la cuenta: al abrirlos no se cambia el rol. Los de
+   * propiedad llegan al locador con `id_inmueble`.
+   */
+  | 'identidad_aprobada'
+  | 'identidad_rechazada'
+  | 'propiedad_aprobada'
+  | 'propiedad_rechazada'
 
 /**
  * Un aviso de `GET /api/v1/notificaciones` (existe). Copia de `NotificacionDTO`.
