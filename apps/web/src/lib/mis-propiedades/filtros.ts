@@ -36,6 +36,9 @@ export const PESTANIAS_ESTADO: { value: EstadoFiltroMisPropiedades; label: strin
   { value: 'publicada', label: 'Publicadas' },
   { value: 'alquilada', label: 'Alquiladas' },
   { value: 'pausada', label: 'Pausadas' },
+  // US-02 con US-48: las que todavía no aprobó un administrador. Salen de `estado_publicacion`.
+  { value: 'en_revision', label: 'En revisión' },
+  { value: 'rechazada', label: 'Rechazadas' },
 ]
 
 /** Opciones del filtro de reclamos (US-02: "si posee reclamos"). */
@@ -62,7 +65,11 @@ function normalizar(texto: string): string {
     .trim()
 }
 
-/** `true` si la propiedad está en la pestaña. "Alquiladas" incluye las alquiladas con fecha de disponibilidad. */
+/**
+ * `true` si la propiedad está en la pestaña. "Alquiladas" incluye las alquiladas con fecha de
+ * disponibilidad. "Pausadas" es solo `pausada`: no incluye las en revisión ni las rechazadas, que en
+ * el back también están pausadas (indicaciones del back, US-02).
+ */
 function enPestania(propiedad: PropiedadLocador, estado: EstadoFiltroMisPropiedades): boolean {
   if (estado === 'todas') return true
   if (estado === 'alquilada') return propiedad.status === 'alquilada' || propiedad.status === 'alquilada_publicada'
@@ -115,6 +122,8 @@ export function contarPorPestania(lista: PropiedadLocador[], filtros: MisPropied
     publicada: base.filter((propiedad) => enPestania(propiedad, 'publicada')).length,
     alquilada: base.filter((propiedad) => enPestania(propiedad, 'alquilada')).length,
     pausada: base.filter((propiedad) => enPestania(propiedad, 'pausada')).length,
+    en_revision: base.filter((propiedad) => enPestania(propiedad, 'en_revision')).length,
+    rechazada: base.filter((propiedad) => enPestania(propiedad, 'rechazada')).length,
   }
 }
 

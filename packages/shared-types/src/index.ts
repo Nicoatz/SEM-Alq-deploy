@@ -327,6 +327,7 @@ export type {
   PropiedadNueva,
   ContratoVigenteResumen,
   PropiedadLocadorDetalle,
+  RevisionPropiedad,
 } from './propiedad';
 export type { NeighborhoodTier, Neighborhood } from './neighborhood';
 export type {

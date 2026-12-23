@@ -54,6 +54,10 @@ export const statusMeta: StatusMetaMap = {
     // lo que la diferencia a simple vista de "alquilada" a secas, y el
     // colorKey 'info' ya la diferencia de "publicada" (success).
     alquilada_publicada: { label: 'Alquilada · publicada', colorKey: 'info', icon: CalendarOutlined },
+    // US-02 con US-48: todavía no la aprobó un administrador. Neutro con reloj, para que no se
+    // confunda con "Pausada" (warning): no es algo que el locador haya decidido.
+    en_revision: { label: 'En revisión', colorKey: 'neutral', icon: ClockCircleFilled },
+    rechazada: { label: 'Rechazada', colorKey: 'error', icon: CloseCircleFilled },
   },
   contrato: {
     // Neutro: todavía no compromete a nadie. El lápiz lo separa de los otros neutros

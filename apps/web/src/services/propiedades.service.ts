@@ -56,6 +56,7 @@ import {
   propiedadNuevaToCreateInmueble,
   cambiosToUpdateInmueble,
   errorDeActualizarPropiedad,
+  cambiaLaDireccion,
   fotosCambiaron,
   hayCambiosEnElInmueble,
   misAlquileresDetalleToPropiedadLocadorDetalle,
@@ -65,6 +66,9 @@ import {
   PROPIEDAD_ALQUILADA_NO_EDITABLE_MESSAGE,
   PROPIEDAD_CON_CONTRATO_MESSAGE,
   PROPIEDAD_CON_CONTRATO_PENDIENTE_FIRMA_MESSAGE,
+  PROPIEDAD_EN_REVISION_EDITAR_MESSAGE,
+  PROPIEDAD_EN_REVISION_ELIMINAR_MESSAGE,
+  TITULARIDAD_REQUERIDA_MESSAGE,
   errorDeCambiarPublicacion,
   errorDeRegistrarPropiedad,
   PROPIEDAD_EN_REVISION_PUBLICAR_MESSAGE,
@@ -79,7 +83,7 @@ import { apiRequest } from './shared/apiClient'
 import { esReclamoAbiertoMock, readReclamosMock } from './adapters/reclamo-mock.adapter'
 import { borrarFotosDeBucket, subirFotoABucket, subirFotosABucket, type FotoEnStorage } from './shared/fotosStorage'
 import { subirDocumentoVerificacion } from './shared/documentosVerificacion'
-import { crearVerificacionPropiedadMock, exigirIdentidadMock } from './adapters/verificacion-mock.adapter'
+import { crearVerificacionPropiedadMock, exigirIdentidadMock, reabrirVerificacionPropiedadMock } from './adapters/verificacion-mock.adapter'
 import { formatExactAddress } from './adapters/direccion'
 import { errorDeDocumentoTitularidad, errorDeListaTitularidad, formatoTitularidad } from '@/lib/validation/titularidad.rules'
 import type {
@@ -87,6 +91,7 @@ import type {
   CrearInmuebleRequest,
   DisponiblesQuery,
   DocumentoTitularidadRequest,
+  UpdateInmueblePayload,
   InmuebleConValidacionResponse,
   UrlSubidaTitularidadRequest,
   InmuebleDetalleResponse,
@@ -696,7 +701,11 @@ export async function registrarPropiedad(nueva: PropiedadNueva, titularidad: rea
 // NOTA: los mensajes del detalle, de editar y de eliminar viven en el adaptador
 // (los usan `errorDeActualizarPropiedad` y `errorDeEliminarPropiedad`); se
 // re-exportan acá para que las pantallas los sigan tomando del service.
-export { MI_PROPIEDAD_NO_ENCONTRADA_MESSAGE, PROPIEDAD_ALQUILADA_NO_EDITABLE_MESSAGE, PROPIEDAD_CON_CONTRATO_MESSAGE }
+export { MI_PROPIEDAD_NO_ENCONTRADA_MESSAGE, PROPIEDAD_ALQUILADA_NO_EDITABLE_MESSAGE, PROPIEDAD_CON_CONTRATO_MESSAGE, cambiaLaDireccion }
+
+/** 400 del back si se adjunta titularidad sin que la modificación vaya a revisión (US-03). */
+const TITULARIDAD_SIN_REVISION_MESSAGE =
+  'La documentación de titularidad solo se adjunta al cambiar la dirección o al reenviar una propiedad rechazada.'
 
 /** Rama mock: una propiedad vigente del locador en sesión, o `not_found`. */
 function miPropiedadMock(propiedadId: string): PropiedadMock {
@@ -764,29 +773,45 @@ async function subirFotosNuevas(editada: PropiedadNueva): Promise<FotoSubida[]> 
  * locador en sesión. Solo datos del inmueble: las condiciones del alquiler no
  * se editan acá (decisión del front; desde el 04/11 el `PUT` también acepta
  * `condiciones_contrato`, ver `docs/api-endpoints.md`).
- * @backend PUT /api/v1/inmuebles/:id   (existe · `develop` b5acfa7, 10/10 · token + rol
- *          locador; dueño y estado se validan en la función SQL
- *          `actualizar_propiedad_completa`) → la fila de `inmueble` actualizada.
- *          Cuerpo PARCIAL (`UpdateInmueblePayload`): solo lo que cambió.
- *          400 datos inválidos o claves del contrato; 403 si no es suya; 404
- *          si no existe o está dada de baja; 409 si está `alquilado` o
- *          `publicado/alquilado`.
+ *
+ * Desde el 22/12 (verificación de la titularidad, US-01 y US-48):
+ * - **En revisión:** no se modifica (409 `PROPIEDAD_EN_REVISION`).
+ * - **Rechazada:** guardar la reenvía a revisión, aunque no cambie ningún dato. La titularidad es
+ *   opcional: sin documentos se mantienen los anteriores; con documentos, los reemplazan.
+ * - **Aprobada con cambio de dirección** ({@link cambiaLaDireccion}): pide la titularidad otra vez
+ *   (400 `TITULARIDAD_REQUERIDA`), vuelve a revisión y deja de estar publicada hasta que la aprueben.
+ * - En los dos casos que van a revisión hace falta la identidad acreditada (403 `IDENTIDAD_NO_VERIFICADA`).
+ * - Cualquier otro cambio se guarda como siempre. Mandar titularidad en ese caso es un 400.
+ *
+ * @backend POST /api/v1/verificaciones/titularidad/url-subida   (existe · uno por archivo, como en el alta)
+ * @backend PUT /api/v1/inmuebles/:id   (existe · `develop` 22/12, migración
+ *          `20261222000003_us03_modificar_con_revision.sql` · token + rol locador)
+ *          Cuerpo PARCIAL (`UpdateInmueblePayload`): solo lo que cambió, más `documentos_titularidad`
+ *          si corresponde. → 200 con la propiedad (con `estado_validacion`); el `message` dice si quedó
+ *          en revisión. 400 datos inválidos (o `TITULARIDAD_REQUERIDA`); 403 si no es suya (o
+ *          `IDENTIDAD_NO_VERIFICADA`); 404 si no existe o está dada de baja; 409 si está alquilada (o
+ *          `PROPIEDAD_EN_REVISION`); 413 si un documento supera los 5 MB.
  * @param guardada Lo que mostró la precarga de la pantalla (contra esto se compara).
  * @param editada El formulario al guardar.
- * @returns PropiedadLocadorDetalle (la propiedad como quedó), o `null` si no
- *   había nada para mandar (no se llamó al back).
+ * @param opciones `titularidad`: los documentos elegidos (vacío = ninguno); `reenviar`: la propiedad
+ *   está rechazada y guardar la reenvía (manda el `PUT` aunque no haya cambios).
+ * @returns PropiedadLocadorDetalle (la propiedad como quedó: `en_revision` si volvió a revisión), o
+ *   `null` si no había nada para mandar (no se llamó al back).
  * @throws {ServiceError} `not_found` con {@link MI_PROPIEDAD_NO_ENCONTRADA_MESSAGE}
  *   si no es suya o ya no existe; `conflict` con
- *   {@link PROPIEDAD_ALQUILADA_NO_EDITABLE_MESSAGE} si está alquilada;
- *   `validation` con el texto del back (o si una foto nueva no es válida);
- *   `server` si las fotos nuevas no se pueden subir. Ver
- *   `propiedad.adapter.ts#errorDeActualizarPropiedad`.
+ *   {@link PROPIEDAD_ALQUILADA_NO_EDITABLE_MESSAGE} si está alquilada, o con el texto del back y
+ *   `apiCode` `PROPIEDAD_EN_REVISION`; `forbidden` con `apiCode` `IDENTIDAD_NO_VERIFICADA`;
+ *   `validation` con el texto del back (con `apiCode` `TITULARIDAD_REQUERIDA` si falta la
+ *   titularidad), si una foto nueva no es válida o si la titularidad no cumple; `server` si las fotos
+ *   o los documentos no se pueden subir. Ver `propiedad.adapter.ts#errorDeActualizarPropiedad`.
  *
  * NOTA: se compara contra la precarga y no contra la base (decisión del PO):
  * así solo viaja lo que la persona cambió, y un cambio hecho en otra pestaña
  * en un campo que acá no se tocó no se pisa.
  * TODO(backend): las fotos que se sacan quedan en el bucket público
  * (`fotos-propiedades`); falta definir quién las borra (HANDOFF §10).
+ * TODO(backend): los documentos de titularidad subidos que no se usan (el `PUT` falló por otro dato y
+ *   no se reintentó) quedan en el bucket privado; el front no los puede borrar (como en el alta).
  * NOTA: el precio editado (`precio_publicado`) también actualiza la oferta
  * (`contrato.monto_alquiler`), que es lo que muestran `/buscar` y el detalle
  * público: `20261104000001_us03_modificar_oferta.sql` está aplicada (verificado
@@ -796,32 +821,71 @@ export async function actualizarPropiedad(
   propiedadId: string,
   guardada: PropiedadNueva,
   editada: PropiedadNueva,
+  opciones: { titularidad?: readonly File[]; reenviar?: boolean } = {},
 ): Promise<PropiedadLocadorDetalle | null> {
+  const titularidad = opciones.titularidad ?? []
+  const reenviar = opciones.reenviar ?? false
   // Solo si la descripción cambió: si no, no viaja en el PUT.
   if (editada.description !== guardada.description) validarDescripcion(editada)
+  if (titularidad.length > 0) validarTitularidad(titularidad)
+  const hayCambios = hayCambiosEnElInmueble(guardada, editada)
+
   if (USE_MOCKS) {
     await delay(800)
-    // Mismo orden que la rama real: sin cambios no hay "llamada"; después, las reglas del back.
-    if (!hayCambiosEnElInmueble(guardada, editada)) return null
+    // Mismo orden que la rama real: sin cambios (ni reenvío) no hay "llamada"; después, las reglas del back.
+    if (!hayCambios && !reenviar && titularidad.length === 0) return null
     const propiedad = miPropiedadMock(propiedadId)
+    if (propiedad.validacion?.estado === 'pendiente') throw new ServiceError('conflict', PROPIEDAD_EN_REVISION_EDITAR_MESSAGE, 'PROPIEDAD_EN_REVISION')
     // Una alquilada no se edita (el 409 del back), tenga o no contrato (PROP-14).
     if (estaAlquiladaMock(propiedad)) throw new ServiceError('conflict', PROPIEDAD_ALQUILADA_NO_EDITABLE_MESSAGE)
-    const actualizada = aplicarCambiosMock(propiedad, guardada, editada)
+    const reenvio = propiedad.validacion?.estado === 'rechazada'
+    const vaARevision = reenvio || (hayCambios && cambiaLaDireccion(guardada, editada))
+    if (titularidad.length > 0 && !vaARevision) throw new ServiceError('validation', TITULARIDAD_SIN_REVISION_MESSAGE)
+    if (vaARevision) {
+      exigirIdentidadMock(propiedad.ownerId, 'publicar una propiedad')
+      if (!reenvio && titularidad.length === 0) throw new ServiceError('validation', TITULARIDAD_REQUERIDA_MESSAGE, 'TITULARIDAD_REQUERIDA')
+    }
+    const conCambios = hayCambios ? aplicarCambiosMock(propiedad, guardada, editada) : propiedad
+    // Como la función SQL: sin aprobar queda pausada. Si estaba aprobada, al aprobarla recupera el
+    // estado que tenía; si estaba rechazada, conserva el elegido en el alta.
+    const actualizada: PropiedadMock = vaARevision
+      ? {
+          ...conCambios,
+          status: 'pausada',
+          validacion: {
+            estado: 'pendiente',
+            alAprobar: reenvio ? (propiedad.validacion?.alAprobar ?? null) : propiedad.status === 'publicada' ? 'publicada' : 'pausada',
+            rechazo: null,
+          },
+        }
+      : conCambios
     if (!saveMockRecord('propiedades', actualizada)) throw new ServiceError('server', MOCK_STORAGE_FULL_MESSAGE)
+    if (vaARevision && !reabrirVerificacionPropiedadMock(propiedad.ownerId, propiedad.id, formatExactAddress(actualizada.street, actualizada.streetNumber), titularidad)) {
+      throw new ServiceError('server', MOCK_STORAGE_FULL_MESSAGE)
+    }
     return propiedadMockToDetalleLocador(actualizada)
   }
 
-  if (!hayCambiosEnElInmueble(guardada, editada)) return null
+  if (!hayCambios && !reenviar && titularidad.length === 0) return null
   const subidas = fotosCambiaron(guardada, editada) ? await subirFotosNuevas(editada) : []
   try {
-    await apiRequest<unknown>(`/inmuebles/${encodeURIComponent(propiedadId)}`, { method: 'PUT', body: cambiosToUpdateInmueble(guardada, editada, subidas) })
+    const documentos = titularidad.length > 0 ? await subirTitularidad(titularidad) : []
+    const body: UpdateInmueblePayload = {
+      ...cambiosToUpdateInmueble(guardada, editada, subidas),
+      ...(documentos.length > 0 ? { documentos_titularidad: documentos } : {}),
+    }
+    await apiRequest<unknown>(`/inmuebles/${encodeURIComponent(propiedadId)}`, { method: 'PUT', body })
   } catch (error) {
     // Como en el alta: si no se guardó, las fotos recién subidas sobran.
     await borrarFotosSubidas(subidas.map((foto) => foto.path))
+    // Un 400 sobre un documento: el back lo borró; se vuelven a subir todos al reintentar.
+    if (error instanceof ServiceError && error.code === 'validation' && error.apiCode !== 'TITULARIDAD_REQUERIDA' && /titularidad/i.test(error.message)) {
+      titularidad.forEach((file) => titularidadSubida.delete(file))
+    }
     throw errorDeActualizarPropiedad(error)
   }
   // NOTA: el PUT devuelve solo la fila de `inmueble`; la vista completa (con las
-  // fotos nuevas ya como URL, peso y formato) se vuelve a pedir.
+  // fotos nuevas ya como URL, peso y formato, y el estado a mostrar) se vuelve a pedir.
   return getMiPropiedad(propiedadId)
 }
 
@@ -992,7 +1056,9 @@ export async function contarPendientesDePropiedad(propiedadId: string): Promise<
  *          solicitudes pendientes y las aceptadas sin contrato firmado, con un
  *          aviso a cada postulante. 200 sin `data`; 403 si no es suya; 404 si no
  *          existe o ya estaba dada de baja; 409 si está `alquilado` o
- *          `publicado/alquilado`, o si tiene un contrato pendiente de firma.
+ *          `publicado/alquilado`, o si tiene un contrato pendiente de firma; 409
+ *          `PROPIEDAD_EN_REVISION` si está en revisión (desde el 22/12, migración
+ *          `20261222000002_us04_no_eliminar_en_revision.sql`).
  * @returns void
  * @throws {ServiceError} `not_found` con {@link MI_PROPIEDAD_NO_ENCONTRADA_MESSAGE}
  *   si no es suya o ya no existe; `conflict` con
@@ -1013,6 +1079,8 @@ export async function eliminarPropiedad(propiedadId: string): Promise<void> {
   if (USE_MOCKS) {
     await delay(800)
     const propiedad = miPropiedadMock(propiedadId)
+    // US-04 (22/12): una propiedad en revisión no se elimina (mismo código y texto que el back).
+    if (propiedad.validacion?.estado === 'pendiente') throw new ServiceError('conflict', PROPIEDAD_EN_REVISION_ELIMINAR_MESSAGE, 'PROPIEDAD_EN_REVISION')
     // Como el back: por el estado, no por el contrato (PROP-14).
     if (estaAlquiladaMock(propiedad)) throw new ServiceError('conflict', PROPIEDAD_CON_CONTRATO_MESSAGE)
     if (tieneContratoPendienteDeFirmaMock(propiedad)) throw new ServiceError('conflict', PROPIEDAD_CON_CONTRATO_PENDIENTE_FIRMA_MESSAGE)

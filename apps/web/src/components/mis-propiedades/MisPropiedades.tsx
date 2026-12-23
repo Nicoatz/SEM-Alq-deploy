@@ -372,10 +372,18 @@ export function MisPropiedades() {
                   menu={{
                     items: [
                       { key: 'detalle', label: 'Ver detalle', onClick: () => abrirDetalle(propiedad) },
-                      // US-03: atajo a la edición, sin pasar por el detalle. Una alquilada no se edita (el back responde 409).
-                      ...(propiedad.status === 'alquilada' || propiedad.status === 'alquilada_publicada'
+                      // US-03: atajo a la edición, sin pasar por el detalle. Una alquilada no se edita (el back
+                      // responde 409), ni una en revisión (409 `PROPIEDAD_EN_REVISION`). Una rechazada se
+                      // modifica y se reenvía.
+                      ...(propiedad.status === 'alquilada' || propiedad.status === 'alquilada_publicada' || propiedad.status === 'en_revision'
                         ? []
-                        : [{ key: 'editar', label: <span data-testid="mis-propiedades-editar">Editar</span>, onClick: () => router.push(`/panel/propiedades/${encodeURIComponent(propiedad.id)}/editar`) }]),
+                        : [
+                            {
+                              key: 'editar',
+                              label: <span data-testid="mis-propiedades-editar">{propiedad.status === 'rechazada' ? 'Modificar y reenviar' : 'Editar'}</span>,
+                              onClick: () => router.push(`/panel/propiedades/${encodeURIComponent(propiedad.id)}/editar`),
+                            },
+                          ]),
                     ],
                   }}
                 >

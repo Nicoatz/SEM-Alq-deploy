@@ -20,6 +20,7 @@ import type {
   PropiedadNueva,
   PropiedadResumen,
   PropiedadLocadorDetalle,
+  RevisionPropiedad,
 } from '@rentar/shared-types'
 import type { PropiedadMock } from '@/lib/mocks'
 import { neighborhoods } from '@/lib/catalogs/neighborhoods'
@@ -193,6 +194,26 @@ export function alquilerVigenteMock(propiedad: Pick<PropiedadMock, 'rental'>): P
   return propiedad.rental && propiedad.rental.contractStatus !== 'finalizado' ? propiedad.rental : null
 }
 
+/**
+ * Estado a mostrar al dueño (US-02 con US-48), como `estado_publicacion` del back: una propiedad sin
+ * aprobar está `pausada` en el elenco, pero se ve "En revisión" o "Rechazada".
+ */
+export function statusParaElDuenoMock(propiedad: Pick<PropiedadMock, 'status' | 'validacion'>): PropertyStatus {
+  if (propiedad.validacion?.estado === 'pendiente') return 'en_revision'
+  if (propiedad.validacion?.estado === 'rechazada') return 'rechazada'
+  return propiedad.status
+}
+
+/** La revisión del administrador de una propiedad del elenco (US-02); `null` si está aprobada. */
+function revisionMock(propiedad: Pick<PropiedadMock, 'validacion'>): RevisionPropiedad | null {
+  const validacion = propiedad.validacion
+  if (!validacion || validacion.estado === 'aprobada') return null
+  return {
+    alAprobar: validacion.alAprobar,
+    rechazo: validacion.estado === 'rechazada' ? { motivo: validacion.rechazo?.motivo || null, fecha: validacion.rechazo?.fecha ?? null } : null,
+  }
+}
+
 /** `PropiedadMock` → `PropiedadLocador` (fila de `/panel/propiedades`, US-02). */
 export function propiedadMockToLocador(propiedad: PropiedadMock, { cobro, openClaims }: DatosAlquilerMock): PropiedadLocador {
   const rental = alquilerVigenteMock(propiedad)
@@ -205,7 +226,7 @@ export function propiedadMockToLocador(propiedad: PropiedadMock, { cobro, openCl
     neighborhoodName: propiedad.neighborhoodName,
     type: propiedad.type,
     rooms: propiedad.rooms,
-    status: propiedad.status,
+    status: statusParaElDuenoMock(propiedad),
     priceMonthly: rental?.currentAmount ?? propiedad.priceMonthly,
     expenses: propiedad.expenses,
     imageSrc: mainPhotoSrc(propiedad),
@@ -224,6 +245,7 @@ export function propiedadMockToLocador(propiedad: PropiedadMock, { cobro, openCl
         ? { date: rental.nextAdjustmentDate, index: propiedad.adjustmentIndex, everyMonths: propiedad.adjustmentEveryMonths ?? 12 }
         : null,
     availableFrom: propiedad.availableFrom,
+    revision: revisionMock(propiedad),
   }
 }
 
@@ -305,7 +327,14 @@ function valoresDeAlta(propiedad: PropiedadMock): PropiedadNueva {
     characteristics: propiedad.characteristics,
     description: propiedad.description,
     // Una alquilada con fecha (`alquilada_publicada`) es, en el alta, `alquilada` + `availableFrom`.
-    status: propiedad.status === 'alquilada_publicada' ? 'alquilada' : propiedad.status,
+    // NOTA: el elenco guarda las sin aprobar como `pausada` (la revisión va en `validacion`); los otros
+    // dos estados se cubren igual, por si alguien los guarda a mano.
+    status:
+      propiedad.status === 'alquilada_publicada'
+        ? 'alquilada'
+        : propiedad.status === 'en_revision' || propiedad.status === 'rechazada'
+          ? 'pausada'
+          : propiedad.status,
     availableFrom: propiedad.availableFrom,
     photos: propiedad.photos.map((foto, index) => ({ id: `foto-${index + 1}`, src: foto.src, name: `Foto ${index + 1}` })),
     mainPhotoIndex: propiedad.mainPhotoIndex,
@@ -347,7 +376,7 @@ export function propiedadMockToDetalleLocador(propiedad: PropiedadMock): Propied
     title: propiedad.title,
     address: formatAddress(propiedad),
     neighborhoodName: propiedad.neighborhoodName,
-    status: propiedad.status,
+    status: statusParaElDuenoMock(propiedad),
     publishedAt: propiedad.publishedAt || null,
     values: valoresDeAlta(propiedad),
     // Como el real (`misAlquileresItemToDetalleResponse`): sale del estado, y los datos del
@@ -361,6 +390,7 @@ export function propiedadMockToDetalleLocador(propiedad: PropiedadMock): Propied
           currentAmount: rental?.currentAmount ?? null,
         }
       : null,
+    revision: revisionMock(propiedad),
   }
 }
 
@@ -390,5 +420,6 @@ export function aplicarCambiosMock(propiedad: PropiedadMock, guardada: Propiedad
   const cambios: Partial<PropiedadNueva> = Object.fromEntries(cambiados.map((campo) => [campo, editada[campo]]))
   const completa: PropiedadNueva = { ...valoresDeAlta(propiedad), ...cambios }
   const actualizada = propiedadNuevaToMock(completa, { id: propiedad.id, ownerId: propiedad.ownerId, publishedAt: propiedad.publishedAt })
-  return { ...actualizada, title: propiedad.title, rental: propiedad.rental }
+  // La revisión (US-01, US-48) no la maneja el alta: se conserva (US-03 la cambia aparte, si corresponde).
+  return { ...actualizada, title: propiedad.title, rental: propiedad.rental, validacion: propiedad.validacion }
 }

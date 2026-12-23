@@ -94,9 +94,10 @@ export interface Paginado<T> {
 /**
  * Pestaña de estado de `/panel/propiedades` (US-02: "filtrar por estado de
  * publicación"). `alquilada` incluye las alquiladas con fecha de
- * disponibilidad (`alquilada_publicada`): siguen alquiladas.
+ * disponibilidad (`alquilada_publicada`): siguen alquiladas. `en_revision` y `rechazada` (US-02 con
+ * US-48) son las que todavía no aprobó un administrador; "Pausadas" no las incluye.
  */
-export type EstadoFiltroMisPropiedades = 'todas' | 'publicada' | 'alquilada' | 'pausada'
+export type EstadoFiltroMisPropiedades = 'todas' | 'publicada' | 'alquilada' | 'pausada' | 'en_revision' | 'rechazada'
 
 /** Filtro de reclamos de `/panel/propiedades` (US-02: "si posee reclamos"). */
 export type ReclamosFiltro = 'todas' | 'con_reclamos' | 'sin_reclamos'

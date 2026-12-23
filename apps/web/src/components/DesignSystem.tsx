@@ -819,7 +819,7 @@ export default function DesignSystem() {
                 de pantalla tiene que elegirlos de nuevo.
               </p>
               <div className={styles.grid2}>
-                <StatusGroup domain="propiedad" label="Propiedad" statuses={['publicada', 'pausada', 'alquilada', 'alquilada_publicada']} />
+                <StatusGroup domain="propiedad" label="Propiedad" statuses={['publicada', 'pausada', 'alquilada', 'alquilada_publicada', 'en_revision', 'rechazada']} />
                 <StatusGroup
                   domain="contrato"
                   label="Contrato"

@@ -116,6 +116,9 @@ function comparable(valor: unknown): string {
  */
 export function contarCambios(original: AltaValues, actual: AltaValues): number {
   const campos = new Set([...Object.keys(original), ...Object.keys(actual)]) as Set<keyof AltaValues>
+  // NOTA: la titularidad no es un dato guardado de la propiedad (son archivos nuevos): la edición la
+  // cuenta aparte (US-03).
+  campos.delete('titularidad')
   let cambios = 0
   campos.forEach((campo) => {
     if (comparable(original[campo]) !== comparable(actual[campo])) cambios += 1

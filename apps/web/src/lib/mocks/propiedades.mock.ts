@@ -189,6 +189,8 @@ export interface ValidacionPropiedadMock {
   estado: 'pendiente' | 'aprobada' | 'rechazada'
   /** Estado que toma al aprobarla; `null` una vez aprobada. */
   alAprobar: 'publicada' | 'pausada' | null
+  /** Solo en una rechazada (US-02): el motivo del administrador y la fecha ISO del rechazo. */
+  rechazo?: { motivo: string; fecha: string } | null
 }
 
 // ─── Helpers de armado ──────────────────────────────────────────────────

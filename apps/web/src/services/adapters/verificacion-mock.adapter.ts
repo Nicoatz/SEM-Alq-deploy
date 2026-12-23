@@ -113,3 +113,26 @@ export function crearVerificacionPropiedadMock(userId: string, propertyId: strin
     documentos: documentosTitularidadMock(id, direccion, documentos, ahora),
   })
 }
+
+/**
+ * US-03 en mock: la propiedad vuelve a revisión (reenvío de una rechazada o cambio de dirección de una
+ * aprobada). Como la función SQL `actualizar_propiedad_con_revision`: se reabre la misma solicitud
+ * (pendiente, un envío más, fecha nueva); después de un rechazo se conservan el motivo y la fecha para
+ * el administrador, y si estaba aprobada se borra el motivo viejo. Los documentos nuevos reemplazan a
+ * los anteriores; sin documentos se mantienen. Una propiedad sin solicitud (las del elenco, anteriores a
+ * la verificación) estrena una.
+ * @returns `false` si no se pudo guardar.
+ */
+export function reabrirVerificacionPropiedadMock(userId: string, propertyId: string, direccion: string, documentos: readonly File[]): boolean {
+  const anterior = readVerificacionesMock().find((item) => item.tipo === 'propiedad' && item.propertyId === propertyId)
+  if (!anterior) return crearVerificacionPropiedadMock(userId, propertyId, direccion, documentos)
+  const ahora = ahoraIso()
+  return guardarVerificacionMock({
+    ...anterior,
+    estado: 'pendiente',
+    cantidadEnvios: anterior.cantidadEnvios + 1,
+    fechaEnvio: ahora,
+    motivoRechazo: anterior.estado === 'aprobada' ? null : anterior.motivoRechazo,
+    documentos: documentos.length > 0 ? documentosTitularidadMock(`${anterior.id}-${anterior.cantidadEnvios + 1}`, direccion, documentos, ahora) : anterior.documentos,
+  })
+}

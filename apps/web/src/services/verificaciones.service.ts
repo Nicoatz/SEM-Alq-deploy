@@ -429,7 +429,7 @@ function alAprobarDto(propiedad: PropiedadMock): 'publicado' | 'pausado' | null 
  * @throws {ServiceError} `conflict` `IDENTIDAD_LOCADOR_NO_ACREDITADA` al aprobar si el locador no
  *   tiene la identidad acreditada.
  */
-function resolverPropiedadMock(verificacion: VerificacionMock, decision: 'aprobar' | 'rechazar'): void {
+function resolverPropiedadMock(verificacion: VerificacionMock, decision: 'aprobar' | 'rechazar', motivo: string | null): void {
   const propiedad = readPropiedadesMockConBorradas().find((item) => item.id === verificacion.propertyId)
   if (!propiedad) return
   if (decision === 'aprobar' && identidadMockDe(propiedad.ownerId).estado !== 'aprobada') {
@@ -438,7 +438,12 @@ function resolverPropiedadMock(verificacion: VerificacionMock, decision: 'aproba
   const resuelta: PropiedadMock =
     decision === 'aprobar'
       ? { ...propiedad, status: propiedad.validacion?.alAprobar ?? propiedad.status, validacion: { estado: 'aprobada', alAprobar: null } }
-      : { ...propiedad, status: 'pausada', validacion: { estado: 'rechazada', alAprobar: propiedad.validacion?.alAprobar ?? null } }
+      : {
+          ...propiedad,
+          status: 'pausada',
+          // US-02: el locador ve el motivo en Mis propiedades y al editarla (US-03).
+          validacion: { estado: 'rechazada', alAprobar: propiedad.validacion?.alAprobar ?? null, rechazo: { motivo: motivo ?? '', fecha: ahoraIso() } },
+        }
   if (!saveMockRecord('propiedades', resuelta)) throw new ServiceError('server', MOCK_STORAGE_FULL_MESSAGE)
 }
 
@@ -448,7 +453,7 @@ function resolverMock(id: string, decision: 'aprobar' | 'rechazar', motivo: stri
   const verificacion = readVerificacionesMock().find((item) => item.id === id)
   if (!verificacion) throw new ServiceError('not_found', VERIFICACION_NO_ENCONTRADA_MESSAGE)
   if (verificacion.estado !== 'pendiente') throw new ServiceError('conflict', VERIFICACION_YA_RESUELTA_MESSAGE, 'VERIFICACION_YA_RESUELTA')
-  if (verificacion.tipo === 'propiedad') resolverPropiedadMock(verificacion, decision)
+  if (verificacion.tipo === 'propiedad') resolverPropiedadMock(verificacion, decision, motivo)
   const resuelta: VerificacionMock = {
     ...verificacion,
     estado: decision === 'aprobar' ? 'aprobada' : 'rechazada',

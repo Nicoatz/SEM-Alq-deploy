@@ -29,6 +29,10 @@
  *   "Publicación" del Resumen. Solo con la propiedad publicada o pausada: una
  *   alquilada no se pausa (409 del back). Al terminar se vuelve a pedir el
  *   detalle y se avisa arriba.
+ * - US-02 con US-48 (22/12): una propiedad **en revisión** muestra un aviso (y si se publica sola al
+ *   aprobarla) y no ofrece editar, publicar, pausar ni eliminar (el back responde 409
+ *   `PROPIEDAD_EN_REVISION`). Una **rechazada** muestra el motivo del administrador y "Modificar y
+ *   reenviar" (US-03); se puede eliminar, pero no publicar.
  * - Móvil: las acciones van en una barra fija abajo y una hoja inferior; en
  *   la hoja, "Eliminar" bloqueado muestra el motivo al costado (· 07).
  * - Carga con la forma real, error con "Reintentar" y "No encontramos esta
@@ -48,7 +52,7 @@ import { tipoCorto } from '@/lib/catalogs/propiedad'
 import { useServiceCall } from '@/lib/hooks/useServiceCall'
 import { useFotoConRespaldo } from '@/lib/imagenes/fotoConRespaldo'
 import { hrefTrasEliminar } from '@/lib/mis-propiedades/eliminada'
-import { puedeEditar, puedeEliminar } from '@/lib/validation/propiedad.rules'
+import { estaEnRevision, puedeEditar, puedeEliminar } from '@/lib/validation/propiedad.rules'
 import { getMiPropiedad } from '@/services/propiedades.service'
 import { ModalEliminar } from './ModalEliminar'
 import { ModalPublicacion, type AccionPublicacion } from './ModalPublicacion'
@@ -82,7 +86,9 @@ function miga(direccion: string) {
 /** "Nueva Córdoba · Depto 2 amb · publicada el 12/03/2026". */
 function subtitulo(detalle: PropiedadLocadorDetalle): string {
   const partes = [detalle.neighborhoodName, tipoCorto(detalle.values.type, detalle.values.rooms)]
-  if (detalle.publishedAt) partes.push(`publicada el ${fecha(detalle.publishedAt)}`)
+  // Una sin aprobar (US-01, US-48) todavía no se publicó: la fecha es la del alta.
+  const sinAprobar = detalle.status === 'en_revision' || detalle.status === 'rechazada'
+  if (detalle.publishedAt) partes.push(`${sinAprobar ? 'cargada' : 'publicada'} el ${fecha(detalle.publishedAt)}`)
   return partes.filter(Boolean).join(' · ')
 }
 
@@ -169,6 +175,11 @@ export function MiPropiedad({ id }: MiPropiedadProps) {
   const { values, activeContract } = detalle
   const hrefEditar = `/panel/propiedades/${encodeURIComponent(detalle.id)}/editar`
   const editable = puedeEditar(detalle)
+  const enRevision = estaEnRevision(detalle)
+  const rechazada = detalle.status === 'rechazada'
+  /** US-03: en una rechazada, guardar la reenvía a revisión; el botón lo dice. */
+  const textoEditar = rechazada ? 'Modificar y reenviar' : 'Editar publicación'
+  const rechazo = detalle.revision?.rechazo ?? null
   const hrefPublica = seVePublicada(detalle.status) ? `/propiedad/${encodeURIComponent(detalle.id)}` : null
   const alquiler = activeContract?.currentAmount ?? values.priceMonthly
   // PROP-01: pausar una publicada o reanudar una pausada; con otro estado, nada.
@@ -213,7 +224,10 @@ export function MiPropiedad({ id }: MiPropiedadProps) {
           },
         ]
       : []),
-    { key: 'eliminar', icon: <DeleteOutlined />, danger: true, label: <span data-testid="mi-propiedad-menu-eliminar">Eliminar propiedad</span>, onClick: () => setEliminarAbierto(true) },
+    // US-04: una propiedad en revisión no se elimina (409 `PROPIEDAD_EN_REVISION`).
+    ...(enRevision
+      ? []
+      : [{ key: 'eliminar', icon: <DeleteOutlined />, danger: true, label: <span data-testid="mi-propiedad-menu-eliminar">Eliminar propiedad</span>, onClick: () => setEliminarAbierto(true) }]),
   ]
 
   // ─── Render ─────────────────────────────────────────────────────────
@@ -227,15 +241,52 @@ export function MiPropiedad({ id }: MiPropiedadProps) {
           <span className={styles.desktopActions}>
             {editable && (
               <Button type="primary" size="large" icon={<EditOutlined />} onClick={irAEditar} data-testid="mi-propiedad-editar-button">
-                Editar publicación
+                {textoEditar}
               </Button>
             )}
-            <Dropdown trigger={['click']} menu={{ items: menuItems }}>
-              <Button size="large" icon={<EllipsisOutlined />} aria-label="Más acciones" data-testid="mi-propiedad-mas" />
-            </Dropdown>
+            {menuItems.length > 0 && (
+              <Dropdown trigger={['click']} menu={{ items: menuItems }}>
+                <Button size="large" icon={<EllipsisOutlined />} aria-label="Más acciones" data-testid="mi-propiedad-mas" />
+              </Dropdown>
+            )}
           </span>
         }
       />
+
+      {/* US-02 con US-48: todavía no la aprobó un administrador. */}
+      {enRevision && (
+        <Alert
+          type="info"
+          showIcon
+          title="Tu propiedad está en revisión"
+          description={
+            detalle.revision?.alAprobar === 'publicada'
+              ? 'Un administrador está revisando la documentación de titularidad. Se publica sola cuando la aprueben. Mientras tanto no la podés modificar, publicar ni eliminar.'
+              : 'Un administrador está revisando la documentación de titularidad. Cuando la aprueben, queda pausada para que la publiques cuando quieras. Mientras tanto no la podés modificar ni eliminar.'
+          }
+          data-testid="mi-propiedad-en-revision"
+        />
+      )}
+
+      {/* US-02 con US-48: el administrador la rechazó. Se corrige y se reenvía (US-03) o se elimina (US-04). */}
+      {rechazada && (
+        <Alert
+          type="error"
+          showIcon
+          title={rechazo?.fecha ? `Rechazamos tu propiedad el ${fecha(rechazo.fecha)}` : 'Rechazamos tu propiedad'}
+          description={
+            <>
+              {rechazo?.motivo && (
+                <span className={styles.motivoRechazo} data-testid="mi-propiedad-motivo-rechazo">
+                  Motivo: {rechazo.motivo}
+                </span>
+              )}
+              <span>Corregí lo que haga falta (o adjuntá otra documentación) y reenviala a revisión. No se publica hasta que la aprueben.</span>
+            </>
+          }
+          data-testid="mi-propiedad-rechazada"
+        />
+      )}
 
       {publicacionHecha && (
         <Alert
@@ -302,7 +353,7 @@ export function MiPropiedad({ id }: MiPropiedadProps) {
                 detalle={detalle}
                 hrefPublica={hrefPublica}
                 hrefEditar={editable ? hrefEditar : null}
-                onEliminar={() => setEliminarAbierto(true)}
+                onEliminar={enRevision ? null : () => setEliminarAbierto(true)}
                 accionPublicacion={accionPublicacion}
                 onPublicacion={setPublicacion}
               />
@@ -312,11 +363,12 @@ export function MiPropiedad({ id }: MiPropiedadProps) {
         ]}
       />
 
-      {/* Móvil (· 07): barra fija con la primaria y "Acciones". */}
+      {/* Móvil (· 07): barra fija con la primaria y "Acciones". En revisión no hay ninguna acción: sin barra. */}
+      {(editable || menuItems.length > 0) && (
       <div className={styles.mobileBar}>
         {editable && (
           <Button type="primary" size="large" icon={<EditOutlined />} onClick={irAEditar} className={styles.mobileBarMain} data-testid="mi-propiedad-editar-movil">
-            Editar publicación
+            {textoEditar}
           </Button>
         )}
         {/* Sin "Editar publicación" (alquilada), "Acciones" ocupa toda la barra. */}
@@ -324,12 +376,13 @@ export function MiPropiedad({ id }: MiPropiedadProps) {
           Acciones
         </Button>
       </div>
+      )}
 
       <Drawer placement="bottom" size="auto" open={accionesAbiertas} onClose={() => setAccionesAbiertas(false)} title={detalle.address} data-testid="mi-propiedad-acciones-movil">
         <div className={styles.sheet}>
           {editable && (
             <button type="button" className={styles.sheetItem} onClick={irAEditar}>
-              Editar publicación
+              {textoEditar}
             </button>
           )}
           {hrefPublica && (
@@ -350,19 +403,21 @@ export function MiPropiedad({ id }: MiPropiedadProps) {
               {accionPublicacion === 'pausar' ? 'Pausar publicación' : 'Reanudar publicación'}
             </button>
           )}
-          <button
-            type="button"
-            className={`${styles.sheetItem} ${styles.sheetDanger}`}
-            onClick={() => {
-              setAccionesAbiertas(false)
-              setEliminarAbierto(true)
-            }}
-            data-testid="mi-propiedad-acciones-eliminar"
-          >
-            Eliminar propiedad
-            {/* · 07: en la hoja, la bloqueada muestra el motivo al costado en vez de un tooltip. */}
-            {!puedeEliminar(detalle) && <span className={styles.sheetMotivo}>contrato vigente</span>}
-          </button>
+          {!enRevision && (
+            <button
+              type="button"
+              className={`${styles.sheetItem} ${styles.sheetDanger}`}
+              onClick={() => {
+                setAccionesAbiertas(false)
+                setEliminarAbierto(true)
+              }}
+              data-testid="mi-propiedad-acciones-eliminar"
+            >
+              Eliminar propiedad
+              {/* · 07: en la hoja, la bloqueada muestra el motivo al costado en vez de un tooltip. */}
+              {!puedeEliminar(detalle) && <span className={styles.sheetMotivo}>contrato vigente</span>}
+            </button>
+          )}
           <Button size="large" block onClick={() => setAccionesAbiertas(false)}>
             Cancelar
           </Button>

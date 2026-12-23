@@ -38,7 +38,8 @@ interface ResumenPropiedadProps {
   hrefPublica: string | null
   /** Link a la edición, o `null` si no se puede editar (alquilada, US-03): sin "Editar fotos". */
   hrefEditar: string | null
-  onEliminar: () => void
+  /** Abre el modal de eliminar; `null` si está en revisión (US-04): sin la "Zona sensible". */
+  onEliminar: (() => void) | null
   /** Pausar (publicada) o reanudar (pausada); `null` con otro estado: sin la tarjeta "Publicación". */
   accionPublicacion: 'pausar' | 'reanudar' | null
   onPublicacion: (accion: 'pausar' | 'reanudar') => void
@@ -142,6 +143,8 @@ export function ResumenPropiedad({ detalle, hrefPublica, hrefEditar, onEliminar,
           </section>
         )}
 
+        {/* US-04: una propiedad en revisión no se elimina (409 `PROPIEDAD_EN_REVISION`): sin la tarjeta. */}
+        {onEliminar && (
         <section className={styles.card} data-testid="mi-propiedad-zona-sensible">
           <h3 className={styles.cardTitle}>Zona sensible</h3>
           <p className={styles.nota}>
@@ -153,6 +156,7 @@ export function ResumenPropiedad({ detalle, hrefPublica, hrefEditar, onEliminar,
           </Button>
           {!eliminable && <span className={styles.motivo}>Tiene contrato vigente: por ahora no se puede eliminar.</span>}
         </section>
+        )}
       </aside>
     </div>
   )
