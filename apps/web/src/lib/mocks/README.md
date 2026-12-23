@@ -342,19 +342,54 @@ Belgrano, Bv. San Juan, Duarte Quirós, el tipo "Local", Familia Suárez, Tomás
 Medina. Tampoco se usa el banner de suscripción del export ("Locador Plus vence el 30/09"): la
 suscripción no es de este sprint y el elenco no la define.
 
+## La identidad y las verificaciones (`verificaciones.mock.ts`, US-45 a US-47, 22/12)
+
+Una fila por solicitud, como la tabla `verificacion`. El estado de la identidad de cada cuenta sale de
+su solicitud de identidad (sin fila: "Sin acreditar"; ver `services/adapters/verificacion-mock.adapter.ts`).
+
+| Cuenta | Identidad | Para probar |
+|---|---|---|
+| Nicolás, Sofía, Julieta | Acreditada | Publicar y solicitar como siempre (como el seed real, todas `aprobada`) |
+| Matías | En revisión, reenviada (2 envíos) | El rechazo anterior en el detalle del admin (US-46) |
+| Diego | En revisión, primer envío | Aprobar o rechazar (US-47); datos del DNI bloqueados en su perfil |
+| Camila | Rechazada, con motivo | Ver el motivo y volver a enviar las fotos (US-45) |
+| Una cuenta nueva del registro | Sin acreditar | El primer envío; "Solicitar alquiler" y "Publicar propiedad" frenados |
+
+**Propiedades en revisión (US-01 y US-48):** Jacinto Ríos 1120 (`prop-jacinto-rios-1120`, de Nicolás) es
+la única del elenco en revisión: está pausada, no aparece en la búsqueda y su solicitud
+(`ver-prop-jacinto-rios-1120`) espera al administrador. Al aprobarla se publica sola (la cargó como
+"publicada"). Las del resto del elenco no tienen `validacion`: cuentan como aprobadas. Un alta nueva
+queda igual, pausada y en revisión, con su solicitud (`ver-<id de la propiedad>`); los documentos de
+titularidad no se guardan (el detalle muestra un dibujo de prueba con el nombre de cada uno). Para ver
+"El locador todavía no tiene la identidad acreditada", cambiá la fecha de nacimiento de Nicolás en Mi
+perfil (su identidad vuelve a "Sin acreditar") y abrí una de sus solicitudes.
+
+En Mis propiedades (US-02) Jacinto Ríos se ve "En revisión", no "Pausada". Para ver una **rechazada**,
+rechazala como administrador: el motivo se guarda en `validacion.rechazo` y Nicolás lo ve en la lista, el
+detalle y la edición. Al editarla y guardar (US-03) se reenvía: vuelve a revisión y su solicitud se
+reabre (un envío más, con el motivo anterior para el admin). Cambiar la dirección de una aprobada (por
+ejemplo, la altura de Chacabuco 690) pide la titularidad, confirma y la manda a revisión; al aprobarla
+recupera el estado que tenía.
+
+Las fotos son dibujos SVG de prueba (`dniDePrueba`), nunca un DNI real; las que
+se eligen en modo mock no se guardan (solo su nombre y su peso). Lo que cambia se guarda en
+`rentar:mock:verificaciones`.
+
 ## Las notificaciones (`notificaciones.mock.ts`, US-22 y US-23, Sprint 6)
 
 Una lista fija por cuenta. Cada aviso cuenta algo que ya pasó en el elenco, con la fecha de ese hecho
 y el texto con el formato de la base (`trg_notificar_*` en las migraciones `us22_*`). No se simulan
-los triggers: lo que pasa en la sesión (enviar una solicitud, registrar un cobro) no crea avisos.
+los triggers: lo que pasa en la sesión (enviar una solicitud, registrar un cobro) no crea avisos. **La
+excepción (US-22 con US-47 y US-48):** al aprobar o rechazar una verificación como administrador se crea
+el aviso (`identidad_*` o `propiedad_*`) con los textos de la base.
 
 | Cuenta | Avisos | Sin leer | Para probar |
 |---|---|---|---|
 | Nicolás | 8 (NTF-0001 a 0008): mensajes de Julieta, Matías y Sofía (uno en el chat de RCL-2026-0041), solicitud recibida y cancelada, reclamo registrado y resuelto | 4 | Locador; un mensaje de reclamo va al reclamo, no a Mensajes |
-| Sofía | 8 (NTF-0009 a 0016), de sus **dos roles** | 3 | Cada fila dice "Como locador/locatario"; tocar una del otro rol cambia de panel |
+| Sofía | 9 (NTF-0009 a 0016, de sus **dos roles**, y NTF-0026, identidad aprobada) | 3 | Cada fila dice "Como locador/locatario"; tocar una del otro rol cambia de panel. La de identidad no dice el rol ni lo cambia: lleva a Mi perfil |
 | Julieta | 3 (NTF-0017 a 0019): CT-2026-0207 para firmar, solicitud aceptada y rechazada | 2 | El contrato lleva a `/panel/alquiler?contrato=CT-2026-0207` |
 | Diego | 3 (NTF-0020 a 0022) | 1 | — |
-| Camila | 3 (NTF-0023 a 0025): reclamo en proceso, mensaje de Sofía y pago de agosto | 1 | — |
+| Camila | 4 (NTF-0023 a 0025: reclamo en proceso, mensaje de Sofía y pago de agosto; NTF-0027: identidad rechazada, con el motivo) | 2 | El ícono del DNI y el filtro "Solicitudes" |
 | Matías | ninguno | 0 | **El estado vacío** |
 
 - Lo marcado como leído se guarda en `rentar:mock:notificaciones`. Abrir una conversación o el chat de
