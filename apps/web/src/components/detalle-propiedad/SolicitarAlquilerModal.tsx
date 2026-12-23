@@ -12,6 +12,8 @@
  * ingresos, convivientes, mascotas, garantías, mensaje de hasta 600,
  * aceptación obligatoria y cuántas pendientes tiene en otras propiedades.
  * Reemplaza la versión de la tanda 1 ("sin legajo, 1000 caracteres").
+ * US-45: sin la identidad acreditada (sin cargar, en revisión o rechazada) no
+ * se abre el formulario: se explica qué falta y se ofrece ir a "Mi perfil".
  * Datos: `solicitudes.service#prepararSolicitud` (el perfil precargado, las
  * garantías exigidas y si la propiedad se puede solicitar), `#enviarSolicitud`
  * y `#contarMisSolicitudesPendientes`.
@@ -45,12 +47,14 @@ import styles from './SolicitarAlquilerModal.module.css'
 /**
  * En qué parte del flujo está el modal:
  * - `formulario`: escribiendo (con un error opcional arriba de las acciones).
+ * - `identidad`: el envío respondió 403 `IDENTIDAD_NO_VERIFICADA` (US-45); `mensaje` dice qué falta.
  * - `exito`: se envió (Flujo · 01, "Enviada · confirmación").
  * - `duplicada`: el back respondió 409 (ya la había solicitado).
  * - `sesion_vencida`: 401 con un mensaje escrito (se avisa que se pierde).
  */
 type Fase =
   | { tipo: 'formulario'; error: string | null }
+  | { tipo: 'identidad'; mensaje: string }
   | { tipo: 'exito' }
   | { tipo: 'duplicada' }
   | { tipo: 'sesion_vencida' }
@@ -81,6 +85,12 @@ const ETIQUETA: Record<string, string> = {
 
 /** Mis solicitudes. */
 const HREF_MIS_SOLICITUDES = '/panel/mis-solicitudes'
+
+/** El bloque Identidad de "Mi perfil" (US-45), donde se cargan las fotos del DNI. */
+const HREF_ACREDITAR_IDENTIDAD = '/panel/perfil#identidad'
+
+/** Código del 403 cuando falta la identidad acreditada (US-35 + US-45). */
+const IDENTIDAD_NO_VERIFICADA = 'IDENTIDAD_NO_VERIFICADA'
 
 /** Modal "Solicitar alquiler" (US-35). Se monta de cero cada vez que se abre. */
 export function SolicitarAlquilerModal({ open, propiedad, onClose }: SolicitarAlquilerModalProps) {
@@ -142,7 +152,10 @@ export function SolicitarAlquilerModal({ open, propiedad, onClose }: SolicitarAl
       await enviarSolicitud(aSolicitudNueva(propiedad.id, valores), archivosDeGarantia(valores))
       setFase({ tipo: 'exito' })
     } catch (error) {
-      if (error instanceof ServiceError && error.code === 'conflict') {
+      if (error instanceof ServiceError && error.apiCode === IDENTIDAD_NO_VERIFICADA) {
+        // US-45: sin la identidad acreditada no se envía (la pudieron invalidar desde otra pestaña).
+        setFase({ tipo: 'identidad', mensaje: error.message })
+      } else if (error instanceof ServiceError && error.code === 'conflict') {
         // 409: no se cierra sin explicar qué pasó.
         setFase({ tipo: 'duplicada' })
       } else if (error instanceof ServiceError && error.code === 'unauthorized') {
@@ -163,6 +176,8 @@ export function SolicitarAlquilerModal({ open, propiedad, onClose }: SolicitarAl
   /**
    * Por qué no se puede mostrar el formulario (`/preparar` falló):
    * - `sesion`: 401, se vuelve a ingresar.
+   * - `identidad`: 403 `IDENTIDAD_NO_VERIFICADA` (US-35 + US-45): falta acreditar la identidad, está en
+   *   revisión o fue rechazada. Se explica y se ofrece ir a "Mi perfil".
    * - `no_solicitable`: es suya, no existe o ya no recibe solicitudes; solo se cierra.
    * - `reintentar`: error del servidor o de red.
    */
@@ -170,6 +185,8 @@ export function SolicitarAlquilerModal({ open, propiedad, onClose }: SolicitarAl
     ? null
     : preparacion.code === 'unauthorized'
       ? 'sesion'
+      : preparacion.apiCode === IDENTIDAD_NO_VERIFICADA
+        ? 'identidad'
       : preparacion.code === 'forbidden' || preparacion.code === 'not_found' || preparacion.code === 'validation'
         ? 'no_solicitable'
         : 'reintentar'
@@ -193,6 +210,11 @@ export function SolicitarAlquilerModal({ open, propiedad, onClose }: SolicitarAl
           {bloqueo === 'sesion' && (
             <Button type="primary" size="large" onClick={reingresar} className={styles.action} data-testid="solicitar-reingresar-button">
               Ingresar de nuevo
+            </Button>
+          )}
+          {bloqueo === 'identidad' && (
+            <Button type="primary" size="large" href={HREF_ACREDITAR_IDENTIDAD} className={styles.action} data-testid="solicitar-ir-identidad-button">
+              Ir a Mi perfil
             </Button>
           )}
           {bloqueo === 'reintentar' && (
@@ -223,6 +245,17 @@ export function SolicitarAlquilerModal({ open, propiedad, onClose }: SolicitarAl
             </Button>
             <Button type="primary" size="large" href={HREF_MIS_SOLICITUDES} className={styles.action} data-testid="solicitar-ver-mi-solicitud-button">
               Ver mi solicitud
+            </Button>
+          </div>
+        )
+      case 'identidad':
+        return (
+          <div className={styles.footerRow}>
+            <Button size="large" onClick={cerrar} className={styles.action} data-testid="solicitar-cerrar-button">
+              Cerrar
+            </Button>
+            <Button type="primary" size="large" href={HREF_ACREDITAR_IDENTIDAD} className={styles.action} data-testid="solicitar-ir-identidad-button">
+              Ir a Mi perfil
             </Button>
           </div>
         )
@@ -291,6 +324,8 @@ export function SolicitarAlquilerModal({ open, propiedad, onClose }: SolicitarAl
         ) : preparacion.status === 'error' ? (
           bloqueo === 'reintentar' ? (
             <Alert type="error" showIcon className={styles.alert} title="No pudimos abrir la solicitud" description={preparacion.message} data-testid="solicitar-preparar-error" />
+          ) : bloqueo === 'identidad' ? (
+            <Alert type="warning" showIcon className={styles.alert} title="Primero acreditá tu identidad" description={preparacion.message} data-testid="solicitar-identidad-requerida" />
           ) : bloqueo === 'sesion' ? (
             <Alert type="warning" showIcon className={styles.alert} title="Tu sesión venció" description="Ingresá de nuevo para solicitar esta propiedad." data-testid="solicitar-sesion-vencida" />
           ) : (
@@ -307,6 +342,10 @@ export function SolicitarAlquilerModal({ open, propiedad, onClose }: SolicitarAl
                 description="Podés ver en qué estado está desde Mis solicitudes."
                 data-testid="solicitar-duplicada"
               />
+            )}
+
+            {fase.tipo === 'identidad' && (
+              <Alert type="warning" showIcon className={styles.alert} title="Primero acreditá tu identidad" description={fase.mensaje} data-testid="solicitar-identidad-requerida" />
             )}
 
             {fase.tipo === 'sesion_vencida' && (

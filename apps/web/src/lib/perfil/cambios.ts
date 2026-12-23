@@ -42,6 +42,11 @@ export interface OpcionesCambios {
    * campo tenga otro valor.
    */
   bloqueado: boolean
+  /**
+   * Fecha de nacimiento bloqueada porque la identidad está en revisión (US-21 +
+   * US-45): no cuenta como cambio aunque el campo tenga otro valor.
+   */
+  fechaBloqueada?: boolean
 }
 
 /**
@@ -99,7 +104,7 @@ export function fechaDelCampo(fecha: Dayjs | null | undefined): string | null {
  * - Fecha 12/04/1995 elegida de nuevo en el calendario → `{}`.
  * - Con `bloqueado` y nombre `"Otro"` → `{}`.
  */
-export function cambiosEntre(perfil: PerfilUsuario, valores: ValoresDatos, { bloqueado }: OpcionesCambios): DatosPersonalesCambios {
+export function cambiosEntre(perfil: PerfilUsuario, valores: ValoresDatos, { bloqueado, fechaBloqueada = false }: OpcionesCambios): DatosPersonalesCambios {
   const cambios: DatosPersonalesCambios = {}
   if (!bloqueado) {
     if (valores.nombre.trim() !== perfil.nombre) cambios.nombre = valores.nombre.trim()
@@ -114,7 +119,7 @@ export function cambiosEntre(perfil: PerfilUsuario, valores: ValoresDatos, { blo
   const telefono = telefonoDelCampo(valores.telefono)
   if (soloDigitos(telefono ?? '') !== soloDigitos(perfil.telefono ?? '')) cambios.telefono = telefono
   const fecha = fechaDelCampo(valores.fechaNacimiento)
-  if (fecha !== perfil.fechaNacimiento) cambios.fechaNacimiento = fecha
+  if (!fechaBloqueada && fecha !== perfil.fechaNacimiento) cambios.fechaNacimiento = fecha
   return cambios
 }
 

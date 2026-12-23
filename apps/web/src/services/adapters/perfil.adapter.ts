@@ -19,6 +19,7 @@ import type { ActualizarPerfilRequest, CodigoErrorPerfil, PerfilResponse } from 
 import { ServiceError } from '../shared/errors'
 import { SESSION_EXPIRED_MESSAGE } from '../shared/session'
 import { rolDtoToUserRole } from './usuario.adapter'
+import { identidadDeDto, PERFIL_IDENTIDAD_EN_REVISION_MESSAGE } from './verificacion.adapter'
 
 // ─── Mensajes (en español, listos para mostrar) ─────────────────────────
 
@@ -60,6 +61,8 @@ const PERFIL_SIN_RED_MESSAGE = 'No pudimos conectarnos con el servidor. Revisá 
  * - `identityLock`: de `bloqueo_identidad` (`codigo` → `contractCode`,
  *   `estado` → `contractStatus`); `null` si no hay contrato que bloquee. Así
  *   la pantalla avisa ANTES de editar (US-21: "se debe explicar el motivo").
+ * - `identidad`: la acreditación de identidad (US-45, `identidadDeDto`). `null`
+ *   para el administrador, y también si el back todavía no la manda.
  */
 export function perfilResponseToPerfil(dto: PerfilResponse): PerfilUsuario {
   const roles = dto.roles.map(rolDtoToUserRole).filter((role): role is UserRole => role !== null)
@@ -76,6 +79,7 @@ export function perfilResponseToPerfil(dto: PerfilResponse): PerfilUsuario {
     identityLock: dto.bloqueo_identidad
       ? { contractCode: dto.bloqueo_identidad.codigo, contractStatus: dto.bloqueo_identidad.estado }
       : null,
+    identidad: dto.identidad ? identidadDeDto(dto.identidad) : null,
   }
 }
 
@@ -110,7 +114,7 @@ function sinTextoTecnico(error: ServiceError): ServiceError {
 }
 
 /** Los `codigo` de 409 que manda `PATCH /usuarios/me` (Swagger, sección Usuarios). */
-const CODIGOS_CONFLICTO: readonly CodigoErrorPerfil[] = ['DNI_DUPLICADO', 'EMAIL_DUPLICADO', 'IDENTIDAD_BLOQUEADA_POR_CONTRATO']
+const CODIGOS_CONFLICTO: readonly CodigoErrorPerfil[] = ['DNI_DUPLICADO', 'EMAIL_DUPLICADO', 'IDENTIDAD_BLOQUEADA_POR_CONTRATO', 'IDENTIDAD_EN_REVISION']
 
 /**
  * Qué 409 de `PATCH /usuarios/me` es, SOLO por el `codigo` del sobre: el
@@ -146,6 +150,9 @@ function mensajeDeValidacion(textoDelBack: string): string {
  * - 409 de correo repetido → {@link PERFIL_CORREO_EN_USO_MESSAGE} (US-21: el correo "debe ser único").
  * - 409 de contrato → {@link PERFIL_IDENTIDAD_BLOQUEADA_MESSAGE}, con `apiCode`
  *   `IDENTIDAD_BLOQUEADA_POR_CONTRATO` (la pantalla bloquea los campos).
+ * - 409 `IDENTIDAD_EN_REVISION` (US-21 + US-45: cambia nombre, apellido, DNI o
+ *   fecha de nacimiento con la identidad en revisión) →
+ *   `PERFIL_IDENTIDAD_EN_REVISION_MESSAGE`, con ese `apiCode`.
  * - Otro 409 → {@link PERFIL_REVISAR_DATOS_MESSAGE}.
  * - 400 → ver {@link mensajeDeValidacion}.
  * - 401 → "Tu sesión venció" (ya lo arma `apiClient`).
@@ -157,6 +164,7 @@ export function errorDeActualizarDatos(error: unknown): unknown {
     if (codigo === 'IDENTIDAD_BLOQUEADA_POR_CONTRATO') return new ServiceError('conflict', PERFIL_IDENTIDAD_BLOQUEADA_MESSAGE, codigo)
     if (codigo === 'DNI_DUPLICADO') return new ServiceError('conflict', PERFIL_DNI_EN_USO_MESSAGE, codigo)
     if (codigo === 'EMAIL_DUPLICADO') return new ServiceError('conflict', PERFIL_CORREO_EN_USO_MESSAGE, codigo)
+    if (codigo === 'IDENTIDAD_EN_REVISION') return new ServiceError('conflict', PERFIL_IDENTIDAD_EN_REVISION_MESSAGE, codigo)
     return new ServiceError('conflict', PERFIL_REVISAR_DATOS_MESSAGE)
   }
   if (error.code === 'validation') return new ServiceError('validation', mensajeDeValidacion(error.message))

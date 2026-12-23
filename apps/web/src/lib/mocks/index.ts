@@ -22,3 +22,4 @@ export {
   type CobroRegistradoMock,
   type PeriodoMock,
 } from './periodos.mock'
+export { dniDePrueba, verificaciones, type DocumentoMock, type VerificacionMock } from './verificaciones.mock'

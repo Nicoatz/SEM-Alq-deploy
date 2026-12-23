@@ -519,6 +519,170 @@ export interface BloqueoIdentidadDto {
 export interface PerfilResponse extends UsuarioMeResponse {
   /** `null` = puede cambiar nombre, apellido y DNI. */
   bloqueo_identidad: BloqueoIdentidadDto | null
+  /**
+   * Acreditación de identidad (US-20, US-45; desde el 12/12 en `develop`). Los
+   * mismos datos que `GET /verificaciones/identidad`. `null` para el administrador.
+   * NOTA: opcional por si el back que responde es anterior a ese cambio.
+   */
+  identidad?: IdentidadDto | null
+}
+
+// ─── Verificación de identidad (US-45) ─────────────────────────────────
+// Copia de `apps/api/src/dtos/verificacion.dto.ts` (existe en `develop` desde el 11/12).
+
+/** `usuario.estado_verificacion`. `pendiente` es "En revisión"; `aprobada`, "Acreditada". */
+export type EstadoIdentidadDto = 'sin_acreditar' | 'pendiente' | 'aprobada' | 'rechazada'
+
+/** Respuesta de `GET` y `POST /api/v1/verificaciones/identidad`. */
+export interface IdentidadDto {
+  estado: EstadoIdentidadDto
+  /** Solo si el estado es `rechazada`. */
+  motivo_rechazo: string | null
+  fecha_envio: string | null
+  fecha_resolucion: string | null
+}
+
+/** Cuerpo de `POST /api/v1/verificaciones/identidad/url-subida`. */
+export interface UrlSubidaDniRequest {
+  formato: 'jpg' | 'png'
+}
+
+/** Respuesta de `POST /api/v1/verificaciones/identidad/url-subida`: subir con `uploadToSignedUrl(path, token, archivo)`. */
+export interface UrlSubidaDniResponse {
+  path: string
+  token: string
+  url_firmada: string
+  tamano_maximo_bytes: number
+}
+
+/** Una foto ya subida al bucket privado `documentos-verificacion`. */
+export interface FotoDniRequest {
+  /** La ruta que devolvió `url-subida`. */
+  path: string
+  /** Nombre del archivo, hasta 255 caracteres. */
+  nombre: string
+}
+
+/** Cuerpo de `POST /api/v1/verificaciones/identidad` (201 primer envío, 200 reenvío). */
+export interface EnviarIdentidadRequest {
+  frente: FotoDniRequest
+  dorso: FotoDniRequest
+}
+
+/**
+ * Códigos de negocio de la verificación (en el `codigo` del sobre):
+ * - 409 `IDENTIDAD_EN_REVISION`, `IDENTIDAD_YA_ACREDITADA`, `PERFIL_INCOMPLETO` (US-45).
+ * - 403 `IDENTIDAD_NO_VERIFICADA` al solicitar un alquiler (US-35).
+ * - 409 `VERIFICACION_YA_RESUELTA` al resolver (US-47 y US-48) e `IDENTIDAD_LOCADOR_NO_ACREDITADA` al
+ *   aprobar una propiedad de un locador sin la identidad acreditada (US-48).
+ */
+export type CodigoErrorVerificacion =
+  | 'IDENTIDAD_EN_REVISION'
+  | 'IDENTIDAD_YA_ACREDITADA'
+  | 'PERFIL_INCOMPLETO'
+  | 'IDENTIDAD_NO_VERIFICADA'
+  | 'VERIFICACION_YA_RESUELTA'
+  | 'IDENTIDAD_LOCADOR_NO_ACREDITADA'
+
+// ─── Revisión del administrador (US-46, US-47) ─────────────────────────
+// Copia de `apps/api/src/dtos/verificacion-admin.dto.ts` (existe en `develop` desde el 12/12).
+
+export interface PersonaResumenDto {
+  id: number
+  nombre: string
+  apellido: string
+}
+
+/** Una fila de `GET /api/v1/admin/verificaciones`. */
+export interface VerificacionListadoItemDto {
+  id: number
+  tipo: 'identidad' | 'propiedad'
+  estado: 'pendiente' | 'aprobada' | 'rechazada'
+  solicitante: PersonaResumenDto | null
+  direccion: string | null
+  fecha_envio: string
+  fecha_resolucion: string | null
+  cantidad_envios: number
+}
+
+export interface PendientesVerificacionDto {
+  total: number
+  identidad: number
+  propiedad: number
+}
+
+/** Respuesta de `GET /api/v1/admin/verificaciones?tipo&estado&page`. */
+export interface VerificacionesResultadoDto {
+  items: VerificacionListadoItemDto[]
+  total: number
+  page: number
+  limit: number
+  pendientes: PendientesVerificacionDto
+}
+
+export interface DocumentoVerificacionDto {
+  id: number
+  tipo: 'dni_frente' | 'dni_dorso' | 'titularidad'
+  nombre_original: string
+  formato: 'jpg' | 'png' | 'pdf'
+  tamano_bytes: number
+  subido_en: string
+  /** Enlace temporal (5 minutos). */
+  url: string
+  url_vence_en: string
+}
+
+export interface PropiedadVerificacionDto {
+  id: number
+  tipo: string | null
+  direccion_completa: string
+  descripcion: string | null
+  m2_totales: number
+  m2_cubiertos: number
+  ambientes: number
+  dormitorios: number
+  banos: number
+  antiguedad: number | null
+  precio_publicado: number
+  fotos: { url: string; es_principal: boolean; orden: number }[]
+  /** US-01/US-48 (`develop` 8cfdfc9, 22/12). */
+  estado_validacion: 'pendiente' | 'aprobada' | 'rechazada'
+  /** US-48: estado que toma al aprobarla; `null` una vez aprobada. */
+  estado_al_aprobar: 'publicado' | 'pausado' | null
+}
+
+/** Respuesta de `GET /api/v1/admin/verificaciones/:id` y de `POST .../aprobar` y `.../rechazar`. */
+export interface VerificacionDetalleDto {
+  id: number
+  tipo: 'identidad' | 'propiedad'
+  estado: 'pendiente' | 'aprobada' | 'rechazada'
+  cantidad_envios: number
+  fecha_creacion: string
+  fecha_envio: string
+  solicitante: {
+    id: number
+    nombre: string
+    apellido: string
+    numero_documento: string | null
+    fecha_nacimiento: string | null
+    email: string
+    /** US-48 (`develop` 8cfdfc9, 22/12): estado actual de su identidad. */
+    estado_identidad: 'sin_acreditar' | 'pendiente' | 'aprobada' | 'rechazada'
+  } | null
+  propiedad: PropiedadVerificacionDto | null
+  documentos: DocumentoVerificacionDto[]
+  rechazo_anterior: { motivo: string; fecha: string | null } | null
+  resolucion: {
+    revisor: PersonaResumenDto | null
+    fecha: string
+    motivo_rechazo: string | null
+  } | null
+}
+
+/** Cuerpo de `POST /api/v1/admin/verificaciones/:id/rechazar`. */
+export interface RechazarVerificacionRequest {
+  /** Hasta 500 caracteres (US-47). */
+  motivo: string
 }
 
 /**
@@ -549,7 +713,7 @@ export interface ActualizarPerfilRequest {
  * `apiClient` y lo guarda en `ServiceError.apiCode`; el adaptador decide
  * solo por él (`perfil.adapter.ts`).
  */
-export type CodigoErrorPerfil = 'DNI_DUPLICADO' | 'EMAIL_DUPLICADO' | 'IDENTIDAD_BLOQUEADA_POR_CONTRATO'
+export type CodigoErrorPerfil = 'DNI_DUPLICADO' | 'EMAIL_DUPLICADO' | 'IDENTIDAD_BLOQUEADA_POR_CONTRATO' | 'IDENTIDAD_EN_REVISION'
 
 // ─── Contratos (US-05) · PROPUESTA DEL SPRINT 3 ─────────────────────────
 // NOTA: el back ya implementó sus rutas con otra forma (05/11): estos DTO son

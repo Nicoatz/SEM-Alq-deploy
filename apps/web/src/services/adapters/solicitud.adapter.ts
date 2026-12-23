@@ -22,6 +22,7 @@ import { MENSAJES_SOLICITUD, normalizarMensajeRechazo, SOLICITUD_MENSAJE_LARGO_M
 import type { CrearSolicitudRequest, GarantiaPdfDto, SolicitudPreparacionResponse, SolicitudResponse } from '../shared/backend-dtos'
 import { ServiceError } from '../shared/errors'
 import { formatExactAddress } from './direccion'
+import { CODIGO_IDENTIDAD_NO_VERIFICADA } from './verificacion.adapter'
 import { barrioDe } from './propiedad.adapter'
 
 // ─── Mensajes ───────────────────────────────────────────────────────────
@@ -330,6 +331,16 @@ function sinTextoTecnico(error: ServiceError): ServiceError {
 }
 
 /**
+ * 403 `IDENTIDAD_NO_VERIFICADA` de `/solicitudes/preparar` o `POST /solicitudes` (US-35 + US-45): sin
+ * la identidad acreditada no se puede solicitar. Se conserva el texto del back (dice qué falta: sin
+ * cargar, en revisión o rechazada) y el `apiCode`, para que el modal ofrezca ir a "Mi perfil". No es
+ * el 403 de "es tu propia publicación".
+ */
+export function errorDeIdentidadNoVerificada(error: ServiceError): ServiceError {
+  return new ServiceError('forbidden', error.message, CODIGO_IDENTIDAD_NO_VERIFICADA)
+}
+
+/**
  * Error de `POST /api/v1/solicitudes` (US-35) → el que muestra el modal.
  * - 400 → `validation`, con el texto de la regla del front si coincide.
  * - 403 → `forbidden` con {@link SOLICITUD_PROPIA_MESSAGE} (es su propiedad).
@@ -347,6 +358,7 @@ function sinTextoTecnico(error: ServiceError): ServiceError {
  */
 export function errorDeEnviarSolicitud(error: unknown): unknown {
   if (!(error instanceof ServiceError)) return error
+  if (error.apiCode === CODIGO_IDENTIDAD_NO_VERIFICADA) return errorDeIdentidadNoVerificada(error)
   if (error.code === 'validation') return new ServiceError('validation', mensajeDeValidacion(error.message))
   if (error.code === 'forbidden') return new ServiceError('forbidden', SOLICITUD_PROPIA_MESSAGE)
   if (error.code === 'not_found') return new ServiceError('not_found', PUBLICACION_NO_DISPONIBLE_MESSAGE)
@@ -367,9 +379,11 @@ export function errorDeEnviarSolicitud(error: unknown): unknown {
  *   propósito NO es `conflict`: el modal entiende `conflict` como "ya la
  *   habías solicitado", y este 409 es "la propiedad ya no recibe solicitudes".
  * - 401 ya llega con "Tu sesión venció" (también el "No se encontró el perfil" del back).
+ * - 403 `IDENTIDAD_NO_VERIFICADA` (US-45): ver {@link errorDeIdentidadNoVerificada}.
  */
 export function errorDePrepararSolicitud(error: unknown): unknown {
   if (!(error instanceof ServiceError)) return error
+  if (error.apiCode === CODIGO_IDENTIDAD_NO_VERIFICADA) return errorDeIdentidadNoVerificada(error)
   if (error.code === 'forbidden') return new ServiceError('forbidden', SOLICITUD_PROPIA_MESSAGE)
   if (error.code === 'not_found' || error.code === 'validation') return new ServiceError('not_found', PUBLICACION_NO_DISPONIBLE_MESSAGE)
   if (error.code === 'conflict') return new ServiceError('validation', PROPIEDAD_NO_SOLICITABLE_MESSAGE)

@@ -358,6 +358,20 @@ export type {
 export type { UsuarioSesion } from './usuario-sesion';
 export type { BloqueoIdentidad, DatosPersonalesCambios, PerfilUsuario } from './perfil';
 export type {
+  DocumentoVerificacion,
+  EstadoIdentidad,
+  EstadoVerificacion,
+  FiltrosVerificaciones,
+  IdentidadUsuario,
+  PaginaVerificaciones,
+  PendientesVerificacion,
+  PersonaVerificacion,
+  PropiedadVerificacion,
+  TipoVerificacion,
+  VerificacionDetalle,
+  VerificacionResumen,
+} from './verificacion';
+export type {
   AlquilerResumen,
   CondicionesCobroPropiedad,
   CondicionesNuevoContrato,

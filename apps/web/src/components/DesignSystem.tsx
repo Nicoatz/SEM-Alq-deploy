@@ -832,6 +832,8 @@ export default function DesignSystem() {
                 <StatusGroup domain="solicitud" label="Solicitud" statuses={['pendiente', 'aceptada', 'rechazada', 'cancelada']} />
                 <StatusGroup domain="usuario" label="Usuario" statuses={['activo', 'suspendido', 'sin_verificar']} />
                 <StatusGroup domain="factura" label="Factura" statuses={['pagada', 'rechazada']} />
+                <StatusGroup domain="identidad" label="Identidad" statuses={['sin_acreditar', 'pendiente', 'aprobada', 'rechazada']} />
+                <StatusGroup domain="verificacion" label="Verificación" statuses={['pendiente', 'aprobada', 'rechazada']} />
               </div>
             </section>
 

@@ -5,7 +5,8 @@
  * contraseña del usuario en sesión. Siempre el propio: ninguna función
  * recibe un id de usuario (US-20: "no existe forma de ver el perfil de otro
  * usuario"; el back lo saca del token).
- * Cubre: US-20 Consultar usuario y US-21 Modificar usuario.
+ * Cubre: US-20 Consultar usuario y US-21 Modificar usuario; el estado de la
+ * identidad (US-45) llega en el mismo perfil.
  * De dónde saca los datos:
  * - Modo mock: el elenco (`lib/mocks/usuarios.mock.ts`) más lo que se
  *   modificó en este navegador (ver "Datos sensibles" abajo).
@@ -46,6 +47,8 @@ import {
   PERFIL_PASSWORD_IGUAL_MESSAGE,
 } from './adapters/perfil.adapter'
 import { contratoActivoDeUsuarioMock } from './adapters/contrato-mock.adapter'
+import { PERFIL_IDENTIDAD_EN_REVISION_MESSAGE } from './adapters/verificacion.adapter'
+import { identidadMockDe, invalidarIdentidadMock } from './adapters/verificacion-mock.adapter'
 import { apiRequest } from './shared/apiClient'
 import type { PerfilResponse } from './shared/backend-dtos'
 import { USE_MOCKS } from './shared/config'
@@ -112,6 +115,8 @@ export function perfilMockDe(userId: string): PerfilUsuario | null {
     fechaNacimiento: usuario.fechaNacimiento ?? null,
     roles,
     identityLock: bloqueoMock(userId),
+    // US-45: el administrador no acredita identidad (como el back: `identidad: null`).
+    identidad: usuario.roles.includes('admin') ? null : identidadMockDe(userId),
   }
 }
 
@@ -184,6 +189,11 @@ export const MENSAJE_NO_BORRABLE = { telefono: PERFIL_NO_SE_BORRA_TELEFONO_MESSA
  *     otra cuenta (US-21: "debe ser único en la plataforma").
  *   - `conflict` con {@link PERFIL_IDENTIDAD_BLOQUEADA_MESSAGE}: cambia nombre,
  *     apellido o DNI siendo parte de un contrato vigente o pendiente de firma.
+ *   - `conflict` con `apiCode` `IDENTIDAD_EN_REVISION`: cambia nombre, apellido,
+ *     DNI o fecha de nacimiento con la identidad en revisión (US-45).
+ * NOTA (US-21 + US-45): con la identidad acreditada, cambiar alguno de esos
+ * cuatro datos la deja "Sin acreditar" (lo hace la base con un trigger); el
+ * perfil que se devuelve ya trae `identidad` actualizada.
  *   - `validation`: un dato no cumple las reglas de US-21; en modo real,
  *     también si se vacía el teléfono o la fecha (ver abajo).
  *   - `unauthorized` sin sesión.
@@ -212,6 +222,13 @@ export async function actualizarDatosPersonales(cambios: DatosPersonalesCambios)
       (cambios.dni !== undefined && cambios.dni !== actual.dni)
     if (cambiaIdentidad && actual.identityLock) {
       throw new ServiceError('conflict', PERFIL_IDENTIDAD_BLOQUEADA_MESSAGE, 'IDENTIDAD_BLOQUEADA_POR_CONTRATO')
+    }
+    // US-21 + US-45: nombre, apellido, DNI y fecha de nacimiento son los que el administrador compara
+    // con las fotos del DNI. En revisión no se cambian; acreditada, cambiarlos la deja sin acreditar.
+    const cambiaDatosDelDni =
+      cambiaIdentidad || (cambios.fechaNacimiento !== undefined && cambios.fechaNacimiento !== actual.fechaNacimiento)
+    if (cambiaDatosDelDni && actual.identidad?.estado === 'pendiente') {
+      throw new ServiceError('conflict', PERFIL_IDENTIDAD_EN_REVISION_MESSAGE, 'IDENTIDAD_EN_REVISION')
     }
     if (cambios.nombre !== undefined && !nombrePerfilValido(cambios.nombre)) throw new ServiceError('validation', MENSAJES_PERFIL.nombreInvalido)
     if (cambios.apellido !== undefined && !nombrePerfilValido(cambios.apellido)) throw new ServiceError('validation', MENSAJES_PERFIL.nombreInvalido)
@@ -244,6 +261,7 @@ export async function actualizarDatosPersonales(cambios: DatosPersonalesCambios)
     if (cambios.dni !== undefined && cambios.dni !== null) {
       sensiblesEnMemoria.set(usuario.id, { ...sensiblesEnMemoria.get(usuario.id), dni: cambios.dni })
     }
+    if (cambiaDatosDelDni && !invalidarIdentidadMock(usuario.id)) throw new ServiceError('server', MOCK_STORAGE_FULL_MESSAGE)
     const actualizado = perfilMockDe(usuario.id)
     if (!actualizado) throw new ServiceError('server', MOCK_STORAGE_FULL_MESSAGE)
     return actualizado

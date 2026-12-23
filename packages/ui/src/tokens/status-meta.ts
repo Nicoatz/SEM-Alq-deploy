@@ -104,4 +104,17 @@ export const statusMeta: StatusMetaMap = {
     pagada: { label: 'Pagada', colorKey: 'success', icon: CheckCircleFilled },
     rechazada: { label: 'Rechazada', colorKey: 'error', icon: CloseCircleFilled },
   },
+  // US-45: los textos del criterio ("En revisión", "Acreditada").
+  identidad: {
+    sin_acreditar: { label: 'Sin acreditar', colorKey: 'neutral', icon: ExclamationCircleFilled },
+    pendiente: { label: 'En revisión', colorKey: 'warning', icon: ClockCircleFilled },
+    aprobada: { label: 'Acreditada', colorKey: 'success', icon: CheckCircleFilled },
+    rechazada: { label: 'Rechazada', colorKey: 'error', icon: CloseCircleFilled },
+  },
+  // US-46: una solicitud de verificación, del lado del administrador.
+  verificacion: {
+    pendiente: { label: 'Pendiente', colorKey: 'warning', icon: ClockCircleFilled },
+    aprobada: { label: 'Aprobada', colorKey: 'success', icon: CheckCircleFilled },
+    rechazada: { label: 'Rechazada', colorKey: 'error', icon: CloseCircleFilled },
+  },
 }

@@ -58,6 +58,7 @@ import { readSessionFromDocument } from '@/lib/auth/session-cookie'
 import { AvisoCambiosProvider, useConfirmarSalida } from '@/lib/navigation/AvisoCambiosProvider'
 import { esRutaDelAdmin, INICIO_ADMIN, ITEM_MIS_ALQUILERES, navItemsAdmin, navItemsByRole, RUTAS_DEL_ITEM, type PanelRole } from '@/lib/navigation/navConfig'
 import { useCantidadAlquileres } from '@/lib/navigation/useCantidadAlquileres'
+import { usePendientesVerificacion } from '@/lib/admin/usePendientesVerificacion'
 import { NotificacionesProvider, useNotificaciones } from '@/lib/notificaciones/NotificacionesProvider'
 import { useCampanita } from '@/components/notificaciones/useCampanita'
 import { getResumenRoles } from '@/services/panel.service'
@@ -155,12 +156,18 @@ function PanelShell({ children }: { children: ReactNode }) {
   const panelRoles = useMemo(() => roles.filter(isPanelRole), [roles])
   // US-27: "Mi alquiler" o "Mis alquileres" según cuántos contratos tenga (ver el hook).
   const cantidadAlquileres = useCantidadAlquileres(user?.id ?? null, activeRole === 'locatario')
+  // US-46: pendientes de verificación en el ítem "Verificaciones" del administrador.
+  const pendientesVerificacion = usePendientesVerificacion(activeRole === 'admin', pathname)
   const navItems = useMemo(() => {
-    if (activeRole === 'admin') return navItemsAdmin
+    if (activeRole === 'admin') {
+      // NOTA: `AppShellNavItem` no tiene contador (cambiarlo es de `@rentar/ui`, con el PO): va en el texto.
+      if (!pendientesVerificacion) return navItemsAdmin
+      return navItemsAdmin.map((item) => (item.key === 'admin-verificaciones' ? { ...item, label: `${item.label} (${pendientesVerificacion})` } : item))
+    }
     const items = activeRole && isPanelRole(activeRole) ? navItemsByRole[activeRole] : []
     if (cantidadAlquileres === null || cantidadAlquileres < 2) return items
     return items.map((item) => (item.key === 'alquiler' ? { ...item, ...ITEM_MIS_ALQUILERES } : item))
-  }, [activeRole, cantidadAlquileres])
+  }, [activeRole, cantidadAlquileres, pendientesVerificacion])
 
   const activeKey = useMemo(() => {
     const coincide = (ruta: string) => pathname === ruta || pathname.startsWith(`${ruta}/`)

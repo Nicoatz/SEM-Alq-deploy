@@ -1,0 +1,10 @@
+/* Bloque "Identidad" de "Mi perfil" (US-45): el estado. Las fotos son de `identidad/FormularioDni`. */
+
+/* El ancla `#identidad` queda por debajo del encabezado fijo del panel. */
+.ancla {
+  scroll-margin-top: 5rem;
+}
+
+.estado {
+  display: flex;
+}

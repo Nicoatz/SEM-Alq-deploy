@@ -10,6 +10,8 @@
  * Quién lo usa: `@rentar/ui` (`StatusTag`, `statusMeta`, `UserMenu`,
  * `AppShell`) y las pantallas de `apps/web`.
  */
+import type { EstadoIdentidad, EstadoVerificacion } from './verificacion'
+
 
 /**
  * Estado de una propiedad publicada por su dueño.
@@ -96,6 +98,8 @@ export type StatusDomain =
   | 'solicitud'
   | 'usuario'
   | 'factura'
+  | 'identidad'
+  | 'verificacion'
 
 /**
  * Mapea cada {@link StatusDomain} a su tipo de estado correspondiente. La usa
@@ -112,4 +116,8 @@ export interface StatusDomainMap {
   solicitud: SolicitudStatus
   usuario: UsuarioStatus
   factura: FacturaStatus
+  /** US-45: la identidad del usuario ("Sin acreditar", "En revisión", "Acreditada", "Rechazada"). */
+  identidad: EstadoIdentidad
+  /** US-46: una solicitud de verificación, del lado del administrador. */
+  verificacion: EstadoVerificacion
 }

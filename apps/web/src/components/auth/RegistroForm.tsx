@@ -6,8 +6,9 @@
  * Qué es: el registro en un solo paso, "Tus datos": nombre, apellido, fecha
  * de nacimiento, DNI, teléfono, email, contraseña (con indicador de fuerza),
  * repetir contraseña y términos. Después inicia sesión solo (ver
- * `iniciarSesionAutomatica`) y muestra "Cuenta creada" con "Buscar
- * propiedades" y "Publicar una propiedad".
+ * `iniciarSesionAutomatica`), ofrece cargar las fotos del DNI (US-45, se puede
+ * omitir) y muestra "Cuenta creada" con "Buscar propiedades" y "Publicar una
+ * propiedad".
  * Diseño: Claude Design, "Autenticación" · 03 (tus datos) y 05 (estados).
  *
  * NOTA: no se elige rol (regla del equipo, 27/09/2026). Toda cuenta nueva es
@@ -44,6 +45,7 @@ import { hoy } from '@/lib/utils/fechas'
 import { registrarUsuario } from '@/services/auth.service'
 import { USE_MOCKS } from '@/services/shared/config'
 import { ServiceError } from '@/services/shared/errors'
+import { FormularioDni } from '@/components/identidad/FormularioDni'
 import { FormAlert } from './FormAlert'
 import { isServerError, serverErrorCopy, type ServerErrorCopy } from './serverError'
 import { RevisandoSesion } from './RevisandoSesion'
@@ -51,7 +53,11 @@ import { StatusBlock } from './StatusBlock'
 import { TerminosModal, type DocumentoLegal } from './TerminosModal'
 import styles from './AuthForm.module.css'
 
-type Step = 'datos' | 'listo'
+/**
+ * Pasos: los datos, el DNI (solo si el login automático salió bien: los endpoints de US-45 piden
+ * sesión) y "Cuenta creada".
+ */
+type Step = 'datos' | 'identidad' | 'listo'
 
 interface DatosFormValues {
   nombre: string
@@ -64,6 +70,8 @@ interface DatosFormValues {
   passwordRepetida: string
   aceptaTerminos: boolean
 }
+
+const TITULO_PASO: Record<Step, string> = { datos: 'Tus datos', identidad: 'Acreditá tu identidad', listo: 'Cuenta creada' }
 
 interface RegistroFormProps {
   /** Ruta interna a la que se quería ir antes de registrarse, si había. */
@@ -89,6 +97,8 @@ export function RegistroForm({ next, sesionProbable = false }: RegistroFormProps
   // Usuario con la sesión ya iniciada por el login automático; `null` si falló.
   const [sesionIniciada, setSesionIniciada] = useState<UsuarioSesion | null>(null)
   const [documentoAbierto, setDocumentoAbierto] = useState<DocumentoLegal | null>(null)
+  // US-45: mandó las fotos del DNI en el paso "identidad" (cambia el aviso de "Cuenta creada").
+  const [identidadEnviada, setIdentidadEnviada] = useState(false)
 
   // `true` desde que se envía el formulario. El registro inicia sesión solo
   // después del 201 (ver `iniciarSesionAutomatica`): esa sesión nueva NO tiene
@@ -126,8 +136,12 @@ export function RegistroForm({ next, sesionProbable = false }: RegistroFormProps
       })
       setNombreCreado(usuario.nombre)
       setEmailCreado(usuario.email)
-      setSesionIniciada(await iniciarSesionAutomatica(values.email, values.password))
-      setStep('listo')
+      const sesion = await iniciarSesionAutomatica(values.email, values.password)
+      setSesionIniciada(sesion)
+      // US-19 (indicaciones del back): después del 201 y del inicio de sesión se ofrece cargar el DNI.
+      // Sin sesión no se puede (los endpoints de US-45 la piden): va directo a "Cuenta creada", que
+      // lleva a Mi perfil pasando por /login.
+      setStep(sesion ? 'identidad' : 'listo')
     } catch (error) {
       if (error instanceof ServiceError && error.code === 'conflict') {
         // Mail duplicado (lo decide el service): aviso arriba y el campo marcado.
@@ -169,6 +183,39 @@ export function RegistroForm({ next, sesionProbable = false }: RegistroFormProps
     void handleSubmit(form.getFieldsValue(true))
   }
 
+  // ─── Render: DNI ─────────────────────────────────────────────────────
+
+  /**
+   * Paso opcional de US-45: las fotos del DNI con "Omitir". Avisa que sin la identidad acreditada no se
+   * puede publicar ni solicitar un alquiler, y que se completa después desde Mi perfil. El registro no
+   * genera la solicitud de verificación: se crea recién al enviar las fotos.
+   */
+  function renderStepIdentidad() {
+    return (
+      <div className={styles.identidadPaso} data-testid="registro-identidad">
+        <p className={styles.identidadIntro}>
+          Para publicar una propiedad o solicitar un alquiler tenés que acreditar tu identidad. Cargá una foto del frente y otra del
+          dorso de tu DNI: un administrador las compara con los datos que cargaste. Si preferís, lo podés hacer después desde Mi perfil.
+        </p>
+        <FormularioDni
+          testIdPrefix="registro-identidad"
+          textoEnviar="Enviar a revisión"
+          onEnviado={() => {
+            setIdentidadEnviada(true)
+            setStep('listo')
+          }}
+          // Una cuenta recién creada no puede tener otra en revisión: si pasa, se sigue igual.
+          onEstadoCambiado={() => setStep('listo')}
+          accionesExtra={
+            <Button onClick={() => setStep('listo')} data-testid="registro-identidad-omitir">
+              Omitir
+            </Button>
+          }
+        />
+      </div>
+    )
+  }
+
   // ─── Render: cuenta creada ──────────────────────────────────────────
 
   function renderListo() {
@@ -182,6 +229,11 @@ export function RegistroForm({ next, sesionProbable = false }: RegistroFormProps
     const altaHref = sesionIniciada
       ? '/panel/propiedades/nueva'
       : `/login?next=${encodeURIComponent('/panel/propiedades/nueva')}&email=${encodeURIComponent(emailCreado)}`
+    // US-45: "se puede cargar el DNI al terminar el registro o después, desde Mi perfil". El
+    // registro no genera la solicitud de verificación: se crea recién al enviar las fotos.
+    const identidadHref = sesionIniciada
+      ? '/panel/perfil#identidad'
+      : `/login?next=${encodeURIComponent('/panel/perfil#identidad')}&email=${encodeURIComponent(emailCreado)}`
     return (
       <StatusBlock
         variant="success"
@@ -195,6 +247,19 @@ export function RegistroForm({ next, sesionProbable = false }: RegistroFormProps
             <Button size="large" href={altaHref} className={`${styles.secondaryButton} ${styles.successButton}`} data-testid="registro-success-publicar">
               Publicar una propiedad
             </Button>
+            {identidadEnviada ? (
+              <p className={styles.identidadAviso} data-testid="registro-success-identidad-enviada">
+                Enviaste las fotos de tu DNI: tu identidad quedó en revisión. Vas a poder publicar y solicitar alquileres cuando un
+                administrador la apruebe.
+              </p>
+            ) : (
+              <p className={styles.identidadAviso} data-testid="registro-success-identidad-aviso">
+                Para publicar o solicitar un alquiler, primero acreditá tu identidad con las fotos de tu DNI.{' '}
+                <a href={identidadHref} data-testid="registro-success-identidad">
+                  Acreditar mi identidad
+                </a>
+              </p>
+            )}
             {/* El texto de arriba es el del diseño; este aviso aclara que el email
                 no sale: ni el mock ni el back mandan emails (el back crea la
                 cuenta ya confirmada). docs/PRODUCT.md: nunca simular sin decirlo.
@@ -365,8 +430,9 @@ export function RegistroForm({ next, sesionProbable = false }: RegistroFormProps
   }
 
   return (
-    <AuthLayout title={step === 'listo' ? 'Cuenta creada' : 'Tus datos'} data-testid="registro-page">
+    <AuthLayout title={TITULO_PASO[step]} data-testid="registro-page">
       {step === 'datos' && renderStepDatos()}
+      {step === 'identidad' && renderStepIdentidad()}
       {step === 'listo' && renderListo()}
     </AuthLayout>
   )
