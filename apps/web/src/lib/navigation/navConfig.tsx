@@ -16,9 +16,10 @@
  * El locador no tiene "Mis solicitudes": una cuenta con los dos roles las ve
  * al cambiar al contexto locatario (decisión del PO).
  *
- * El administrador (US-29, desde el 08/12) tiene su propio menú, de un solo
- * ítem: "Uso de la plataforma". El diseño ("Panel de administración") suma
- * "Usuarios" (US-44 y US-45), que no tiene back todavía: no va.
+ * El administrador (US-29, desde el 08/12) tiene su propio menú: "Uso de la
+ * plataforma" y, desde el 22/12, "Verificaciones" (US-46 y US-47: las
+ * solicitudes de identidad y de propiedades). El diseño ("Panel de
+ * administración") suma "Usuarios" (US-44), que no tiene back todavía: no va.
  *
  * Quién lo usa: `(app)/panel/layout.tsx`, para armar los ítems del `AppShell`.
  */
@@ -30,6 +31,7 @@ import {
   HomeOutlined,
   KeyOutlined,
   MessageOutlined,
+  SafetyCertificateOutlined,
   ShopOutlined,
 } from '@ant-design/icons'
 import type { AppShellNavItem } from '@rentar/ui'
@@ -57,9 +59,11 @@ const navItemsLocatario: AppShellNavItem[] = [
   { key: 'mensajes', label: 'Mensajes', href: '/panel/mensajes', icon: <MessageOutlined /> },
 ]
 
-/** Menú del administrador (US-29). Su inicio es este reporte: no tiene "Mi panel". */
+/** Menú del administrador (US-29, US-46). Su inicio es el reporte: no tiene "Mi panel". */
 export const navItemsAdmin: AppShellNavItem[] = [
   { key: 'admin-reportes', label: 'Uso de la plataforma', href: '/panel/admin/reportes', icon: <BarChartOutlined /> },
+  // US-46: el layout le suma la cantidad de pendientes al texto (`usePendientesVerificacion`).
+  { key: 'admin-verificaciones', label: 'Verificaciones', href: '/panel/admin/verificaciones', icon: <SafetyCertificateOutlined /> },
 ]
 
 /** Ruta del inicio del administrador: `/panel` lo manda acá (`PanelInicio`). */

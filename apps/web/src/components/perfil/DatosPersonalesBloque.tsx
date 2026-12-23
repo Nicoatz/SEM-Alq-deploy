@@ -15,6 +15,10 @@
  *   actualizada el 06/11: sin enlace de confirmación); mensaje de éxito o de
  *   error en español. Al cambiar nombre, apellido o correo, la sesión se
  *   actualiza (`refrescarUsuario`: el UserMenu y `useAuth().user`).
+ * - US-21 + US-45 (identidad): con la identidad en revisión, nombre, apellido,
+ *   DNI y fecha de nacimiento no se pueden cambiar (son los que el
+ *   administrador compara con las fotos); con la identidad acreditada se
+ *   pueden cambiar, pero se avisa que hay que volver a acreditarla.
  * - Pedido del PO (12/11): Guardar deshabilitado mientras el bloque no tenga
  *   cambios o algún campo tenga un error (incluido un DNI o correo que el
  *   back ya rechazó por repetido, y vaciar un teléfono o una fecha guardados).
@@ -32,8 +36,8 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Alert, Button, DatePicker, Form, Input, type FormRule } from 'antd'
 import type { Dayjs } from 'dayjs'
-import type { PerfilUsuario } from '@rentar/shared-types'
-import { DetailList } from '@rentar/ui'
+import type { DatosPersonalesCambios, PerfilUsuario } from '@rentar/shared-types'
+import { ConfirmActionModal, DetailList } from '@rentar/ui'
 import { useAuth } from '@/lib/auth/AuthProvider'
 import { dniParaMostrar, fechaParaMostrar, telefonoParaMostrar } from '@/lib/perfil/formato'
 import { cambiosEntre, hayCambiosDatos, valoresDe, type ValoresDatos } from '@/lib/perfil/cambios'
@@ -42,6 +46,7 @@ import { hoy } from '@/lib/utils/fechas'
 import { formatoTelefonoEnCampo, MENSAJES_SOLICITUD, reglasEmailSolicitud, telefonoValido } from '@/lib/validation/solicitud.rules'
 import { DNI_REGEX, esMayorDeEdad, MENSAJES, reglasNombrePerfil, soloDigitos } from '@/lib/validation/usuario.rules'
 import { actualizarDatosPersonales, CAMPO_NO_BORRABLE, MENSAJE_NO_BORRABLE } from '@/services/perfil.service'
+import { PERFIL_IDENTIDAD_EN_REVISION_MESSAGE } from '@/services/adapters/verificacion.adapter'
 import { ServiceError } from '@/services/shared/errors'
 import { BloquePerfil } from './BloquePerfil'
 import styles from './BloquesPerfil.module.css'
@@ -158,6 +163,14 @@ function textoBloqueo(lock: PerfilUsuario['identityLock']): string {
   return `Formás parte ${contrato} está ${estado}. ${CONSECUENCIA_BLOQUEO}`
 }
 
+/** Los datos que compara el administrador con el DNI: cambiarlos deja la identidad sin acreditar (US-21). */
+const CAMPOS_DEL_DNI = ['nombre', 'apellido', 'dni', 'fechaNacimiento'] as const
+
+/** `true` si los cambios tocan algún dato del DNI. */
+function tocaDatosDelDni(cambios: DatosPersonalesCambios): boolean {
+  return CAMPOS_DEL_DNI.some((campo) => cambios[campo] !== undefined)
+}
+
 /** Props de {@link FormularioDatos}. */
 interface FormularioDatosProps {
   perfil: PerfilUsuario
@@ -166,6 +179,14 @@ interface FormularioDatosProps {
   avisoBloqueo: ReactNode
   /** El back respondió el 409 de contrato: el bloque pasa a bloqueado. */
   onBloqueoDescubierto: () => void
+  /** Identidad en revisión (US-45): además de nombre, apellido y DNI, la fecha de nacimiento no se cambia. */
+  enRevision: boolean
+  /** El back respondió el 409 `IDENTIDAD_EN_REVISION` (la identidad se envió desde otra pestaña). */
+  onRevisionDescubierta: () => void
+  /** Aviso de la identidad acreditada (US-45): cambiar los datos del DNI obliga a acreditarla de nuevo. */
+  avisoIdentidad: ReactNode
+  /** La identidad está acreditada: antes de guardar un cambio en los datos del DNI se pide confirmación. */
+  identidadAcreditada: boolean
   /** `cambioLaSesion`: cambió el nombre, el apellido o el correo (lo que guarda la sesión). */
   onGuardado: (perfil: PerfilUsuario, cambioLaSesion: boolean) => void
   onCancelar: () => void
@@ -177,9 +198,23 @@ interface FormularioDatosProps {
  * tocar "Editar" y se desmonta al guardar o cancelar, así cada edición
  * arranca de lo guardado (US-21: "Cancelar restaura los valores guardados").
  */
-function FormularioDatos({ perfil, bloqueado, avisoBloqueo, onBloqueoDescubierto, onGuardado, onCancelar, onCambiosSinGuardar }: FormularioDatosProps) {
+function FormularioDatos({
+  perfil,
+  bloqueado,
+  avisoBloqueo,
+  onBloqueoDescubierto,
+  enRevision,
+  onRevisionDescubierta,
+  avisoIdentidad,
+  identidadAcreditada,
+  onGuardado,
+  onCancelar,
+  onCambiosSinGuardar,
+}: FormularioDatosProps) {
   const [form] = Form.useForm<ValoresDatos>()
   const [guardando, setGuardando] = useState(false)
+  /** Cambios que esperan la confirmación de "tu identidad va a volver a Sin acreditar" (US-21). */
+  const [porConfirmar, setPorConfirmar] = useState<DatosPersonalesCambios | null>(null)
   const [error, setError] = useState<string | null>(null)
   /** El campo que causó el cartel de error (DNI o correo repetidos): al cambiarlo, el cartel se va. */
   const [campoDelError, setCampoDelError] = useState<keyof Rechazados | null>(null)
@@ -192,7 +227,7 @@ function FormularioDatos({ perfil, bloqueado, avisoBloqueo, onBloqueoDescubierto
   const iniciales = useMemo(() => valoresDe(perfil), [perfil])
   const valores = Form.useWatch([], form) as Partial<ValoresDatos> | undefined
   // El mismo criterio para Guardar y para el aviso de salida (`lib/perfil/cambios.ts`).
-  const hayCambios = valores !== undefined && hayCambiosDatos(perfil, { ...iniciales, ...valores }, { bloqueado })
+  const hayCambios = valores !== undefined && hayCambiosDatos(perfil, { ...iniciales, ...valores }, { bloqueado, fechaBloqueada: enRevision })
   const { valido, revalidar } = useFormularioValido(form)
 
   // NOTA: los validadores de "rechazado" leen el ref al validar, no al renderizar.
@@ -218,13 +253,29 @@ function FormularioDatos({ perfil, bloqueado, avisoBloqueo, onBloqueoDescubierto
     onCancelar()
   }
 
+  /**
+   * "Guardar". US-21 (indicaciones del back): con la identidad acreditada, si cambia nombre, apellido,
+   * DNI o fecha de nacimiento, antes de guardar se pide confirmación, porque la identidad vuelve a
+   * "Sin acreditar". Teléfono y correo no la afectan: se guardan sin preguntar.
+   */
   async function guardar(valoresForm: ValoresDatos): Promise<void> {
-    const cambios = cambiosEntre(perfil, valoresForm, { bloqueado })
+    const cambios = cambiosEntre(perfil, valoresForm, { bloqueado, fechaBloqueada: enRevision })
     // Sin cambios Guardar está deshabilitado; esto cubre un envío por otra vía.
     if (Object.keys(cambios).length === 0) {
       cancelar()
       return
     }
+    if (identidadAcreditada && tocaDatosDelDni(cambios)) {
+      setPorConfirmar(cambios)
+      return
+    }
+    await enviarCambios(cambios)
+  }
+
+  /** Manda los cambios al back y trata sus respuestas. */
+  async function enviarCambios(cambios: DatosPersonalesCambios): Promise<void> {
+    const valoresForm = form.getFieldsValue(true) as ValoresDatos
+    setPorConfirmar(null)
     setGuardando(true)
     setError(null)
     setCampoDelError(null)
@@ -240,6 +291,12 @@ function FormularioDatos({ perfil, bloqueado, avisoBloqueo, onBloqueoDescubierto
         // vuelven a lo guardado y se deshabilitan; lo demás se puede guardar.
         form.setFieldsValue({ nombre: iniciales.nombre, apellido: iniciales.apellido, dni: iniciales.dni })
         onBloqueoDescubierto()
+        return
+      }
+      if (codigo === 'IDENTIDAD_EN_REVISION') {
+        // Igual que el bloqueo por contrato: vuelven a lo guardado y se deshabilitan (con el aviso).
+        form.setFieldsValue({ nombre: iniciales.nombre, apellido: iniciales.apellido, dni: iniciales.dni, fechaNacimiento: iniciales.fechaNacimiento })
+        onRevisionDescubierta()
         return
       }
       const mensaje = excepcion instanceof ServiceError ? excepcion.message : 'No pudimos guardar los cambios. Probá de nuevo.'
@@ -284,6 +341,7 @@ function FormularioDatos({ perfil, bloqueado, avisoBloqueo, onBloqueoDescubierto
       data-testid="perfil-datos-form"
     >
       {avisoBloqueo && <div className={styles.formAlert}>{avisoBloqueo}</div>}
+      {avisoIdentidad && <div className={styles.formAlert}>{avisoIdentidad}</div>}
       {error && <Alert type="error" showIcon title={error} className={styles.formAlert} data-testid="perfil-datos-error" />}
       <div className={styles.grid}>
         <Form.Item name="nombre" label="Nombre" rules={reglasNombrePerfil(MENSAJES.nombreVacio)}>
@@ -307,8 +365,9 @@ function FormularioDatos({ perfil, bloqueado, avisoBloqueo, onBloqueoDescubierto
         >
           <Input prefix="+" inputMode="numeric" autoComplete="tel" data-testid="perfil-telefono-input" />
         </Form.Item>
-        <Form.Item name="fechaNacimiento" label="Fecha de nacimiento" rules={reglas.fechaNacimiento} extra="Tenés que ser mayor de 18 años.">
+        <Form.Item name="fechaNacimiento" label="Fecha de nacimiento" rules={enRevision ? [] : reglas.fechaNacimiento} extra={enRevision ? undefined : 'Tenés que ser mayor de 18 años.'}>
           <DatePicker
+            disabled={enRevision}
             format="DD/MM/YYYY"
             placeholder="dd/mm/aaaa"
             disabledDate={(fecha) => fecha.isAfter(hoy(), 'day')}
@@ -328,6 +387,18 @@ function FormularioDatos({ perfil, bloqueado, avisoBloqueo, onBloqueoDescubierto
           Cancelar
         </Button>
       </div>
+      <ConfirmActionModal
+        open={porConfirmar !== null}
+        title="¿Guardar los cambios?"
+        description="Tu identidad va a volver a 'Sin acreditar'. Vas a tener que cargar de nuevo las fotos del DNI para publicar propiedades o solicitar alquileres."
+        confirmLabel="Guardar igual"
+        cancelLabel="Volver"
+        onConfirm={() => {
+          if (porConfirmar) void enviarCambios(porConfirmar)
+        }}
+        onCancel={() => setPorConfirmar(null)}
+        data-testid="perfil-datos-confirmar-identidad"
+      />
     </Form>
   )
 }
@@ -341,7 +412,12 @@ export function DatosPersonalesBloque({ perfil, onActualizado, onCambiosSinGuard
   const [exito, setExito] = useState<string | null>(null)
   /** El PATCH respondió el 409 de contrato en esta visita (respaldo, ver la NOTA del encabezado). */
   const [bloqueoDescubierto, setBloqueoDescubierto] = useState(false)
-  const bloqueado = perfil.identityLock !== null || bloqueoDescubierto
+  /** El PATCH respondió el 409 `IDENTIDAD_EN_REVISION` en esta visita (respaldo, como el de contrato). */
+  const [revisionDescubierta, setRevisionDescubierta] = useState(false)
+  // US-45: con la identidad en revisión, los datos del DNI no se cambian (ni la fecha de nacimiento).
+  const enRevision = perfil.identidad?.estado === 'pendiente' || revisionDescubierta
+  const porContrato = perfil.identityLock !== null || bloqueoDescubierto
+  const bloqueado = porContrato || enRevision
 
   // ─── Handlers ───────────────────────────────────────────────────────
   function editar(): void {
@@ -350,9 +426,15 @@ export function DatosPersonalesBloque({ perfil, onActualizado, onCambiosSinGuard
   }
 
   function guardado(actualizado: PerfilUsuario, cambioLaSesion: boolean): void {
+    // US-21 + US-45: si cambió un dato del DNI con la identidad acreditada, el back la dejó sin acreditar.
+    const perdioLaIdentidad = perfil.identidad?.estado === 'aprobada' && actualizado.identidad?.estado === 'sin_acreditar'
     onActualizado(actualizado)
     setEditando(false)
-    setExito('Guardamos tus datos personales.')
+    setExito(
+      perdioLaIdentidad
+        ? 'Guardamos tus datos personales. Como cambiaste datos de tu DNI, tenés que volver a acreditar tu identidad.'
+        : 'Guardamos tus datos personales.',
+    )
     // US-21: el nombre y el correo nuevos se ven en la sesión (UserMenu,
     // `useAuth().user`) sin volver a entrar.
     if (cambioLaSesion) void refrescarUsuario()
@@ -381,10 +463,31 @@ export function DatosPersonalesBloque({ perfil, onActualizado, onCambiosSinGuard
     },
   ]
 
-  const avisoBloqueo = bloqueado && (
-    <div className={`${styles.notice} ${styles.noticeWarning}`} data-testid="perfil-bloqueo-contrato">
-      <span className={styles.noticeTitle}>Nombre, apellido y DNI bloqueados</span>
-      <span>{textoBloqueo(perfil.identityLock)}</span>
+  const avisoBloqueo = (porContrato || enRevision) && (
+    <>
+      {porContrato && (
+        <div className={`${styles.notice} ${styles.noticeWarning}`} data-testid="perfil-bloqueo-contrato">
+          <span className={styles.noticeTitle}>Nombre, apellido y DNI bloqueados</span>
+          <span>{textoBloqueo(perfil.identityLock)}</span>
+        </div>
+      )}
+      {enRevision && (
+        <div className={`${styles.notice} ${styles.noticeWarning}`} data-testid="perfil-bloqueo-revision">
+          <span className={styles.noticeTitle}>Datos del DNI en revisión</span>
+          <span>{PERFIL_IDENTIDAD_EN_REVISION_MESSAGE}</span>
+        </div>
+      )}
+    </>
+  )
+
+  // Solo en edición: el aviso de que cambiar los datos del DNI obliga a acreditar la identidad de nuevo.
+  // Con contrato, nombre, apellido y DNI ya están bloqueados: solo la fecha la puede invalidar.
+  const avisoIdentidad = perfil.identidad?.estado === 'aprobada' && !enRevision && (
+    <div className={styles.notice} data-testid="perfil-aviso-identidad-acreditada">
+      <span>
+        Tu identidad está acreditada. Si cambiás tu {porContrato ? 'fecha de nacimiento' : 'nombre, apellido, DNI o fecha de nacimiento'}, vuelve
+        a quedar sin acreditar y vas a tener que cargar las fotos de tu DNI de nuevo.
+      </span>
     </div>
   )
 
@@ -417,6 +520,10 @@ export function DatosPersonalesBloque({ perfil, onActualizado, onCambiosSinGuard
             bloqueado={bloqueado}
             avisoBloqueo={avisoBloqueo}
             onBloqueoDescubierto={() => setBloqueoDescubierto(true)}
+            enRevision={enRevision}
+            onRevisionDescubierta={() => setRevisionDescubierta(true)}
+            avisoIdentidad={avisoIdentidad}
+            identidadAcreditada={perfil.identidad?.estado === 'aprobada'}
             onGuardado={guardado}
             onCancelar={() => setEditando(false)}
             onCambiosSinGuardar={onCambiosSinGuardar}

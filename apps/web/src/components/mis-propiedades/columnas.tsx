@@ -69,13 +69,28 @@ function Direccion({ propiedad }: { propiedad: PropiedadLocador }) {
   )
 }
 
-/** Estado de la publicación; si está alquilada con fecha, el chip "Disponible dd/mm/aaaa". */
+/**
+ * Estado de la publicación; si está alquilada con fecha, el chip "Disponible dd/mm/aaaa".
+ * US-02 con US-48: en revisión, si se publica sola al aprobarla; rechazada, el motivo del
+ * administrador (entero en el detalle y al editarla).
+ */
 function Estado({ propiedad }: { propiedad: PropiedadLocador }) {
   const conFecha = propiedad.availableFrom && (propiedad.status === 'alquilada' || propiedad.status === 'alquilada_publicada')
+  const motivo = propiedad.status === 'rechazada' ? propiedad.revision?.rechazo?.motivo : null
   return (
     <span className={styles.stack}>
       <StatusTag domain="propiedad" status={propiedad.status} />
       {conFecha && propiedad.availableFrom && <span className={styles.availableChip}>Disponible {formatDate(propiedad.availableFrom)}</span>}
+      {propiedad.status === 'en_revision' && propiedad.revision?.alAprobar === 'publicada' && (
+        <span className={styles.subText} data-testid="mis-propiedades-se-publica">
+          Se publica cuando la aprueben
+        </span>
+      )}
+      {motivo && (
+        <span className={`${styles.subText} ${styles.motivoRechazo}`} title={motivo} data-testid="mis-propiedades-motivo-rechazo">
+          {motivo}
+        </span>
+      )}
     </span>
   )
 }

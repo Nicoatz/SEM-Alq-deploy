@@ -175,6 +175,22 @@ export interface PropiedadMock {
    * 3, toca US-01 y US-03): solo lo trae el elenco.
    */
   requiredGuarantees?: GarantiaOfrecida[]
+  /**
+   * US-01 y US-48: la revisión de la titularidad por un administrador. Mientras está `pendiente` o
+   * `rechazada`, la propiedad queda `pausada` y no aparece en la búsqueda; al aprobarla toma
+   * `alAprobar` (lo que eligió el locador en el alta). Opcional: sin el dato está aprobada (el elenco
+   * es anterior a US-01).
+   */
+  validacion?: ValidacionPropiedadMock
+}
+
+/** Revisión de la titularidad de una propiedad del elenco (US-01, US-48). */
+export interface ValidacionPropiedadMock {
+  estado: 'pendiente' | 'aprobada' | 'rechazada'
+  /** Estado que toma al aprobarla; `null` una vez aprobada. */
+  alAprobar: 'publicada' | 'pausada' | null
+  /** Solo en una rechazada (US-02): el motivo del administrador y la fecha ISO del rechazo. */
+  rechazo?: { motivo: string; fecha: string } | null
 }
 
 // ─── Helpers de armado ──────────────────────────────────────────────────
@@ -693,6 +709,46 @@ const elenco: PropiedadMock[] = [
       nextAdjustmentDate: '2028-04-30',
       deposit: 420000,
     },
+  },
+  {
+    // US-01 y US-48: la única del elenco en revisión. Nicolás la cargó como "publicada"; hasta que un
+    // administrador apruebe la titularidad queda pausada y no aparece en la búsqueda. Su solicitud es
+    // `ver-prop-jacinto-rios-1120` (`verificaciones.mock.ts`).
+    id: 'prop-jacinto-rios-1120',
+    ownerId: 'usr-nicolas',
+    status: 'pausada',
+    publishedAt: '2026-09-21',
+    availableFrom: null,
+    title: 'Departamento de 1 dormitorio en General Paz',
+    street: 'Jacinto Ríos',
+    streetNumber: 1120,
+    floor: '2° C',
+    province: 'Córdoba',
+    city: 'Córdoba Capital',
+    neighborhoodSlug: 'general-paz',
+    neighborhoodName: 'General Paz',
+    type: 'departamento',
+    description: 'Departamento de un dormitorio, luminoso, a dos cuadras de la plaza.',
+    totalAreaM2: 45,
+    coveredAreaM2: 42,
+    rooms: 2,
+    bedrooms: 1,
+    bathrooms: 1,
+    ageYears: 15,
+    characteristics: ['balcon'],
+    photos: fotos(generalPaz2, guemes1, centro3),
+    mainPhotoIndex: 0,
+    priceMonthly: 380000,
+    expenses: 40000,
+    adjustmentIndex: 'ICL',
+    adjustmentEveryMonths: 12,
+    paymentMethods: [TRANSFERENCIA],
+    dailyInterestPct: null,
+    graceDays: null,
+    contractMonths: 24,
+    depositMonths: 1,
+    rental: null,
+    validacion: { estado: 'pendiente', alAprobar: 'publicada' },
   },
 ]
 

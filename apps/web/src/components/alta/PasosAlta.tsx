@@ -67,6 +67,8 @@ import { seVeEnBusqueda, tituloDePropiedadNueva } from '@/services/adapters/prop
 import { hoy } from '@/lib/utils/fechas'
 import { CaracteristicasField, GarantiasField, IndiceField, MediosPagoField, Stepper } from './CamposAlta'
 import { FotosField } from './FotosField'
+import { TitularidadField } from './TitularidadField'
+import { reglasTitularidad, reglasTitularidadOpcional } from '@/lib/validation/titularidad.rules'
 import styles from './Alta.module.css'
 
 /** Etiqueta con "(opcional)" en gris, como pide el diseño (los obligatorios no llevan asterisco). */
@@ -232,7 +234,9 @@ export function PasoCaracteristicas({ estadoSoloLectura = false, disponibleGuard
             name="status"
             label="Estado de la publicación"
             rules={estadoSoloLectura ? reglasEstadoEdicion : reglasEstado}
-            extra={estadoSoloLectura ? undefined : 'Publicada se ve en la búsqueda. Pausada no. Pasa a alquilada cuando firmás el contrato.'}
+            // US-01 (desde el 22/12): la propiedad nueva queda en revisión; este es el estado que toma
+            // cuando un administrador aprueba la documentación (US-48).
+            extra={estadoSoloLectura ? undefined : 'El estado que toma cuando un administrador apruebe la documentación. Publicada se ve en la búsqueda; pausada no.'}
           >
             <Select
               size="large"
@@ -274,10 +278,18 @@ interface PasoFotosProps {
    * no lo pasa: ahí el mínimo vale siempre.
    */
   fotosOriginales?: FotoNueva[]
+  /**
+   * Suma la documentación de titularidad debajo de las fotos: `obligatoria` en el alta (US-01) y al
+   * cambiar la dirección de una propiedad aprobada (US-03); `opcional` al reenviar una rechazada
+   * (US-03: sin documentos se mantienen los anteriores). Sin el dato, no se muestra.
+   */
+  titularidad?: 'obligatoria' | 'opcional'
+  /** Texto de la sección de titularidad; por defecto, el del alta. */
+  textoTitularidad?: string
 }
 
 /** Alta · 03. US-01: de 3 a 50 fotos JPG o PNG de hasta 350 KB; la primera es la principal. */
-export function PasoFotos({ fotosOriginales }: PasoFotosProps = {}) {
+export function PasoFotos({ fotosOriginales, titularidad, textoTitularidad }: PasoFotosProps = {}) {
   return (
     <div className={styles.step}>
       <FormSection title="Subí las fotos" description="Con 3 fotos alcanza para publicar, pero con 6 o más se entiende mucho mejor la propiedad.">
@@ -289,6 +301,17 @@ export function PasoFotos({ fotosOriginales }: PasoFotosProps = {}) {
           <Input />
         </Form.Item>
       </FormSection>
+      {titularidad && (
+        // US-01: un solo campo, sin preguntar qué documento es (lo evalúa el administrador, US-48).
+        <FormSection
+          title={titularidad === 'opcional' ? 'Documentación de titularidad (opcional)' : 'Documentación de titularidad'}
+          description={textoTitularidad ?? 'Un administrador la revisa antes de publicar la propiedad, para confirmar que es tuya.'}
+        >
+          <Form.Item name="titularidad" rules={titularidad === 'opcional' ? reglasTitularidadOpcional : reglasTitularidad} className={styles.noLabel}>
+            <TitularidadField />
+          </Form.Item>
+        </FormSection>
+      )}
     </div>
   )
 }
@@ -517,6 +540,7 @@ export function PasoRevision({ valores, onEditar }: PasoRevisionProps) {
   const medios = valores.paymentMethods.map((medio) => MEDIO_PAGO_CORTO[medio.method])
   // Publicada, o alquilada con fecha de disponibilidad (alquilada/publicada).
   const publicada = valores.status ? seVeEnBusqueda({ status: valores.status, availableFrom: valores.availableFrom ?? null }) : false
+  const titularidad = valores.titularidad ?? []
 
   return (
     <div className={styles.review}>
@@ -555,6 +579,18 @@ export function PasoRevision({ valores, onEditar }: PasoRevisionProps) {
             ))}
             {fotosOrdenadas.length > 4 && <span className={styles.summaryPhotoMore}>+{fotosOrdenadas.length - 4}</span>}
           </div>
+        </Resumen>
+        <Resumen title="Documentación de titularidad" onEditar={() => onEditar(2)} data-testid="alta-resumen-titularidad">
+          <DetailList
+            column={1}
+            items={[
+              {
+                label: 'Documentos',
+                value: titularidad.length ? enumerar(titularidad.map((doc) => doc.file.name)) : '—',
+              },
+              { label: 'Quién la ve', value: 'Solo un administrador de RentAR' },
+            ]}
+          />
         </Resumen>
         <Resumen title="Condiciones" onEditar={() => onEditar(3)} data-testid="alta-resumen-condiciones">
           <DetailList
@@ -598,8 +634,8 @@ export function PasoRevision({ valores, onEditar }: PasoRevisionProps) {
           <span className={styles.previewTitle}>Así te van a ver</span>
           <span className={styles.previewText}>
             {publicada
-              ? 'Esta es la tarjeta que aparece en la búsqueda de propiedades.'
-              : 'Mientras esté pausada, o alquilada sin fecha de disponibilidad, no aparece en la búsqueda. Así se va a ver cuando la publiques.'}
+              ? 'Esta es la tarjeta que va a aparecer en la búsqueda cuando un administrador apruebe la documentación.'
+              : 'Mientras esté pausada no aparece en la búsqueda. Así se va a ver cuando la publiques.'}
           </span>
           {/* `inert`: es una vista previa, la tarjeta no se puede tocar. */}
           <div className={styles.previewCard} inert data-testid="alta-vista-previa">
@@ -627,14 +663,14 @@ export function PasoRevision({ valores, onEditar }: PasoRevisionProps) {
         </section>
 
         <section className={styles.beforeNotes}>
-          <span className={styles.beforeTitle}>{publicada ? 'Antes de publicar' : 'Antes de guardar'}</span>
+          <span className={styles.beforeTitle}>Antes de enviar</span>
           <ul className={styles.beforeList}>
+            {/* US-01 (desde el 22/12): la propiedad queda en revisión hasta que la apruebe un administrador (US-48). */}
+            <li>La propiedad queda en revisión: no aparece en la búsqueda hasta que un administrador apruebe la documentación.</li>
             {publicada ? (
-              <li>
-                Al publicar, la propiedad queda visible para cualquiera que busque en Córdoba.
-              </li>
+              <li>Cuando la aprueben, se publica sola y queda visible para cualquiera que busque en Córdoba.</li>
             ) : (
-              <li>Queda guardada en Mis propiedades como {estadoTexto.toLowerCase()}, sin aparecer en la búsqueda.</li>
+              <li>Cuando la aprueben, queda {estadoTexto.toLowerCase()} en Mis propiedades, sin aparecer en la búsqueda, hasta que la publiques.</li>
             )}
             <li>El precio y el índice se copian al contrato cuando aceptes a un inquilino.</li>
           </ul>

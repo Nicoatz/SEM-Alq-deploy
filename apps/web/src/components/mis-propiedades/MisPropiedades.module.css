@@ -231,6 +231,15 @@
   color: var(--rentar-color-text-tertiary);
 }
 
+/* US-02: el motivo del rechazo, cortado a dos líneas (entero en el detalle y al editarla). */
+.motivoRechazo {
+  max-width: 220px;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
 .muted {
   font-size: 0.84375rem;
   color: var(--rentar-color-neutral);

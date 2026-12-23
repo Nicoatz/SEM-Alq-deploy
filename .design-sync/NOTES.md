@@ -960,3 +960,21 @@ su tarjeta al catálogo y al bundle de `/design-sync`.
   `PropertyCardBusqueda` (la prop `address` no cambia); el preview de `PropertyCard` usa "Rondeau 480". Los
   templates de Claude Design ("Búsqueda de propiedades", "Detalle de propiedad", "Flujo de solicitudes")
   todavía muestran "Rondeau al 400" y el texto "Mostramos la cuadra…": actualizarlos al sincronizar.
+
+## `StatusTag`: dominios `identidad` y `verificacion` (22/12/2026), aprobado por el PO el 23/12/2026, sin subir
+
+- US-45 a US-47. `StatusDomain` (`@rentar/shared-types/status.ts`) suma `identidad` (`sin_acreditar`
+  "Sin acreditar" neutral, `pendiente` "En revisión" warning, `aprobada` "Acreditada" success,
+  `rechazada` "Rechazada" error) y `verificacion` (`pendiente` "Pendiente", `aprobada` "Aprobada",
+  `rechazada` "Rechazada"), con sus entradas en `tokens/status-meta.ts`. Solo se agregan dominios: los
+  existentes no cambian. El catálogo `/design-system` los muestra. Las pantallas que los usan (bloque
+  "Identidad" de Mi perfil y "Verificaciones" del admin) no tienen diseño en Claude Design: siguen el
+  estilo de Mi perfil y de "Uso de la plataforma".
+
+## `StatusTag`: estados `en_revision` y `rechazada` del dominio `propiedad` (23/12/2026), aprobado por el PO el 23/12/2026, sin subir
+
+- US-02 con US-48. `PropertyStatus` suma `en_revision` ("En revisión", neutral, reloj) y `rechazada`
+  ("Rechazada", error, cruz). "En revisión" va en neutral y no en warning a propósito: las indicaciones
+  del back piden un color distinto del de "Pausada" (warning), y no es algo que el locador decidió. Los
+  cuatro estados de antes no cambian. El catálogo `/design-system` los muestra. Las pantallas que los
+  usan (Mis propiedades, el detalle y la edición) no tienen diseño para estos casos en Claude Design.

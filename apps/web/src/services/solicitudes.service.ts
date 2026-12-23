@@ -72,6 +72,7 @@ import { delay } from './shared/delay'
 import { ServiceError } from './shared/errors'
 import { readMockCollection, saveMockRecord } from './shared/mockStore'
 import { contratoDeSolicitudMock, contratoFinalizadoDeAceptadaMock, propiedadConContratoActivoMock } from './adapters/contrato-mock.adapter'
+import { exigirIdentidadMock } from './adapters/verificacion-mock.adapter'
 import { perfilMockDe } from './perfil.service'
 import { requireSessionUserId } from './shared/session'
 import { readUsuariosMock } from './usuarios.service'
@@ -269,7 +270,10 @@ async function cambiarEstadoReal(solicitudId: string, accion: AccionSolicitud, v
  * @backend GET /api/v1/solicitudes/preparar?id_inmueble=:id   (existe) → SolicitudPreparacionResponse
  * @returns PreparacionSolicitud
  * @throws {ServiceError}
- *   - `forbidden`: es su propia publicación ({@link SOLICITUD_PROPIA_MESSAGE}).
+ *   - `forbidden`: es su propia publicación ({@link SOLICITUD_PROPIA_MESSAGE}),
+ *     o, con `apiCode` `IDENTIDAD_NO_VERIFICADA`, la identidad no está
+ *     acreditada (US-45: el mensaje dice si falta cargarla, está en revisión o
+ *     fue rechazada).
  *   - `not_found`: la propiedad no existe.
  *   - `validation`: la propiedad ya no recibe solicitudes ({@link PROPIEDAD_NO_SOLICITABLE_MESSAGE}).
  *   - `unauthorized`: sin sesión.
@@ -282,6 +286,7 @@ export async function prepararSolicitud(propertyId: string): Promise<Preparacion
     await delay(300)
     const userId = requireSessionUserId()
     const propiedad = propiedadSolicitableMock(propertyId, userId)
+    exigirIdentidadMock(userId, 'solicitar un alquiler')
     // El perfil completo (con el DNI vigente, incluso el editado en "Mi
     // perfil", que vive solo en memoria: ver `perfil.service`).
     const perfil = perfilMockDe(userId)
@@ -317,7 +322,8 @@ export async function prepararSolicitud(propertyId: string): Promise<Preparacion
  *     (mensaje de más de 600, teléfono que no es E.164, email, ingresos,
  *     convivientes, garantías exigidas, aceptación; ver
  *     `errorDeSolicitudNueva`) o la propiedad ya no se puede solicitar.
- *   - `forbidden`: es su propia publicación.
+ *   - `forbidden`: es su propia publicación, o la identidad no está acreditada
+ *     (`apiCode` `IDENTIDAD_NO_VERIFICADA`, US-45).
  *   - `conflict`: ya tiene una solicitud pendiente o aceptada para esa propiedad.
  *   - `not_found`: la propiedad no existe.
  *
@@ -347,6 +353,7 @@ export async function enviarSolicitud(nueva: SolicitudNueva, archivos: readonly 
     await delay(800)
     const userId = requireSessionUserId()
     const propiedad = propiedadSolicitableMock(nueva.propertyId, userId)
+    exigirIdentidadMock(userId, 'solicitar un alquiler')
     const errorGarantias = errorDeArchivosGarantia(archivos, propiedad.requiredGuarantees ?? [])
     if (errorGarantias) throw new ServiceError('validation', errorGarantias)
     const existentes = readSolicitudesMock()

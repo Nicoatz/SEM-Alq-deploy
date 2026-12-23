@@ -20,6 +20,7 @@
  * `apps/web/src/components/perfil/*`.
  */
 import type { UserRole } from './status'
+import type { IdentidadUsuario } from './verificacion'
 
 /**
  * Contrato que impide cambiar nombre, apellido y DNI (US-21: "no se pueden
@@ -62,6 +63,11 @@ export interface PerfilUsuario {
   roles: UserRole[]
   /** Contrato que bloquea los datos de identidad; `null` si no hay ninguno. */
   identityLock: BloqueoIdentidad | null
+  /**
+   * Acreditación de identidad (US-45, se ve en US-20). `null` para el
+   * administrador: no la acredita, es quien la revisa.
+   */
+  identidad: IdentidadUsuario | null
 }
 
 /**

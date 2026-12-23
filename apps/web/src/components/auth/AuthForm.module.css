@@ -161,3 +161,26 @@
   font-size: 0.875rem;
   color: var(--rentar-color-text-secondary);
 }
+
+/* Registro listo: el aviso para acreditar la identidad (US-45). */
+.identidadAviso {
+  margin: 0;
+  font-size: 0.875rem;
+  line-height: 1.45;
+  text-align: center;
+  color: var(--rentar-color-text-secondary);
+}
+
+/* Paso "Acreditá tu identidad" del registro (US-45). */
+.identidadIntro {
+  margin: 0;
+  font-size: 0.9375rem;
+  line-height: 1.5;
+  color: var(--rentar-color-text-secondary);
+}
+
+.identidadPaso {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}

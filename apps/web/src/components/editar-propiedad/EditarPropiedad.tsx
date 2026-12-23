@@ -20,26 +20,36 @@
  * - Si se sale con cambios sin guardar, se pregunta antes: con los botones
  *   de la pantalla, con cualquier link interno y al cerrar o recargar la
  *   pestaña (`beforeunload`).
+ * - Verificación de la titularidad (US-03 con US-01 y US-48, 22/12, indicaciones del back):
+ *   - **En revisión:** sin formulario, un aviso (el back responde 409 `PROPIEDAD_EN_REVISION`).
+ *   - **Rechazada:** el motivo arriba, la titularidad opcional (sin documentos se mantienen los
+ *     anteriores) y "Guardar y reenviar a revisión": guardar siempre la reenvía, aunque no cambie nada.
+ *   - **Aprobada:** si cambia la dirección (con el criterio del back, `cambiaLaDireccion`), aparece la
+ *     titularidad obligatoria y se pide confirmar antes de guardar: deja de estar publicada hasta que
+ *     la aprueben. Otro cambio se guarda como siempre.
+ *   - Si quedó en revisión, la pantalla lo dice y ofrece volver (ya no se puede seguir editando).
+ *   - Errores con `codigo`: en revisión (volver a la lista), identidad sin acreditar ("Ir a Mi
+ *     perfil") y titularidad requerida (se marca el campo).
  * NOTA: el diseño marca cada campo cambiado con "Modificado · antes …"; no
  * va (decisión del PO: alcanza con el contador).
  * NOTA: US-03 no tiene criterios escritos todavía: se usó el diseño como
  * criterio (decisión del PO, como con US-41).
  *
- * De dónde saca los datos: `getMiPropiedad` y `actualizarPropiedad`.
+ * De dónde saca los datos: `getMiPropiedad` y `actualizarPropiedad` (con `cambiaLaDireccion`).
  * Quién lo usa: `app/(app)/panel/propiedades/[id]/editar/page.tsx`.
  */
 import { useCallback, useEffect, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { Alert, Button, Form, Skeleton } from 'antd'
-import type { PropiedadLocadorDetalle } from '@rentar/shared-types'
+import type { PropiedadLocadorDetalle, PropiedadNueva } from '@rentar/shared-types'
 import { ConfirmActionModal, EmptyState, PageHeader } from '@rentar/ui'
 import { contarCambios, erroresDeFormulario, esErrorDeValidacion, altaValuesToPropiedadNueva, propiedadNuevaToAltaValues, type ErrorDeCampo } from '@/lib/alta/valores'
 import { useServiceCall } from '@/lib/hooks/useServiceCall'
-import type { AltaValues } from '@/lib/validation/propiedad.rules'
+import { ALTA_VALORES_INICIALES, type AltaValues } from '@/lib/validation/propiedad.rules'
 import { PasoCaracteristicas, PasoCondiciones, PasoFotos, PasoUbicacion } from '@/components/alta/PasosAlta'
 import { fecha } from '@/components/mi-propiedad/textosPropiedad'
-import { actualizarPropiedad, getMiPropiedad } from '@/services/propiedades.service'
+import { actualizarPropiedad, cambiaLaDireccion, getMiPropiedad } from '@/services/propiedades.service'
 import { ServiceError } from '@/services/shared/errors'
 import styles from './EditarPropiedad.module.css'
 
@@ -50,6 +60,9 @@ const SECCIONES = [
   { key: 'fotos', title: 'Fotos' },
   { key: 'condiciones', title: 'Condiciones' },
 ] as const
+
+/** Dónde se acredita la identidad (bloque "Identidad" de Mi perfil), como en el alta. */
+const HREF_ACREDITAR_IDENTIDAD = '/panel/perfil#identidad'
 
 /** Props de {@link EditarPropiedad}. */
 interface EditarPropiedadProps {
@@ -64,6 +77,11 @@ function miga(id: string, direccion: string) {
     { label: direccion, href: `/panel/propiedades/${encodeURIComponent(id)}` },
     { label: 'Editar' },
   ]
+}
+
+/** Los valores del formulario como `PropiedadNueva`, completando lo que `useWatch` todavía no trae. */
+function comoPropiedad(original: AltaValues, valores: Partial<AltaValues> | undefined): PropiedadNueva {
+  return altaValuesToPropiedadNueva({ ...ALTA_VALORES_INICIALES, ...original, ...(valores ?? {}) })
 }
 
 /** "1 cambio sin guardar" / "Cambios sin guardar: 3". */
@@ -117,6 +135,8 @@ function FormularioEdicion({ detalle }: { detalle: PropiedadLocadorDetalle }) {
   const [form] = Form.useForm<AltaValues>()
   const valores = Form.useWatch([], form) as AltaValues | undefined
   const hrefDetalle = `/panel/propiedades/${encodeURIComponent(detalle.id)}`
+  /** US-03: una rechazada se reenvía a revisión al guardar. */
+  const rechazada = detalle.status === 'rechazada'
 
   // ─── Estado local ───────────────────────────────────────────────────
   /** Lo guardado: contra esto se cuentan los cambios. Se actualiza al guardar. */
@@ -127,45 +147,86 @@ function FormularioEdicion({ detalle }: { detalle: PropiedadLocadorDetalle }) {
   const [guardado, setGuardado] = useState(false)
   /** Se tocó "Guardar" pero no había nada que mandar: no se guardó nada. */
   const [sinCambios, setSinCambios] = useState(false)
+  /** US-03: confirmar el cambio de dirección de una propiedad aprobada antes de guardar. */
+  const [confirmarDireccion, setConfirmarDireccion] = useState(false)
+  /** US-03: la propiedad quedó en revisión al guardar (reenvío o cambio de dirección): ya no se edita. */
+  const [enviadaARevision, setEnviadaARevision] = useState<{ motivo: 'reenvio' | 'direccion'; actualizada: PropiedadLocadorDetalle } | null>(null)
 
-  const cambios = valores ? contarCambios(original, valores) : 0
-  const salida = useAvisoSalida(cambios > 0 && !guardando)
+  const documentos = valores?.titularidad ?? []
+  // La titularidad no es un campo guardado: adjuntarla cuenta como un cambio (ver `contarCambios`).
+  const cambios = (valores ? contarCambios(original, valores) : 0) + (documentos.length > 0 ? 1 : 0)
+  const salida = useAvisoSalida(cambios > 0 && !guardando && enviadaARevision === null)
+  // US-03: en una aprobada, cambiar la dirección la manda a revisión y pide la titularidad otra vez.
+  const direccionCambiada = !rechazada && valores !== undefined && cambiaLaDireccion(comoPropiedad(original, undefined), comoPropiedad(original, valores))
+  const titularidad: 'obligatoria' | 'opcional' | undefined = rechazada ? 'opcional' : direccionCambiada ? 'obligatoria' : undefined
 
   // ─── Handlers ───────────────────────────────────────────────────────
+  /** "Guardar": valida y, si cambia la dirección de una aprobada, pide confirmar antes de mandar. */
   async function guardar(): Promise<void> {
+    const validos = await validar()
+    if (!validos) return
+    if (direccionCambiada) {
+      setConfirmarDireccion(true)
+      return
+    }
+    await enviar(validos)
+  }
+
+  /** Corre las validaciones del alta; con errores, arma el resumen y lleva al primero. */
+  async function validar(): Promise<AltaValues | null> {
     let validos: AltaValues
     try {
       await form.validateFields()
       validos = form.getFieldsValue(true) as AltaValues
     } catch (error) {
-      if (!esErrorDeValidacion(error)) return
+      if (!esErrorDeValidacion(error)) return null
       const lista = erroresDeFormulario(error.errorFields)
       setErrores(lista)
       const primero = lista[0]
       if (primero) form.scrollToField(primero.name, { focus: true, block: 'center' })
-      return
+      return null
     }
+    return validos
+  }
 
+  /** Manda los cambios (y la titularidad, si se adjuntó). */
+  async function enviar(validos: AltaValues): Promise<void> {
+    setConfirmarDireccion(false)
     setGuardando(true)
     setErrorGuardar(null)
     setGuardado(false)
     setSinCambios(false)
     try {
       // Se compara contra lo guardado (la precarga): solo viaja lo que cambió.
-      const actualizada = await actualizarPropiedad(detalle.id, altaValuesToPropiedadNueva(original), altaValuesToPropiedadNueva(validos))
+      const actualizada = await actualizarPropiedad(detalle.id, altaValuesToPropiedadNueva(original), altaValuesToPropiedadNueva(validos), {
+        titularidad: (validos.titularidad ?? []).map((documento) => documento.file),
+        reenviar: rechazada,
+      })
       if (!actualizada) {
         // No había nada para el back (por ejemplo, solo una característica que la base no tiene): no se guardó nada.
         setSinCambios(true)
         return
       }
+      // US-03: si volvió a revisión ya no se puede editar; la pantalla lo dice.
+      if (actualizada.status === 'en_revision') {
+        setEnviadaARevision({ motivo: rechazada ? 'reenvio' : 'direccion', actualizada })
+        window.scrollTo({ top: 0, behavior: 'smooth' })
+        return
+      }
       const nuevos = propiedadNuevaToAltaValues(actualizada.values)
-      form.setFieldsValue(nuevos)
+      form.setFieldsValue({ ...nuevos, titularidad: [] })
       setOriginal(nuevos)
       setErrores([])
       setGuardado(true)
       window.scrollTo({ top: 0, behavior: 'smooth' })
     } catch (error) {
-      setErrorGuardar(error instanceof ServiceError ? error : new ServiceError('server', 'Ocurrió un error inesperado.'))
+      const fallo = error instanceof ServiceError ? error : new ServiceError('server', 'Ocurrió un error inesperado.')
+      // US-03: cambió la dirección sin documentos (el back lo frena con `TITULARIDAD_REQUERIDA`): se marca el campo.
+      if (fallo.apiCode === 'TITULARIDAD_REQUERIDA') {
+        form.setFields([{ name: 'titularidad', errors: [fallo.message] }])
+        form.scrollToField('titularidad', { block: 'center' })
+      }
+      setErrorGuardar(fallo)
     } finally {
       setGuardando(false)
     }
@@ -186,21 +247,59 @@ function FormularioEdicion({ detalle }: { detalle: PropiedadLocadorDetalle }) {
   }
 
   // ─── Render ─────────────────────────────────────────────────────────
+  if (enviadaARevision) return <EnviadaARevision detalle={enviadaARevision.actualizada} motivo={enviadaARevision.motivo} />
+
   const publicada = detalle.status === 'publicada' || detalle.status === 'alquilada_publicada'
+  const rechazo = detalle.revision?.rechazo ?? null
+  const textoGuardar = rechazada ? 'Guardar y reenviar a revisión' : 'Guardar cambios'
   return (
     <div className={styles.page} data-testid="editar-propiedad">
-      <PageHeader title="Editar publicación" subtitle={detalle.address} breadcrumb={miga(detalle.id, detalle.address)} />
+      <PageHeader title={rechazada ? 'Modificar y reenviar' : 'Editar publicación'} subtitle={detalle.address} breadcrumb={miga(detalle.id, detalle.address)} />
 
-      <Alert
-        type="info"
-        showIcon
-        title={
-          publicada
-            ? 'Estás editando una propiedad publicada: los cambios se ven en la búsqueda al guardar.'
-            : 'Esta propiedad no está publicada: los cambios no se ven en la búsqueda.'
-        }
-        data-testid="editar-propiedad-aviso"
-      />
+      {rechazada ? (
+        // US-03: "mostrar el motivo del rechazo arriba del formulario".
+        <Alert
+          type="error"
+          showIcon
+          title={rechazo?.fecha ? `Rechazamos tu propiedad el ${fecha(rechazo.fecha)}` : 'Rechazamos tu propiedad'}
+          description={
+            <>
+              {rechazo?.motivo && (
+                <span className={styles.motivoRechazo} data-testid="editar-propiedad-motivo-rechazo">
+                  Motivo: {rechazo.motivo}
+                </span>
+              )}
+              <span>
+                Corregí lo que haga falta y guardá: la reenviás a revisión. Si el problema era la documentación, adjuntá otra en
+                &quot;Fotos&quot;; si no adjuntás nada, se mantiene la anterior.
+              </span>
+            </>
+          }
+          data-testid="editar-propiedad-rechazada"
+        />
+      ) : (
+        <Alert
+          type="info"
+          showIcon
+          title={
+            publicada
+              ? 'Estás editando una propiedad publicada: los cambios se ven en la búsqueda al guardar.'
+              : 'Esta propiedad no está publicada: los cambios no se ven en la búsqueda.'
+          }
+          data-testid="editar-propiedad-aviso"
+        />
+      )}
+
+      {/* US-03: cambiar la dirección de una aprobada la manda a revisión. */}
+      {direccionCambiada && (
+        <Alert
+          type="warning"
+          showIcon
+          title="Cambiaste la dirección"
+          description={`Para guardar, adjuntá la documentación de titularidad de la nueva dirección (en "Fotos"). La propiedad ${publicada ? 'va a dejar de estar publicada' : 'va a quedar en revisión'} hasta que un administrador la revise.`}
+          data-testid="editar-propiedad-direccion-cambiada"
+        />
+      )}
 
       {guardado && (
         <Alert
@@ -234,7 +333,22 @@ function FormularioEdicion({ detalle }: { detalle: PropiedadLocadorDetalle }) {
           type="error"
           showIcon
           title="No pudimos guardar los cambios"
-          description={`${errorGuardar.message} Tus cambios siguen acá: no perdiste nada.`}
+          description={
+            errorGuardar.apiCode === 'PROPIEDAD_EN_REVISION' ? errorGuardar.message : `${errorGuardar.message} Tus cambios siguen acá: no perdiste nada.`
+          }
+          action={
+            // US-03: en revisión no se modifica: "mostrar el texto y volver a la lista". Sin la identidad
+            // acreditada, el reenvío o el cambio de dirección piden ir a Mi perfil.
+            errorGuardar.apiCode === 'PROPIEDAD_EN_REVISION' ? (
+              <Button size="small" onClick={() => router.push('/panel/propiedades')} data-testid="editar-propiedad-error-volver">
+                Ir a mis propiedades
+              </Button>
+            ) : errorGuardar.apiCode === 'IDENTIDAD_NO_VERIFICADA' ? (
+              <Link href={HREF_ACREDITAR_IDENTIDAD} className={styles.link} data-testid="editar-propiedad-ir-identidad">
+                Ir a Mi perfil
+              </Link>
+            ) : undefined
+          }
           data-testid="editar-propiedad-error"
         />
       )}
@@ -288,7 +402,15 @@ function FormularioEdicion({ detalle }: { detalle: PropiedadLocadorDetalle }) {
           </section>
           <section id="fotos" className={styles.seccion}>
             {/* El mínimo de 3 fotos se pide solo si se cambian las fotos (ver `reglasFotosEdicion`). */}
-            <PasoFotos fotosOriginales={original.photos} />
+            <PasoFotos
+              fotosOriginales={original.photos}
+              titularidad={titularidad}
+              textoTitularidad={
+                rechazada
+                  ? 'Si el problema era la documentación, adjuntá la nueva (de 1 a 5 archivos PDF, JPG o PNG, de hasta 5 MB). Reemplaza a la anterior. Si no adjuntás nada, se mantiene la que enviaste.'
+                  : 'Como cambiaste la dirección, adjuntá de 1 a 5 documentos (PDF, JPG o PNG, de hasta 5 MB) que acrediten que la propiedad es tuya. Un administrador los revisa antes de volver a publicarla.'
+              }
+            />
           </section>
           <section id="condiciones" className={styles.seccion}>
             <PasoCondiciones soloLectura />
@@ -305,8 +427,9 @@ function FormularioEdicion({ detalle }: { detalle: PropiedadLocadorDetalle }) {
           <Button size="large" onClick={descartar} disabled={guardando} data-testid="editar-propiedad-descartar">
             Descartar cambios
           </Button>
-          <Button type="primary" size="large" onClick={() => void guardar()} loading={guardando} disabled={cambios === 0} data-testid="editar-propiedad-guardar">
-            Guardar cambios
+          {/* US-03: en una rechazada, guardar siempre la reenvía (aunque no cambie nada). */}
+          <Button type="primary" size="large" onClick={() => void guardar()} loading={guardando} disabled={cambios === 0 && !rechazada} data-testid="editar-propiedad-guardar">
+            {textoGuardar}
           </Button>
         </div>
       </div>
@@ -321,6 +444,48 @@ function FormularioEdicion({ detalle }: { detalle: PropiedadLocadorDetalle }) {
         onCancel={salida.quedarse}
         data-testid="editar-propiedad-salir-modal"
       />
+
+      {/* US-03: "antes de guardar, pedir confirmación" del cambio de dirección de una aprobada. */}
+      <ConfirmActionModal
+        open={confirmarDireccion}
+        title="¿Guardar la nueva dirección?"
+        description={`Cambiaste la dirección: la propiedad ${publicada ? 'va a dejar de estar publicada' : 'va a quedar en revisión'} hasta que un administrador revise la documentación.${publicada ? ' Cuando la aprueben, vuelve a publicarse sola.' : ''}`}
+        confirmLabel="Guardar y enviar a revisión"
+        cancelLabel="Volver"
+        onConfirm={() => void enviar(form.getFieldsValue(true) as AltaValues)}
+        onCancel={() => setConfirmarDireccion(false)}
+        data-testid="editar-propiedad-confirmar-direccion"
+      />
+    </div>
+  )
+}
+
+// ─── Quedó en revisión ──────────────────────────────────────────────────
+
+/**
+ * US-03: la propiedad quedó en revisión al guardar (reenvío de una rechazada o cambio de dirección de
+ * una aprobada). Mismos textos que el `message` del back. Ya no se puede seguir editando.
+ */
+function EnviadaARevision({ detalle, motivo }: { detalle: PropiedadLocadorDetalle; motivo: 'reenvio' | 'direccion' }) {
+  const router = useRouter()
+  return (
+    <div className={styles.page}>
+      <PageHeader title="Editar publicación" subtitle={detalle.address} breadcrumb={miga(detalle.id, detalle.address)} />
+      <div className={styles.emptyBlock} data-testid="editar-propiedad-en-revision-exito">
+        <EmptyState
+          title={motivo === 'reenvio' ? 'Reenviamos la propiedad a revisión' : 'Guardamos los cambios: tu propiedad quedó en revisión'}
+          description={
+            motivo === 'reenvio'
+              ? 'Un administrador va a revisar la documentación antes de publicarla. Te avisamos cuando la resuelva.'
+              : 'Como cambiaste la dirección, no se publica hasta que un administrador apruebe la documentación. Te avisamos cuando la resuelva.'
+          }
+          action={
+            <Button type="primary" onClick={() => router.push(`/panel/propiedades/${encodeURIComponent(detalle.id)}`)} data-testid="editar-propiedad-en-revision-volver">
+              Volver al detalle
+            </Button>
+          }
+        />
+      </div>
     </div>
   )
 }
@@ -368,6 +533,7 @@ export function EditarPropiedad({ id }: EditarPropiedadProps) {
     )
   }
   if (carga.data.activeContract) return <EdicionBloqueada detalle={carga.data} />
+  if (carga.data.status === 'en_revision') return <EdicionEnRevision detalle={carga.data} />
   return <FormularioEdicion detalle={carga.data} />
 }
 
@@ -396,6 +562,30 @@ function EdicionBloqueada({ detalle }: { detalle: PropiedadLocadorDetalle }) {
           description={`${detalle.address} está alquilada${aQuien}${hasta}. Para editarla, primero tiene que terminar el contrato.`}
           action={
             <Button type="primary" onClick={() => router.push(`/panel/propiedades/${encodeURIComponent(detalle.id)}`)} data-testid="editar-propiedad-bloqueada-volver">
+              Volver al detalle
+            </Button>
+          }
+        />
+      </div>
+    </div>
+  )
+}
+
+/**
+ * US-03: una propiedad en revisión no se modifica (el back responde 409 `PROPIEDAD_EN_REVISION`). Sin
+ * formulario y sin llamar al back, como con una alquilada.
+ */
+function EdicionEnRevision({ detalle }: { detalle: PropiedadLocadorDetalle }) {
+  const router = useRouter()
+  return (
+    <div className={styles.page}>
+      <PageHeader title="Editar publicación" subtitle={detalle.address} breadcrumb={miga(detalle.id, detalle.address)} />
+      <div className={styles.emptyBlock} data-testid="editar-propiedad-en-revision">
+        <EmptyState
+          title="Tu propiedad está en revisión"
+          description="Vas a poder modificarla cuando un administrador la apruebe o la rechace."
+          action={
+            <Button type="primary" onClick={() => router.push(`/panel/propiedades/${encodeURIComponent(detalle.id)}`)} data-testid="editar-propiedad-en-revision-volver-detalle">
               Volver al detalle
             </Button>
           }

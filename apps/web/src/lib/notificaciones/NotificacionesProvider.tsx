@@ -35,7 +35,7 @@ import { useAuth } from '@/lib/auth/AuthProvider'
 import { useConfirmarSalida } from '@/lib/navigation/AvisoCambiosProvider'
 import { listarNotificaciones, marcarNotificacionLeida, marcarTodasLasNotificacionesLeidas } from '@/services/notificaciones.service'
 import { enlaceDeNotificacion } from './enlace'
-import type { Notificacion } from './tipos'
+import { esAvisoDeLaCuenta, type Notificacion } from './tipos'
 
 /** Cuántas trae la campanita (Ajustes §3: las últimas 5, sin scroll). */
 export const RECIENTES_CAMPANITA = 5
@@ -145,7 +145,8 @@ export function NotificacionesProvider({ children }: { children: ReactNode }) {
         marcarLeida()
         return
       }
-      const cambiaRol = aviso.rolDestino !== activeRole && roles.includes(aviso.rolDestino)
+      // US-23: los avisos de identidad son de la cuenta (Mi perfil se abre con cualquier rol): no cambian el rol.
+      const cambiaRol = !esAvisoDeLaCuenta(aviso.tipo) && aviso.rolDestino !== activeRole && roles.includes(aviso.rolDestino)
       confirmarSalida(
         () => {
           marcarLeida()

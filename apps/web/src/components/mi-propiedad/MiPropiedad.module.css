@@ -425,3 +425,11 @@
     flex: 1;
   }
 }
+
+/* US-02: el motivo del rechazo, en su propio renglón dentro del aviso. */
+.motivoRechazo {
+  display: block;
+  margin-bottom: var(--rentar-spacing-xs);
+  font-weight: 600;
+  white-space: pre-line;
+}

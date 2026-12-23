@@ -10,6 +10,8 @@
  * Quién lo usa: `@rentar/ui` (`StatusTag`, `statusMeta`, `UserMenu`,
  * `AppShell`) y las pantallas de `apps/web`.
  */
+import type { EstadoIdentidad, EstadoVerificacion } from './verificacion'
+
 
 /**
  * Estado de una propiedad publicada por su dueño.
@@ -20,10 +22,15 @@
  * pero como ya tiene fecha de disponibilidad futura vuelve a listarse en
  * `/buscar` como "disponible el dd/mm/aaaa" (US-34, US-02).
  *
+ * `en_revision` y `rechazada` (US-01, US-48, US-02): la propiedad todavía no fue aprobada por un
+ * administrador (o fue rechazada). En el back siguen `pausado` en `estado_alquiler`; el estado a
+ * mostrar llega en `estado_publicacion` de `GET /mis-alquileres`. Solo los ve el dueño: nunca
+ * aparecen en `/buscar`.
+ *
  * NOTA: no existe un estado `borrador` — quedó fuera del alcance del MVP.
  * Adaptador: `propiedad.adapter.ts#misAlquileresItemToPropiedadLocador`.
  */
-export type PropertyStatus = 'publicada' | 'pausada' | 'alquilada' | 'alquilada_publicada'
+export type PropertyStatus = 'publicada' | 'pausada' | 'alquilada' | 'alquilada_publicada' | 'en_revision' | 'rechazada'
 
 /**
  * Estado del contrato de alquiler entre locador, locatario y garante.
@@ -96,6 +103,8 @@ export type StatusDomain =
   | 'solicitud'
   | 'usuario'
   | 'factura'
+  | 'identidad'
+  | 'verificacion'
 
 /**
  * Mapea cada {@link StatusDomain} a su tipo de estado correspondiente. La usa
@@ -112,4 +121,8 @@ export interface StatusDomainMap {
   solicitud: SolicitudStatus
   usuario: UsuarioStatus
   factura: FacturaStatus
+  /** US-45: la identidad del usuario ("Sin acreditar", "En revisión", "Acreditada", "Rechazada"). */
+  identidad: EstadoIdentidad
+  /** US-46: una solicitud de verificación, del lado del administrador. */
+  verificacion: EstadoVerificacion
 }

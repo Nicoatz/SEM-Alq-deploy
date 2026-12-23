@@ -23,7 +23,6 @@ import type {
   EstadoAlquiler,
   GarantiaOfrecida,
   MedioPagoPreferido,
-  MisAlquileresItem,
   OrdenBusqueda,
   Paginado,
   PropertyStatus,
@@ -33,6 +32,7 @@ import type {
   PropiedadNueva,
   PropiedadResumen,
   PropiedadLocadorDetalle,
+  RevisionPropiedad,
   FotoNueva,
   MedioPagoConRecargo,
 } from '@rentar/shared-types'
@@ -44,13 +44,16 @@ import type {
   InmuebleDetalleResponse,
   InmuebleDisponibleResponse,
   InmueblesDisponiblesResponse,
+  EstadoPublicacionDto,
   MisAlquileresDetalleResponse,
+  MisAlquileresItemConRevision,
   TipoGarantiaDto,
   UpdateInmueblePayload,
 } from '../shared/backend-dtos'
 import { ServiceError } from '../shared/errors'
 import { formatExactAddress, formatFloorUnit, separarPisoDepto } from './direccion'
 import { tituloDePublicacion } from './titulo'
+import { mensajeIdentidadRequerida } from './verificacion.adapter'
 
 /**
  * Foto que se muestra cuando el inmueble no tiene fotos (o el endpoint no
@@ -246,6 +249,38 @@ function statusDeInmueble(estado: EstadoAlquiler, fechaDisponible: string | null
   if (estado === 'alquilado') return fechaDisponible ? 'alquilada_publicada' : 'alquilada'
   if (estado === 'pausado') return 'pausada'
   return 'publicada'
+}
+
+/**
+ * `estado_publicacion` de `GET /mis-alquileres` (US-02, desde el 22/12) → `PropertyStatus`.
+ * Una propiedad sin aprobar sigue `pausado` en `estado_alquiler`: el estado a mostrar es
+ * `en_revision` o `rechazada`. El resto se lee igual que {@link statusDeInmueble}.
+ * NOTA: sin `estado_publicacion` (la base sin la migración de US-02) se vuelve a leer
+ * `estado_alquiler`, como antes.
+ */
+function statusDePublicacion(
+  publicacion: EstadoPublicacionDto | undefined,
+  estado: EstadoAlquiler,
+  fechaDisponible: string | null | undefined,
+): PropertyStatus {
+  if (publicacion === 'en_revision' || publicacion === 'rechazada') return publicacion
+  return statusDeInmueble(publicacion ?? estado, fechaDisponible)
+}
+
+/**
+ * La revisión del administrador (US-02 con US-48): `estado_al_aprobar` y `rechazo`, solo si la
+ * propiedad está en revisión o rechazada. Una aprobada → `null`.
+ */
+function revisionDe(
+  status: PropertyStatus,
+  alAprobar: 'publicado' | 'pausado' | null | undefined,
+  rechazo: { motivo: string | null; fecha: string | null } | null | undefined,
+): RevisionPropiedad | null {
+  if (status !== 'en_revision' && status !== 'rechazada') return null
+  return {
+    alAprobar: alAprobar === 'publicado' ? 'publicada' : alAprobar === 'pausado' ? 'pausada' : null,
+    rechazo: status === 'rechazada' ? { motivo: rechazo?.motivo?.trim() || null, fecha: rechazo?.fecha ?? null } : null,
+  }
 }
 
 /** Estado del alta (US-01) → `estado_alquiler` del back (sin contar la fecha: ver {@link estadoAlquilerDeAlta}). */
@@ -589,6 +624,8 @@ export function inmuebleDetalleToPropiedadDetalle(dto: InmuebleDetalleResponse):
  *   el índice + cada cuántos meses (de `frecuencia_ajuste`, ver
  *   {@link mesesDeFrecuencia}). Si falta alguno de los tres (sin fecha, índice
  *   CAC o una frecuencia que no se entiende), `null`: se muestra "—", sin inventar.
+ * - `status`: de `estado_publicacion` (US-02, 22/12), con `en_revision` y `rechazada`
+ *   ({@link statusDePublicacion}); `revision`: `estado_al_aprobar` y `rechazo` ({@link revisionDe}).
  * - `hasOpenClaims`: `posee_reclamos_no_resueltos` (desde el 29/09). El back
  *   no manda la cantidad, así que `openClaims` es `null` (la columna dice
  *   "Con reclamos").
@@ -596,9 +633,9 @@ export function inmuebleDetalleToPropiedadDetalle(dto: InmuebleDetalleResponse):
  *   `contrato.pago` (desde el 10/12; lo calcula el back con los períodos de cobro, US-08). `null` si no
  *   está alquilada o el contrato no tiene períodos empezados: se muestra "—".
  */
-export function misAlquileresItemToPropiedadLocador(item: MisAlquileresItem): PropiedadLocador {
+export function misAlquileresItemToPropiedadLocador(item: MisAlquileresItemConRevision): PropiedadLocador {
   const type = propertyTypeFromDescripcion(item.tipo_inmueble)
-  const status = statusDeInmueble(item.estado_alquiler, item.fecha_disponible)
+  const status = statusDePublicacion(item.estado_publicacion, item.estado_alquiler, item.fecha_disponible)
   const alquilada = status === 'alquilada' || status === 'alquilada_publicada'
   const barrio = barrioDe(item.barrio)
   const adjustmentIndex = adjustmentIndexFromDescripcion(item.contrato.indice_aumento)
@@ -633,6 +670,7 @@ export function misAlquileresItemToPropiedadLocador(item: MisAlquileresItem): Pr
     adjustmentIndex,
     nextAdjustment: fechaAjuste && adjustmentIndex && mesesAjuste ? { date: fechaAjuste, index: adjustmentIndex, everyMonths: mesesAjuste } : null,
     availableFrom: item.fecha_disponible ?? null,
+    revision: revisionDe(status, item.estado_al_aprobar, item.rechazo),
   }
 }
 
@@ -819,7 +857,7 @@ function medioPagoIdFromNombre(nombre: string): number | null {
  * - `contrato_vigente.monto_actual`: `contrato.monto_alquiler`.
  * TODO(backend): crear `GET /mis-alquileres/:id` y borrar este puente.
  */
-export function misAlquileresItemToDetalleResponse(item: MisAlquileresItem): MisAlquileresDetalleResponse {
+export function misAlquileresItemToDetalleResponse(item: MisAlquileresItemConRevision): MisAlquileresDetalleResponse {
   const contrato = item.contrato
   const alquilada = item.estado_alquiler === 'alquilado' || item.estado_alquiler === 'publicado/alquilado'
   const tags = item.tags
@@ -849,6 +887,9 @@ export function misAlquileresItemToDetalleResponse(item: MisAlquileresItem): Mis
     estado_alquiler: item.estado_alquiler,
     fecha_disponible: item.fecha_disponible ?? null,
     fecha_publicacion: null,
+    estado_publicacion: item.estado_publicacion,
+    estado_al_aprobar: item.estado_al_aprobar ?? null,
+    rechazo: item.rechazo ?? null,
     tags: [...new Set(tags)],
     garantias_exigidas: (item.garantias_exigidas ?? []).map((garantia) => garantia.id),
     fotos: item.fotos.map((foto) => ({ url: foto.url, es_principal: foto.es_principal, orden: foto.orden, peso_kb: foto.peso_kb, formato: foto.formato })),
@@ -958,12 +999,13 @@ export function misAlquileresDetalleToPropiedadLocadorDetalle(dto: MisAlquileres
   }
 
   const contrato = dto.contrato_vigente
+  const status = statusDePublicacion(dto.estado_publicacion, dto.estado_alquiler, dto.fecha_disponible)
   return {
     id: String(dto.id_inmueble),
     title: tituloDePublicacion({ type, bedrooms: dto.dormitorios, neighborhoodName: barrio.name }),
     address: formatExactAddress(dto.direccion, dto.numero, dto.piso),
     neighborhoodName: barrio.name,
-    status: statusDeInmueble(dto.estado_alquiler, dto.fecha_disponible),
+    status,
     publishedAt: dto.fecha_publicacion,
     values,
     activeContract: contrato
@@ -975,6 +1017,7 @@ export function misAlquileresDetalleToPropiedadLocadorDetalle(dto: MisAlquileres
           currentAmount: numeroONull(contrato.monto_actual),
         }
       : null,
+    revision: revisionDe(status, dto.estado_al_aprobar, dto.rechazo),
   }
 }
 
@@ -988,7 +1031,7 @@ export function misAlquileresDetalleToPropiedadLocadorDetalle(dto: MisAlquileres
  * NOTA: ciudad y provincia están, pero el formulario las tiene fijas (Córdoba
  * Capital): nunca salen como cambio.
  */
-type CampoDelInmueble = Exclude<keyof UpdateInmueblePayload, 'fotos' | 'tags' | 'garantias_exigidas'>
+type CampoDelInmueble = Exclude<keyof UpdateInmueblePayload, 'fotos' | 'tags' | 'garantias_exigidas' | 'documentos_titularidad'>
 
 /**
  * Los datos del inmueble de una propiedad, con la forma del back y las mismas
@@ -1015,6 +1058,27 @@ function inmuebleEditableDe(values: PropiedadNueva): Required<Pick<UpdateInmuebl
     precio_publicado: completo.precio_publicado,
     fecha_disponible: completo.fecha_disponible ?? null,
   }
+}
+
+/** Los seis campos de la dirección que, si cambian, mandan una propiedad aprobada a revisión (US-03). */
+const CAMPOS_DE_DIRECCION = ['provincia', 'ciudad', 'barrio', 'direccion', 'numero', 'piso'] as const
+
+/** Como la función SQL `actualizar_propiedad_con_revision`: sin espacios alrededor ni mayúsculas, y vacío = sin dato. */
+function normalizarCampoDireccion(valor: string | number | null | undefined): string | null {
+  const texto = valor === null || valor === undefined ? '' : String(valor).trim().toLowerCase()
+  return texto === '' ? null : texto
+}
+
+/**
+ * `true` si la edición cambia la dirección (provincia, ciudad, barrio, calle, altura o piso), con el
+ * mismo criterio que el back (US-03): se arman los valores que viajarían en el `PUT` y se comparan
+ * sin espacios alrededor ni mayúsculas. En una propiedad aprobada, eso la manda a revisión y pide
+ * la documentación de titularidad.
+ */
+export function cambiaLaDireccion(guardada: PropiedadNueva, editada: PropiedadNueva): boolean {
+  const antes = inmuebleEditableDe(guardada)
+  const despues = inmuebleEditableDe(editada)
+  return CAMPOS_DE_DIRECCION.some((campo) => normalizarCampoDireccion(antes[campo]) !== normalizarCampoDireccion(despues[campo]))
 }
 
 /** Ids de `tags_inmueble` de una propiedad, sin repetir y ordenados (para comparar como conjunto). */
@@ -1124,14 +1188,29 @@ export function cambiosToUpdateInmueble(
 /** 409 de editar: el inmueble está `alquilado` o `publicado/alquilado` (US-03). */
 export const PROPIEDAD_ALQUILADA_NO_EDITABLE_MESSAGE = 'No podés editar una propiedad alquilada.'
 
+/** Texto del back (409 `PROPIEDAD_EN_REVISION`) al modificar una propiedad en revisión (US-03). */
+export const PROPIEDAD_EN_REVISION_EDITAR_MESSAGE =
+  'La propiedad está en revisión. Vas a poder modificarla cuando un administrador la apruebe o la rechace.'
+
+/** 400 `TITULARIDAD_REQUERIDA` (US-03): cambió la dirección sin adjuntar la documentación. */
+export const TITULARIDAD_REQUERIDA_MESSAGE = 'Como cambiaste la dirección, adjuntá la documentación de titularidad.'
+
 /**
  * Error de `PUT /api/v1/inmuebles/:id` → el error que muestra `/editar`
  * (US-03). Mismo criterio que {@link errorDeEliminarPropiedad}:
  *
+ * Primero los `codigo` de US-03 (22/12), con el texto del back y el `apiCode`:
+ * - 409 `PROPIEDAD_EN_REVISION` → `conflict` (la pantalla vuelve al detalle).
+ * - 403 `IDENTIDAD_NO_VERIFICADA` → `forbidden` (reenviar o cambiar la dirección piden la
+ *   identidad acreditada: la pantalla muestra el aviso con "Ir a Mi perfil").
+ * - 400 `TITULARIDAD_REQUERIDA` → `validation` (la pantalla marca el campo de titularidad).
+ * - 413 → {@link TITULARIDAD_PESO_MESSAGE}.
+ *
+ * Después, los de siempre:
  * - 403 (es de otro locador o no tiene el rol) y 404 (no existe o está dada de
  *   baja) → `not_found` con {@link MI_PROPIEDAD_NO_ENCONTRADA_MESSAGE}, para no
  *   revelar que una propiedad ajena existe.
- * - 409 → `conflict` con {@link PROPIEDAD_ALQUILADA_NO_EDITABLE_MESSAGE}. Solo
+ * - Otro 409 → `conflict` con {@link PROPIEDAD_ALQUILADA_NO_EDITABLE_MESSAGE}. Solo
  *   llega si la pantalla quedó vieja: con contrato vigente, `/editar` no
  *   muestra el formulario.
  * - El resto pasa sin cambios. El 400 lleva el texto del back: los mensajes de
@@ -1141,6 +1220,13 @@ export const PROPIEDAD_ALQUILADA_NO_EDITABLE_MESSAGE = 'No podés editar una pro
  */
 export function errorDeActualizarPropiedad(error: unknown): unknown {
   if (!(error instanceof ServiceError)) return error
+  const texto = error.message.trim()
+  if (error.apiCode === 'PROPIEDAD_EN_REVISION') return new ServiceError('conflict', texto || PROPIEDAD_EN_REVISION_EDITAR_MESSAGE, error.apiCode)
+  if (error.apiCode === 'IDENTIDAD_NO_VERIFICADA') {
+    return new ServiceError('forbidden', texto || mensajeIdentidadRequerida('sin_acreditar', 'publicar una propiedad'), error.apiCode)
+  }
+  if (error.apiCode === 'TITULARIDAD_REQUERIDA') return new ServiceError('validation', texto || TITULARIDAD_REQUERIDA_MESSAGE, error.apiCode)
+  if (error.status === 413) return new ServiceError('validation', TITULARIDAD_PESO_MESSAGE)
   if (error.code === 'forbidden' || error.code === 'not_found') return new ServiceError('not_found', MI_PROPIEDAD_NO_ENCONTRADA_MESSAGE)
   if (error.code === 'conflict') return new ServiceError('conflict', PROPIEDAD_ALQUILADA_NO_EDITABLE_MESSAGE)
   return error
@@ -1161,6 +1247,10 @@ export const PROPIEDAD_CON_CONTRATO_MESSAGE = 'No podés eliminar una propiedad 
 export const PROPIEDAD_CON_CONTRATO_PENDIENTE_FIRMA_MESSAGE =
   'No podés eliminar una propiedad con un contrato pendiente de firma. Mientras se firma, la propiedad se conserva.'
 
+/** Texto del back (409 `PROPIEDAD_EN_REVISION`) al eliminar una propiedad en revisión (US-04, 22/12). */
+export const PROPIEDAD_EN_REVISION_ELIMINAR_MESSAGE =
+  'La propiedad está en revisión. Vas a poder eliminarla cuando un administrador la apruebe o la rechace.'
+
 /** 409 de eliminar en otro estado que el back no deja dar de baja (respaldo: hoy no hay otro). */
 export const PROPIEDAD_NO_ELIMINABLE_MESSAGE = 'En el estado en que está, esta propiedad no se puede eliminar.'
 
@@ -1168,6 +1258,8 @@ export const PROPIEDAD_NO_ELIMINABLE_MESSAGE = 'En el estado en que está, esta 
  * Error de `DELETE /api/v1/inmuebles/:id` → el error que muestra el modal de
  * eliminar (US-04), con el mensaje en español del front en vez del texto del back.
  *
+ * - 409 `PROPIEDAD_EN_REVISION` (US-04, 22/12) → `conflict` con el texto del back (o
+ *   {@link PROPIEDAD_EN_REVISION_ELIMINAR_MESSAGE}) y el `apiCode`. Se mira antes que el texto.
  * - 403 y 404 → `not_found` con {@link MI_PROPIEDAD_NO_ENCONTRADA_MESSAGE}.
  *   NOTA: el back responde 403 si el inmueble es de otro locador (o si el
  *   usuario no tiene el rol locador) y 404 si no existe o ya estaba dado de
@@ -1188,6 +1280,9 @@ export const PROPIEDAD_NO_ELIMINABLE_MESSAGE = 'En el estado en que está, esta 
  */
 export function errorDeEliminarPropiedad(error: unknown): unknown {
   if (!(error instanceof ServiceError)) return error
+  if (error.apiCode === 'PROPIEDAD_EN_REVISION') {
+    return new ServiceError('conflict', error.message.trim() || PROPIEDAD_EN_REVISION_ELIMINAR_MESSAGE, error.apiCode)
+  }
   if (error.code === 'forbidden' || error.code === 'not_found') return new ServiceError('not_found', MI_PROPIEDAD_NO_ENCONTRADA_MESSAGE)
   if (error.code === 'conflict') {
     if (error.message.includes('pendiente de firma')) return new ServiceError('conflict', PROPIEDAD_CON_CONTRATO_PENDIENTE_FIRMA_MESSAGE)
@@ -1205,12 +1300,43 @@ export const PUBLICACION_ALQUILADA_MESSAGE = 'No podés pausar ni reanudar una p
 /** 409 por otro estado, y el respaldo de un 400 o un 5xx. */
 export const PUBLICACION_ERROR_MESSAGE = 'No pudimos cambiar el estado de la publicación. Probá de nuevo en un momento.'
 
+// ─── Alta (US-01) ───────────────────────────────────────────────────────
+
+/** Texto del back (409 `PROPIEDAD_EN_REVISION`) al publicar o pausar una propiedad sin aprobar (US-01). */
+export const PROPIEDAD_EN_REVISION_PUBLICAR_MESSAGE = 'La propiedad está en revisión. Vas a poder publicarla cuando un administrador la apruebe.'
+/** Texto del back (409 `PROPIEDAD_RECHAZADA`) al publicar o pausar una propiedad rechazada (US-01). */
+export const PROPIEDAD_RECHAZADA_PUBLICAR_MESSAGE = 'La propiedad fue rechazada. Corregila y reenviala a revisión para poder publicarla.'
+
+/** 413 del alta: un documento de titularidad pesa más de 5 MB (el front ya lo frena al elegirlo). */
+export const TITULARIDAD_PESO_MESSAGE = 'Un documento de titularidad supera los 5 MB. Cambialo y volvé a intentar.'
+/** Si un documento de titularidad no se pudo subir a Storage. */
+export const TITULARIDAD_NO_SUBIDA_MESSAGE = 'No pudimos subir la documentación de titularidad. Revisá tu conexión e intentá de nuevo.'
+
+/**
+ * Error de `POST /verificaciones/titularidad/url-subida` o de `POST /inmuebles` (US-01), antes de los
+ * respaldos de siempre del alta.
+ * - 403 `IDENTIDAD_NO_VERIFICADA` → `forbidden` con el texto del back (dice si falta cargar el DNI, está
+ *   en revisión o fue rechazada) y el `apiCode`: la pantalla muestra el aviso con "Ir a Mi perfil".
+ * - 413 → {@link TITULARIDAD_PESO_MESSAGE}.
+ * - 400 → el texto del back (nombra el documento por su posición: "el documento de titularidad 2").
+ * - El resto pasa igual (lo resuelve `registrarPropiedad`).
+ */
+export function errorDeRegistrarPropiedad(error: unknown): unknown {
+  if (!(error instanceof ServiceError)) return error
+  if (error.apiCode === 'IDENTIDAD_NO_VERIFICADA') {
+    return new ServiceError('forbidden', error.message.trim() || mensajeIdentidadRequerida('sin_acreditar', 'publicar una propiedad'), error.apiCode)
+  }
+  if (error.status === 413) return new ServiceError('validation', TITULARIDAD_PESO_MESSAGE)
+  return error
+}
+
 /**
  * Error de `PATCH /api/v1/inmuebles/:id/publicacion` (PROP-01, `a4a973e`) → el
  * que muestra el modal de pausar o reanudar.
  * - 403 (sin el rol locador) y 404 (no existe, dada de baja o ajena) →
  *   `not_found` con {@link MI_PROPIEDAD_NO_ENCONTRADA_MESSAGE}, como en editar y eliminar.
- * - 409 → `conflict`, por el texto (la función SQL `cambiar_estado_publicacion`
+ * - 409 `PROPIEDAD_EN_REVISION` / `PROPIEDAD_RECHAZADA` (US-01, 22/12) → el texto del back, con el `apiCode`.
+ * - Otro 409 → `conflict`, por el texto (la función SQL `cambiar_estado_publicacion`
  *   no manda `codigo`): "…de una propiedad alquilada." →
  *   {@link PUBLICACION_ALQUILADA_MESSAGE}; "…no se encuentra en un estado
  *   publicable." → {@link PUBLICACION_ERROR_MESSAGE}.
@@ -1220,6 +1346,11 @@ export const PUBLICACION_ERROR_MESSAGE = 'No pudimos cambiar el estado de la pub
  */
 export function errorDeCambiarPublicacion(error: unknown): unknown {
   if (!(error instanceof ServiceError)) return error
+  // US-01 (desde el 22/12): una propiedad sin aprobar no se publica ni se pausa; el back manda `codigo`
+  // y su texto ("La propiedad está en revisión…" / "La propiedad fue rechazada…").
+  if (error.apiCode === 'PROPIEDAD_EN_REVISION' || error.apiCode === 'PROPIEDAD_RECHAZADA') {
+    return new ServiceError('conflict', error.message.trim() || PUBLICACION_ERROR_MESSAGE, error.apiCode)
+  }
   if (error.code === 'forbidden' || error.code === 'not_found') return new ServiceError('not_found', MI_PROPIEDAD_NO_ENCONTRADA_MESSAGE)
   if (error.code === 'conflict') {
     return new ServiceError('conflict', error.message.includes('alquilada') ? PUBLICACION_ALQUILADA_MESSAGE : PUBLICACION_ERROR_MESSAGE)

@@ -270,6 +270,21 @@ export interface PropiedadLocador {
   nextAdjustment: ProximoAjuste | null
   /** Fecha ISO desde la que vuelve a estar disponible, si se cargó (US-01). */
   availableFrom: string | null
+  /** US-02: la revisión del administrador, si está `en_revision` o `rechazada`; si no, `null`. */
+  revision: RevisionPropiedad | null
+}
+
+/**
+ * La revisión del administrador de una propiedad que todavía no está aprobada (US-01, US-48,
+ * US-02). `null` en una aprobada.
+ * Adaptadores: `propiedad.adapter.ts#revisionDeItem` (de `estado_al_aprobar` y `rechazo` de
+ * `GET /mis-alquileres`) y `propiedad-mock.adapter.ts` (de `validacion` del elenco).
+ */
+export interface RevisionPropiedad {
+  /** Qué pasa cuando la aprueben: se publica sola o queda pausada (lo que eligió el locador). */
+  alAprobar: 'publicada' | 'pausada' | null
+  /** Solo en una rechazada: el motivo que escribió el administrador y cuándo (fecha ISO). */
+  rechazo: { motivo: string | null; fecha: string | null } | null
 }
 
 /**
@@ -430,4 +445,6 @@ export interface PropiedadLocadorDetalle {
    * propiedad (decisión del PO, tanda 3 del Sprint 2).
    */
   activeContract: ContratoVigenteResumen | null
+  /** US-02/US-03: la revisión del administrador, si está `en_revision` o `rechazada`; si no, `null`. */
+  revision: RevisionPropiedad | null
 }

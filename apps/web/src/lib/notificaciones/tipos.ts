@@ -15,11 +15,20 @@
  */
 import type { TipoNotificacionResponse } from '@/services/shared/backend-dtos'
 
-/** Los 19 tipos de aviso del back (`TipoNotificacionDTO`). */
+/** Los 23 tipos de aviso del back (`TipoNotificacionDTO`; los 4 de verificación, desde el 22/12). */
 export type TipoNotificacion = TipoNotificacionResponse
 
 /** Rol con el que le llega el aviso. En cuentas con dos roles, decide a qué panel lleva. */
 export type RolNotificacion = 'locador' | 'locatario'
+
+/**
+ * `true` si el aviso es de la cuenta y no de un rol (US-23, avisos de identidad): llega con
+ * `rol_destino: 'locatario'` porque la tabla exige un rol, pero al abrirlo no se cambia el rol activo
+ * y la lista no muestra "Como locatario".
+ */
+export function esAvisoDeLaCuenta(tipo: TipoNotificacion): boolean {
+  return tipo === 'identidad_aprobada' || tipo === 'identidad_rechazada'
+}
 
 /** Un aviso, listo para mostrar. */
 export interface Notificacion {

@@ -1,0 +1,84 @@
+/* Formulario de las dos fotos del DNI (US-45): lo usan Mi perfil y el final del registro. */
+
+.formulario {
+  display: flex;
+  flex-direction: column;
+  gap: 0.875rem;
+}
+
+.hint {
+  margin: 0;
+  font-size: 0.84375rem;
+  line-height: 1.45;
+  color: var(--rentar-color-text-secondary);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.625rem;
+}
+
+/* ─── Las dos fotos ───────────────────────────────────────────────────── */
+
+.slots {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
+  gap: 0.75rem;
+}
+
+.slot {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding: 0.75rem;
+  border: 1px dashed var(--rentar-color-border-hairline);
+  border-radius: var(--rentar-radius-md);
+  background: var(--rentar-color-bg-surface-alt);
+}
+
+.slotLabel {
+  font-size: 0.875rem;
+  font-weight: 700;
+}
+
+.preview,
+.placeholder {
+  width: 100%;
+  aspect-ratio: 8 / 5;
+  border-radius: var(--rentar-radius-sm);
+}
+
+.preview {
+  object-fit: cover;
+  border: 1px solid var(--rentar-color-border-hairline);
+}
+
+.placeholder {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.75rem;
+  color: var(--rentar-color-text-tertiary);
+  background: rgba(var(--rentar-color-ink-rgb), 0.04);
+}
+
+.slotActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+.fileName {
+  overflow: hidden;
+  font-size: 0.78125rem;
+  color: var(--rentar-color-text-secondary);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.slotError {
+  font-size: 0.8125rem;
+  color: var(--rentar-status-error-ink);
+}

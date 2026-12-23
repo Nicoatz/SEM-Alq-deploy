@@ -119,6 +119,11 @@
   color: var(--rentar-status-success-ink);
 }
 
+.icono_identidad {
+  background: var(--rentar-status-info-bg);
+  color: var(--rentar-status-info-ink);
+}
+
 .icono_mensaje,
 .icono_propiedad {
   background: var(--rentar-status-neutral-bg);

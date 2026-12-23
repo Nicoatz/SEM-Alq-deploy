@@ -21,9 +21,11 @@ import type {
   FotoNueva,
   GarantiaOfrecida,
   MedioPagoConRecargo,
+  PropertyStatus,
   PropertyType,
 } from '@rentar/shared-types'
 import { hoy } from '@/lib/utils/fechas'
+import type { DocumentoTitularidadElegido } from './titularidad.rules'
 
 // ─── Valores del formulario ─────────────────────────────────────────────
 
@@ -65,6 +67,11 @@ export interface AltaValues {
   contractMonths?: number | null
   /** Garantías que exige (SCRUM-256); vacío = ninguna. */
   requiredGuarantees: GarantiaOfrecida[]
+  /**
+   * US-01: la documentación de titularidad (1 a 5 archivos, sin subir todavía). Solo el alta la pide:
+   * la edición (US-03) no la usa todavía.
+   */
+  titularidad?: DocumentoTitularidadElegido[]
 }
 
 /** Ubicación del piloto: RentAR opera solo en Córdoba Capital (Alta · 01). */
@@ -84,6 +91,7 @@ export const ALTA_VALORES_INICIALES: AltaValues = {
   mainPhotoId: null,
   paymentMethods: [],
   requiredGuarantees: [],
+  titularidad: [],
 }
 
 // ─── Límites ────────────────────────────────────────────────────────────
@@ -316,7 +324,7 @@ export const reglasMediosPago: FormRule[] = [
 export const CAMPOS_POR_PASO: (keyof AltaValues)[][] = [
   ['type', 'street', 'streetNumber', 'floor', 'unit', 'neighborhoodSlug', 'city', 'province'],
   ['rooms', 'bedrooms', 'bathrooms', 'ageYears', 'totalAreaM2', 'coveredAreaM2', 'characteristics', 'description', 'status', 'availableFrom'],
-  ['photos'],
+  ['photos', 'titularidad'],
   ['priceMonthly', 'expenses', 'dailyInterestPct', 'graceDays', 'paymentMethods', 'adjustmentEveryMonths', 'adjustmentIndex', 'depositMonths', 'contractMonths', 'requiredGuarantees'],
   [],
 ]
@@ -335,6 +343,7 @@ export const ETIQUETA_CAMPO: Partial<Record<keyof AltaValues, string>> = {
   status: 'Estado de la publicación',
   availableFrom: 'Disponible desde',
   photos: 'Fotos',
+  titularidad: 'Documentación de titularidad',
   priceMonthly: 'Precio mensual',
   expenses: 'Expensas',
   graceDays: 'Días de gracia',
@@ -344,14 +353,25 @@ export const ETIQUETA_CAMPO: Partial<Record<keyof AltaValues, string>> = {
 // ─── Detalle y edición del locador (US-03, US-04) ───────────────────────
 
 /**
- * `true` si la propiedad se puede editar (US-03): no tiene contrato vigente.
+ * `true` si la propiedad se puede editar (US-03): no tiene contrato vigente ni está en revisión
+ * (ver {@link estaEnRevision}).
  * `PUT /inmuebles/:id` rechaza con 409 cualquier cambio de un inmueble
  * `alquilado` o `publicado/alquilado`, la misma regla con la que se arma
  * `activeContract`. Con contrato, se esconden "Editar publicación" y "Editar
  * fotos", y `/editar` muestra el aviso de bloqueo.
  */
-export function puedeEditar(detalle: { activeContract: unknown }): boolean {
-  return detalle.activeContract === null
+export function puedeEditar(detalle: { activeContract: unknown; status: PropertyStatus }): boolean {
+  return detalle.activeContract === null && !estaEnRevision(detalle)
+}
+
+/**
+ * `true` si la propiedad espera la revisión de un administrador (US-01, US-48). Mientras tanto no se
+ * modifica (US-03), no se elimina (US-04) ni se publica: el back responde 409
+ * `PROPIEDAD_EN_REVISION`, así que el detalle y la lista no ofrecen esas acciones (indicaciones del
+ * back, US-02). Una rechazada sí se modifica (y se reenvía) y se elimina.
+ */
+export function estaEnRevision(detalle: { status: PropertyStatus }): boolean {
+  return detalle.status === 'en_revision'
 }
 
 /**

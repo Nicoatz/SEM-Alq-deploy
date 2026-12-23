@@ -12,7 +12,7 @@
  *
  * Quién lo usa: la rama real de los services y los adaptadores.
  */
-import type { CreateFotoPayload, EstadoAlquiler, Mensaje } from '@rentar/shared-types'
+import type { CreateFotoPayload, CreateInmuebleCompletoPayload, EstadoAlquiler, Inmueble, Mensaje, MisAlquileresItem } from '@rentar/shared-types'
 
 /**
 /**
@@ -381,6 +381,35 @@ export interface SolicitudPreparacionResponse {
   }
 }
 
+// ─── Mis propiedades con la revisión del administrador (US-02) ─────────
+// Copia de `MisAlquileresDTO` y `EstadoPublicacionDTO` de `apps/api/src/dtos/inmueble.dto.ts`
+// (`develop`, 22/12, migración `20261222000004_us02_mis_propiedades_validacion.sql`).
+// TODO(backend): sumar los cuatro campos a `MisAlquileresItem` en `@rentar/shared-types` (lo pide
+// el mismo back); no se tocan acá porque `apps/api` arma `MisAlquileresItem` sin ellos.
+
+/**
+ * Estado a mostrar en "Mis propiedades" (US-02). Una propiedad sin aprobar sigue `pausado` en
+ * `estado_alquiler`, pero acá llega `en_revision` o `rechazada`.
+ */
+export type EstadoPublicacionDto = EstadoAlquiler | 'en_revision' | 'rechazada'
+
+/** Revisión del administrador de una propiedad (US-48). */
+export type EstadoValidacionInmuebleDto = 'pendiente' | 'aprobada' | 'rechazada'
+
+/**
+ * Una fila de `GET /api/v1/mis-alquileres` desde US-02.
+ * NOTA: los cuatro campos van opcionales a propósito: si la base todavía no tiene la migración, el
+ * back no los manda y el adaptador vuelve a leer `estado_alquiler` como antes.
+ */
+export type MisAlquileresItemConRevision = MisAlquileresItem & {
+  estado_publicacion?: EstadoPublicacionDto
+  estado_validacion?: EstadoValidacionInmuebleDto
+  /** En una en revisión o rechazada: si se publica sola al aprobarla. */
+  estado_al_aprobar?: 'publicado' | 'pausado' | null
+  /** Solo en las rechazadas: el motivo que escribió el administrador y cuándo. */
+  rechazo?: { motivo: string | null; fecha: string | null } | null
+}
+
 // ─── Detalle de la propiedad del locador (US-03, US-04) · PROPUESTO ─────
 // NOTA: `GET /mis-alquileres/:id` no existe. Es la propuesta del front (ver
 // `docs/api-endpoints.md`, "Detalle de mi propiedad"): queda en la familia
@@ -421,6 +450,12 @@ export interface MisAlquileresDetalleResponse {
   fecha_disponible: string | null
   /** Fecha ISO de alta de la publicación. */
   fecha_publicacion: string | null
+  /** US-02: el estado a mostrar (con `en_revision` y `rechazada`). Sin el dato, sale de `estado_alquiler`. */
+  estado_publicacion?: EstadoPublicacionDto
+  /** US-02: si se publica sola al aprobarla (en revisión o rechazada). */
+  estado_al_aprobar?: 'publicado' | 'pausado' | null
+  /** US-02/US-03: el motivo del rechazo del administrador, solo en las rechazadas. */
+  rechazo?: { motivo: string | null; fecha: string | null } | null
   /** Ids de `tipo_garantia` que exige (872d821, SCRUM-256); vacío = ninguna. */
   garantias_exigidas?: number[]
   /** Ids de `tags_inmueble`. */
@@ -494,6 +529,12 @@ export interface UpdateInmueblePayload {
   tags?: number[]
   /** Lista COMPLETA de ids de `tipo_garantia` que exige (`[]` = ninguna). El back la reemplaza (872d821). */
   garantias_exigidas?: number[]
+  /**
+   * US-03 (desde el 22/12): los documentos de titularidad, con los mismos `{ path, nombre }` del alta.
+   * Solo cuando la modificación vuelve a revisión: obligatorio si cambia la dirección de una aprobada,
+   * opcional al reenviar una rechazada (sin documentos se mantienen los anteriores). En otro caso, 400.
+   */
+  documentos_titularidad?: DocumentoTitularidadRequest[]
 }
 
 // ─── Perfil (US-20, US-21) ──────────────────────────────────────────────
@@ -519,6 +560,199 @@ export interface BloqueoIdentidadDto {
 export interface PerfilResponse extends UsuarioMeResponse {
   /** `null` = puede cambiar nombre, apellido y DNI. */
   bloqueo_identidad: BloqueoIdentidadDto | null
+  /**
+   * Acreditación de identidad (US-20, US-45; desde el 12/12 en `develop`). Los
+   * mismos datos que `GET /verificaciones/identidad`. `null` para el administrador.
+   * NOTA: opcional por si el back que responde es anterior a ese cambio.
+   */
+  identidad?: IdentidadDto | null
+}
+
+// ─── Verificación de identidad (US-45) ─────────────────────────────────
+// Copia de `apps/api/src/dtos/verificacion.dto.ts` (existe en `develop` desde el 11/12).
+
+/** `usuario.estado_verificacion`. `pendiente` es "En revisión"; `aprobada`, "Acreditada". */
+export type EstadoIdentidadDto = 'sin_acreditar' | 'pendiente' | 'aprobada' | 'rechazada'
+
+/** Respuesta de `GET` y `POST /api/v1/verificaciones/identidad`. */
+export interface IdentidadDto {
+  estado: EstadoIdentidadDto
+  /** Solo si el estado es `rechazada`. */
+  motivo_rechazo: string | null
+  fecha_envio: string | null
+  fecha_resolucion: string | null
+}
+
+/** Cuerpo de `POST /api/v1/verificaciones/identidad/url-subida`. */
+export interface UrlSubidaDniRequest {
+  formato: 'jpg' | 'png'
+}
+
+/** Respuesta de `POST /api/v1/verificaciones/identidad/url-subida`: subir con `uploadToSignedUrl(path, token, archivo)`. */
+export interface UrlSubidaDniResponse {
+  path: string
+  token: string
+  url_firmada: string
+  tamano_maximo_bytes: number
+}
+
+/** Una foto ya subida al bucket privado `documentos-verificacion`. */
+export interface FotoDniRequest {
+  /** La ruta que devolvió `url-subida`. */
+  path: string
+  /** Nombre del archivo, hasta 255 caracteres. */
+  nombre: string
+}
+
+/** Cuerpo de `POST /api/v1/verificaciones/identidad` (201 primer envío, 200 reenvío). */
+export interface EnviarIdentidadRequest {
+  frente: FotoDniRequest
+  dorso: FotoDniRequest
+}
+
+// ─── Titularidad de una propiedad (US-01) ──────────────────────────────
+// Copia de `apps/api/src/dtos/verificacion.dto.ts` e `inmueble.dto.ts` (`develop` 6fdb585, 22/12).
+
+/** Cuerpo de `POST /api/v1/verificaciones/titularidad/url-subida` (uno por archivo). */
+export interface UrlSubidaTitularidadRequest {
+  formato: 'pdf' | 'jpg' | 'png'
+}
+
+/** Un documento de titularidad ya subido al bucket privado: la ruta de `url-subida` y el nombre del archivo. */
+export interface DocumentoTitularidadRequest {
+  path: string
+  /** Hasta 255 caracteres. */
+  nombre: string
+}
+
+/** Cuerpo de `POST /api/v1/inmuebles` desde US-01: el alta de siempre más la titularidad (1 a 5). */
+export type CrearInmuebleRequest = CreateInmuebleCompletoPayload & {
+  documentos_titularidad: DocumentoTitularidadRequest[]
+}
+
+/**
+ * Respuesta de `POST /api/v1/inmuebles` desde US-01: la propiedad en revisión (`pendiente`), pausada,
+ * y con el estado elegido en `estado_al_aprobar`.
+ */
+export type InmuebleConValidacionResponse = Inmueble & {
+  estado_validacion: 'pendiente' | 'aprobada' | 'rechazada'
+  estado_al_aprobar: 'publicado' | 'pausado' | null
+}
+
+/**
+ * Códigos de negocio de la verificación (en el `codigo` del sobre):
+ * - 409 `IDENTIDAD_EN_REVISION`, `IDENTIDAD_YA_ACREDITADA`, `PERFIL_INCOMPLETO` (US-45).
+ * - 403 `IDENTIDAD_NO_VERIFICADA` al solicitar un alquiler (US-35).
+ * - 409 `VERIFICACION_YA_RESUELTA` al resolver (US-47 y US-48) e `IDENTIDAD_LOCADOR_NO_ACREDITADA` al
+ *   aprobar una propiedad de un locador sin la identidad acreditada (US-48).
+ */
+export type CodigoErrorVerificacion =
+  | 'IDENTIDAD_EN_REVISION'
+  | 'IDENTIDAD_YA_ACREDITADA'
+  | 'PERFIL_INCOMPLETO'
+  | 'IDENTIDAD_NO_VERIFICADA'
+  | 'VERIFICACION_YA_RESUELTA'
+  | 'IDENTIDAD_LOCADOR_NO_ACREDITADA'
+
+// ─── Revisión del administrador (US-46, US-47) ─────────────────────────
+// Copia de `apps/api/src/dtos/verificacion-admin.dto.ts` (existe en `develop` desde el 12/12).
+
+export interface PersonaResumenDto {
+  id: number
+  nombre: string
+  apellido: string
+}
+
+/** Una fila de `GET /api/v1/admin/verificaciones`. */
+export interface VerificacionListadoItemDto {
+  id: number
+  tipo: 'identidad' | 'propiedad'
+  estado: 'pendiente' | 'aprobada' | 'rechazada'
+  solicitante: PersonaResumenDto | null
+  direccion: string | null
+  fecha_envio: string
+  fecha_resolucion: string | null
+  cantidad_envios: number
+}
+
+export interface PendientesVerificacionDto {
+  total: number
+  identidad: number
+  propiedad: number
+}
+
+/** Respuesta de `GET /api/v1/admin/verificaciones?tipo&estado&page`. */
+export interface VerificacionesResultadoDto {
+  items: VerificacionListadoItemDto[]
+  total: number
+  page: number
+  limit: number
+  pendientes: PendientesVerificacionDto
+}
+
+export interface DocumentoVerificacionDto {
+  id: number
+  tipo: 'dni_frente' | 'dni_dorso' | 'titularidad'
+  nombre_original: string
+  formato: 'jpg' | 'png' | 'pdf'
+  tamano_bytes: number
+  subido_en: string
+  /** Enlace temporal (5 minutos). */
+  url: string
+  url_vence_en: string
+}
+
+export interface PropiedadVerificacionDto {
+  id: number
+  tipo: string | null
+  direccion_completa: string
+  descripcion: string | null
+  m2_totales: number
+  m2_cubiertos: number
+  ambientes: number
+  dormitorios: number
+  banos: number
+  antiguedad: number | null
+  precio_publicado: number
+  fotos: { url: string; es_principal: boolean; orden: number }[]
+  /** US-01/US-48 (`develop` 8cfdfc9, 22/12). */
+  estado_validacion: 'pendiente' | 'aprobada' | 'rechazada'
+  /** US-48: estado que toma al aprobarla; `null` una vez aprobada. */
+  estado_al_aprobar: 'publicado' | 'pausado' | null
+}
+
+/** Respuesta de `GET /api/v1/admin/verificaciones/:id` y de `POST .../aprobar` y `.../rechazar`. */
+export interface VerificacionDetalleDto {
+  id: number
+  tipo: 'identidad' | 'propiedad'
+  estado: 'pendiente' | 'aprobada' | 'rechazada'
+  cantidad_envios: number
+  fecha_creacion: string
+  fecha_envio: string
+  solicitante: {
+    id: number
+    nombre: string
+    apellido: string
+    numero_documento: string | null
+    fecha_nacimiento: string | null
+    email: string
+    /** US-48 (`develop` 8cfdfc9, 22/12): estado actual de su identidad. */
+    estado_identidad: 'sin_acreditar' | 'pendiente' | 'aprobada' | 'rechazada'
+  } | null
+  propiedad: PropiedadVerificacionDto | null
+  documentos: DocumentoVerificacionDto[]
+  rechazo_anterior: { motivo: string; fecha: string | null } | null
+  resolucion: {
+    revisor: PersonaResumenDto | null
+    fecha: string
+    motivo_rechazo: string | null
+  } | null
+}
+
+/** Cuerpo de `POST /api/v1/admin/verificaciones/:id/rechazar`. */
+export interface RechazarVerificacionRequest {
+  /** Hasta 500 caracteres (US-47). */
+  motivo: string
 }
 
 /**
@@ -549,7 +783,7 @@ export interface ActualizarPerfilRequest {
  * `apiClient` y lo guarda en `ServiceError.apiCode`; el adaptador decide
  * solo por él (`perfil.adapter.ts`).
  */
-export type CodigoErrorPerfil = 'DNI_DUPLICADO' | 'EMAIL_DUPLICADO' | 'IDENTIDAD_BLOQUEADA_POR_CONTRATO'
+export type CodigoErrorPerfil = 'DNI_DUPLICADO' | 'EMAIL_DUPLICADO' | 'IDENTIDAD_BLOQUEADA_POR_CONTRATO' | 'IDENTIDAD_EN_REVISION'
 
 // ─── Contratos (US-05) · PROPUESTA DEL SPRINT 3 ─────────────────────────
 // NOTA: el back ya implementó sus rutas con otra forma (05/11): estos DTO son
@@ -1220,6 +1454,16 @@ export type TipoNotificacionResponse =
   | 'mensaje_nuevo'
   | 'propiedad_pausada'
   | 'propiedad_eliminada'
+  /**
+   * US-22 con US-47 y US-48 (22/12, migración `20261222000005_us22_notificar_verificacion.sql`): el
+   * administrador resolvió una solicitud de verificación. Los de identidad llegan con `rol_destino:
+   * 'locatario'` (la tabla exige un rol), pero son de la cuenta: al abrirlos no se cambia el rol. Los de
+   * propiedad llegan al locador con `id_inmueble`.
+   */
+  | 'identidad_aprobada'
+  | 'identidad_rechazada'
+  | 'propiedad_aprobada'
+  | 'propiedad_rechazada'
 
 /**
  * Un aviso de `GET /api/v1/notificaciones` (existe). Copia de `NotificacionDTO`.

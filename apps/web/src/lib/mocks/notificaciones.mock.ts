@@ -355,4 +355,30 @@ export const notificaciones: NotificacionMock[] = [
     leida: true,
     fecha: '2026-08-04T10:25:00-03:00',
   }),
+
+  // ─── Verificación de identidad (US-22 con US-47) ─────────────────────
+  // Los avisos de las solicitudes ya resueltas del elenco (`verificaciones.mock.ts`), con los textos
+  // de `notificar_verificacion_resuelta`. Llegan como locatario (la tabla exige un rol), pero son de la
+  // cuenta: Sofía, que tiene los dos roles, no ve "Como locatario" ni cambia de rol al abrirlo. Los de
+  // propiedad no tienen semilla (no hay ninguna resuelta en el elenco): aparecen al resolver una como admin.
+  aviso({
+    id: 'NTF-0026',
+    userId: 'usr-sofia',
+    rolDestino: 'locatario',
+    tipo: 'identidad_aprobada',
+    titulo: 'Aprobaron tu identidad',
+    mensaje: 'Revisaron tu DNI y acreditaron tu identidad. Ya podés publicar propiedades y solicitar alquileres.',
+    leida: true,
+    fecha: '2026-08-06T11:05:00-03:00',
+  }),
+  aviso({
+    id: 'NTF-0027',
+    userId: 'usr-camila',
+    rolDestino: 'locatario',
+    tipo: 'identidad_rechazada',
+    titulo: 'Rechazaron tu identidad',
+    mensaje:
+      'Revisaron tu DNI y no acreditaron tu identidad. Motivo: La foto del frente está borrosa y no se puede leer el número de documento. Podés corregir tus datos y volver a enviarlos desde Mi perfil.',
+    fecha: '2026-09-11T10:20:00-03:00',
+  }),
 ]
