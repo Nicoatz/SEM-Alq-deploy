@@ -21,11 +21,9 @@ import type {
   BusquedaFiltros,
   CreateFotoPayload,
   FotoNueva,
-  Inmueble,
   MisAlquileresItem,
   OrdenBusqueda,
   Paginado,
-  PropertyStatus,
   PropiedadDetalle,
   PropiedadLocador,
   ResumenMisAlquileresLocador,
@@ -51,7 +49,6 @@ import {
 import {
   consultaDeDisponibles,
   disponiblesToPaginado,
-  estadoDePropiedadNueva,
   inmuebleDetalleToPropiedadDetalle,
   nombresDeBarrio,
   inmuebleDisponibleToPropiedadResumen,
@@ -69,6 +66,10 @@ import {
   PROPIEDAD_CON_CONTRATO_MESSAGE,
   PROPIEDAD_CON_CONTRATO_PENDIENTE_FIRMA_MESSAGE,
   errorDeCambiarPublicacion,
+  errorDeRegistrarPropiedad,
+  PROPIEDAD_EN_REVISION_PUBLICAR_MESSAGE,
+  PROPIEDAD_RECHAZADA_PUBLICAR_MESSAGE,
+  TITULARIDAD_NO_SUBIDA_MESSAGE,
   PUBLICACION_ALQUILADA_MESSAGE,
   PUBLICACION_ERROR_MESSAGE,
 } from './adapters/propiedad.adapter'
@@ -77,9 +78,17 @@ import { filasDeLocadorMock } from './adapters/cobro-mock.adapter'
 import { apiRequest } from './shared/apiClient'
 import { esReclamoAbiertoMock, readReclamosMock } from './adapters/reclamo-mock.adapter'
 import { borrarFotosDeBucket, subirFotoABucket, subirFotosABucket, type FotoEnStorage } from './shared/fotosStorage'
+import { subirDocumentoVerificacion } from './shared/documentosVerificacion'
+import { crearVerificacionPropiedadMock, exigirIdentidadMock } from './adapters/verificacion-mock.adapter'
+import { formatExactAddress } from './adapters/direccion'
+import { errorDeDocumentoTitularidad, errorDeListaTitularidad, formatoTitularidad } from '@/lib/validation/titularidad.rules'
 import type {
   ContratosInmuebleResponse,
+  CrearInmuebleRequest,
   DisponiblesQuery,
+  DocumentoTitularidadRequest,
+  InmuebleConValidacionResponse,
+  UrlSubidaTitularidadRequest,
   InmuebleDetalleResponse,
   InmueblesDisponiblesResponse,
   SolicitudResponse,
@@ -443,12 +452,13 @@ export async function obtenerResumenMisPropiedades(): Promise<ResumenMisAlquiler
 // ─── Alta (US-01) ───────────────────────────────────────────────────────
 
 /**
- * Lo que devuelve el alta: el id nuevo (para "Ver la publicación") y el
- * estado con que quedó (una alquilada con fecha queda `alquilada_publicada`).
+ * Lo que devuelve el alta (US-01, desde el 22/12): el id nuevo y qué pasa cuando la aprueben. La
+ * propiedad queda siempre en revisión y pausada hasta que un administrador apruebe la titularidad
+ * (US-48); `alAprobar` es el estado que eligió el locador y que toma al aprobarla.
  */
 export interface PropiedadRegistrada {
   id: string
-  status: PropertyStatus
+  alAprobar: 'publicada' | 'pausada'
 }
 
 /** Mensaje si el navegador no pudo guardar la propiedad en modo mock (por ejemplo, fotos muy pesadas). */
@@ -573,57 +583,111 @@ function validarEstadoInicial(propiedad: PropiedadNueva): void {
 }
 
 /**
- * US-01 Registrar mis propiedades — da de alta una propiedad del usuario en
- * sesión, locatario o locador, con sus condiciones de contrato y sus fotos,
- * publicada o pausada (desde af0e4d6, una nueva alquilada da 400: ver
- * `validarEstadoInicial`).
- * @backend POST /api/v1/inmuebles   (existe · token, cualquier rol; el dueño sale del token)
- *          Desde el 29/09 (d88deca) crea todo en una transacción
- *          (`registrar_propiedad_completa`) y le suma el rol locador al usuario.
- * @body    CreateInmuebleCompletoPayload (lo arma `propiedadNuevaToCreateInmueble`)
- * @returns PropiedadRegistrada
- * @throws {ServiceError} `unauthorized` sin sesión (US-01: "se debe haber
- *   iniciado sesión"); `forbidden` con {@link PUBLICAR_SIN_ROL_MESSAGE} si el
- *   back vuelve a exigir el rol locador (respaldo); `validation` si el back rechaza un
- *   dato o una foto no es válida (o si la descripción supera los 500 caracteres,
- *   ver `validarDescripcion`, o si llega como alquilada, ver `validarEstadoInicial`);
- *   `server` si las fotos no se pueden subir.
- *
- * NOTA: primero se suben las fotos a Storage y después se manda el alta con
- * sus URLs. Si falla la subida, no se crea nada en la base; si falla el alta,
- * se borran las fotos subidas (ver `borrarFotosSubidas`).
- * NOTA: esta función no actualiza la sesión. Después del 201 la pantalla
- * relee los roles con `useAuth().refrescarUsuario` (ver `AltaPropiedad`).
+ * Valida la documentación de titularidad antes de subir nada (US-01): de 1 a 5 archivos, PDF, JPG o PNG,
+ * de hasta 5 MB. En las dos ramas. El formulario ya lo frena; esto es el respaldo.
  */
-export async function registrarPropiedad(nueva: PropiedadNueva): Promise<PropiedadRegistrada> {
+function validarTitularidad(documentos: readonly File[]): void {
+  const errorLista = errorDeListaTitularidad(documentos.map((file, indice) => ({ uid: String(indice), file })))
+  if (errorLista) throw new ServiceError('validation', errorLista)
+  for (const file of documentos) {
+    const error = errorDeDocumentoTitularidad(file)
+    if (error) throw new ServiceError('validation', `${file.name}: ${error}`)
+  }
+}
+
+/**
+ * Documentos de titularidad ya subidos en esta visita, por archivo. Indicaciones del back: si el alta
+ * falla por otro dato, se pueden reenviar las mismas rutas sin volver a subir. Se olvidan cuando el back
+ * rechaza la documentación (400 que nombra la titularidad: ese archivo se borra del bucket).
+ */
+const titularidadSubida = new WeakMap<File, DocumentoTitularidadRequest>()
+
+/** Sube los documentos de titularidad que todavía no se subieron (en paralelo) y devuelve sus rutas. */
+async function subirTitularidad(documentos: readonly File[]): Promise<DocumentoTitularidadRequest[]> {
+  return Promise.all(
+    documentos.map(async (file) => {
+      const yaSubido = titularidadSubida.get(file)
+      if (yaSubido) return yaSubido
+      const formato: UrlSubidaTitularidadRequest['formato'] = formatoTitularidad(file) ?? 'pdf'
+      const subido = await subirDocumentoVerificacion('/verificaciones/titularidad/url-subida', formato, file, TITULARIDAD_NO_SUBIDA_MESSAGE)
+      titularidadSubida.set(file, subido)
+      return subido
+    }),
+  )
+}
+
+/**
+ * US-01 Registrar mis propiedades — da de alta una propiedad del usuario en sesión, locatario o
+ * locador, con sus condiciones de contrato, sus fotos y la documentación de titularidad.
+ * Desde el 22/12 (`develop` 6fdb585):
+ * - Hace falta la identidad acreditada (US-45): si no, 403 `IDENTIDAD_NO_VERIFICADA`.
+ * - La propiedad queda **en revisión** y pausada aunque se elija "publicada": el estado elegido se aplica
+ *   cuando un administrador aprueba la titularidad (US-48). Mientras tanto no aparece en la búsqueda.
+ * @backend POST /api/v1/verificaciones/titularidad/url-subida   (existe · uno por archivo) body UrlSubidaTitularidadRequest
+ * @backend Supabase Storage, bucket privado `documentos-verificacion` (`uploadToSignedUrl`)
+ * @backend POST /api/v1/inmuebles   (existe · token, cualquier rol con la identidad acreditada) body CrearInmuebleRequest → InmuebleConValidacionResponse
+ *          Crea todo en una transacción, suma el rol locador y crea la solicitud de verificación.
+ * @returns PropiedadRegistrada
+ * @throws {ServiceError} `unauthorized` sin sesión; `forbidden` con `apiCode` `IDENTIDAD_NO_VERIFICADA` y
+ *   el texto del back (en `url-subida` o en el alta); `forbidden` con {@link PUBLICAR_SIN_ROL_MESSAGE}
+ *   (respaldo, si vuelve el 403 por rol); `validation` si el back rechaza un dato o un documento (con su
+ *   texto), si una foto no es válida, si la descripción supera los 500 caracteres, si llega como alquilada
+ *   o si la titularidad no cumple (ver `validarTitularidad`); `server` si las fotos o los documentos no
+ *   se pueden subir.
+ *
+ * NOTA: primero se suben las fotos (bucket público) y los documentos (bucket privado), y después se manda
+ * el alta con sus rutas. Si falla el alta, se borran las fotos subidas (ver `borrarFotosSubidas`); los
+ * documentos no se pueden borrar desde el front (el bucket es privado y sin política de borrado) y se
+ * reusan si se reintenta (ver {@link titularidadSubida}).
+ * TODO(backend): limpiar los documentos de titularidad subidos que nunca se usaron en un alta.
+ * NOTA: esta función no actualiza la sesión. Después del 201 la pantalla relee los roles con
+ * `useAuth().refrescarUsuario` (ver `AltaPropiedad`).
+ */
+export async function registrarPropiedad(nueva: PropiedadNueva, titularidad: readonly File[]): Promise<PropiedadRegistrada> {
   validarDescripcion(nueva)
   validarEstadoInicial(nueva)
+  validarTitularidad(titularidad)
+  const alAprobar = nueva.status === 'pausada' ? 'pausada' : 'publicada'
   if (USE_MOCKS) {
     await delay(900)
     const ownerId = requireSessionUserId()
-    const propiedad = propiedadNuevaToMock(nueva, {
+    exigirIdentidadMock(ownerId, 'publicar una propiedad')
+    const base = propiedadNuevaToMock(nueva, {
       id: `prop-${Date.now()}`,
       ownerId,
       publishedAt: hoy().format('YYYY-MM-DD'),
     })
+    // US-01: en revisión y pausada; al aprobarla (US-48) toma el estado elegido.
+    const propiedad: PropiedadMock = { ...base, status: 'pausada', validacion: { estado: 'pendiente', alAprobar } }
     if (!saveMockRecord('propiedades', propiedad)) {
       throw new ServiceError('server', MOCK_STORAGE_FULL_MESSAGE)
     }
+    if (!crearVerificacionPropiedadMock(ownerId, propiedad.id, formatExactAddress(propiedad.street, propiedad.streetNumber), titularidad)) {
+      throw new ServiceError('server', MOCK_STORAGE_FULL_MESSAGE)
+    }
     sumarRolLocadorMock(ownerId)
-    return { id: propiedad.id, status: propiedad.status }
+    return { id: propiedad.id, alAprobar }
   }
 
   const fotos = await subirFotosPropiedad(nueva)
   const paraElBack: CreateFotoPayload[] = fotos.map(({ url, peso_kb, formato, es_principal }) => ({ url, peso_kb, formato, es_principal }))
   try {
-    const inmueble = await apiRequest<Inmueble>('/inmuebles', { method: 'POST', body: propiedadNuevaToCreateInmueble(nueva, paraElBack) })
-    return { id: String(inmueble.id), status: estadoDePropiedadNueva(nueva) }
+    const documentos = await subirTitularidad(titularidad)
+    const body: CrearInmuebleRequest = { ...propiedadNuevaToCreateInmueble(nueva, paraElBack), documentos_titularidad: documentos }
+    const inmueble = await apiRequest<InmuebleConValidacionResponse>('/inmuebles', { method: 'POST', body })
+    const elegido = inmueble.estado_al_aprobar
+    return { id: String(inmueble.id), alAprobar: elegido === 'pausado' ? 'pausada' : elegido === 'publicado' ? 'publicada' : alAprobar }
   } catch (error) {
     // El alta no se creó (el back la hace en una transacción): las fotos subidas sobran.
     await borrarFotosSubidas(fotos.map((foto) => foto.path))
-    // Respaldo: si el back vuelve a exigir el rol locador, un locatario recibe 403 (ver el mensaje).
-    if (error instanceof ServiceError && error.code === 'forbidden') throw new ServiceError('forbidden', PUBLICAR_SIN_ROL_MESSAGE)
-    throw error
+    // Un 400 sobre la titularidad: el back borró ese documento; se vuelven a subir todos al reintentar.
+    if (error instanceof ServiceError && error.code === 'validation' && /titularidad/i.test(error.message)) {
+      titularidad.forEach((file) => titularidadSubida.delete(file))
+    }
+    const traducido = errorDeRegistrarPropiedad(error)
+    // Respaldo: si el back vuelve a exigir el rol locador, un locatario recibe 403 sin `codigo` (ver el mensaje).
+    if (traducido instanceof ServiceError && traducido.code === 'forbidden' && !traducido.apiCode) throw new ServiceError('forbidden', PUBLICAR_SIN_ROL_MESSAGE)
+    throw traducido
   }
 }
 
@@ -863,8 +927,9 @@ export async function prepararBajaDePropiedad(propiedadId: string): Promise<Prev
  *          aplicada) bloquea la fila y solo cambia `estado_alquiler`. 200 sin `data`.
  * @param activa `true` reanuda (`publicado`); `false` pausa (`pausado`). Repetir el
  *   estado que ya tiene no hace nada.
- * @throws {ServiceError} `not_found` si no es suya o ya no existe; `conflict` si está
- *   alquilada o en un estado que no se puede publicar (ver
+ * @throws {ServiceError} `not_found` si no es suya o ya no existe; `conflict` con `apiCode`
+ *   `PROPIEDAD_EN_REVISION` o `PROPIEDAD_RECHAZADA` si todavía no la aprobó un administrador (US-01,
+ *   desde el 22/12); `conflict` si está alquilada o en un estado que no se puede publicar (ver
  *   `propiedad.adapter.ts#errorDeCambiarPublicacion`); `unauthorized`, `network` o `server`.
  *
  * NOTA: al pausar, las solicitudes pendientes **siguen pendientes** (y en real se
@@ -878,6 +943,9 @@ export async function cambiarEstadoPublicacion(propiedadId: string, activa: bool
     await delay(600)
     // Mismas reglas y mismo orden que `cambiar_estado_publicacion`.
     const propiedad = miPropiedadMock(propiedadId)
+    // US-01 (desde el 22/12): sin aprobar no se publica ni se pausa (mismos códigos y textos que el back).
+    if (propiedad.validacion?.estado === 'pendiente') throw new ServiceError('conflict', PROPIEDAD_EN_REVISION_PUBLICAR_MESSAGE, 'PROPIEDAD_EN_REVISION')
+    if (propiedad.validacion?.estado === 'rechazada') throw new ServiceError('conflict', PROPIEDAD_RECHAZADA_PUBLICAR_MESSAGE, 'PROPIEDAD_RECHAZADA')
     if (estaAlquiladaMock(propiedad)) throw new ServiceError('conflict', PUBLICACION_ALQUILADA_MESSAGE)
     if (propiedad.status !== 'publicada' && propiedad.status !== 'pausada') throw new ServiceError('conflict', PUBLICACION_ERROR_MESSAGE)
     const estado = activa ? 'publicada' : 'pausada'

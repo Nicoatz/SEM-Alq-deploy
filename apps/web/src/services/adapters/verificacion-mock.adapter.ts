@@ -11,7 +11,9 @@
  * importar `verificaciones.service` (que a su vez usa el perfil).
  */
 import type { IdentidadUsuario } from '@rentar/shared-types'
-import { verificaciones as verificacionesElenco, type VerificacionMock } from '@/lib/mocks'
+import { dniDePrueba, verificaciones as verificacionesElenco, type VerificacionMock } from '@/lib/mocks'
+import { ahoraIso } from '@/lib/utils/fechas'
+import { formatoTitularidad } from '@/lib/validation/titularidad.rules'
 import { ServiceError } from '../shared/errors'
 import { CODIGO_IDENTIDAD_NO_VERIFICADA, mensajeIdentidadRequerida, type AccionConIdentidad } from './verificacion.adapter'
 import { readMockCollection, saveMockRecord } from '../shared/mockStore'
@@ -72,4 +74,42 @@ export function exigirIdentidadMock(userId: string, accion: AccionConIdentidad):
   if (estado !== 'aprobada') {
     throw new ServiceError('forbidden', mensajeIdentidadRequerida(estado, accion), CODIGO_IDENTIDAD_NO_VERIFICADA)
   }
+}
+
+/** Los documentos de titularidad de prueba de una solicitud (ver la NOTA de {@link crearVerificacionPropiedadMock}). */
+function documentosTitularidadMock(id: string, direccion: string, documentos: readonly File[], ahora: string): VerificacionMock['documentos'] {
+  return documentos.map((file, indice) => ({
+    id: `${id}-titularidad-${indice + 1}`,
+    tipo: 'titularidad',
+    nombreOriginal: file.name,
+    formato: formatoTitularidad(file) ?? 'pdf',
+    tamanoBytes: file.size,
+    subidoEn: ahora,
+    url: dniDePrueba('titularidad', `${direccion} · ${file.name}`),
+  }))
+}
+
+/**
+ * US-01 en mock: la solicitud de verificación de la titularidad que crea el alta, pendiente, con los
+ * documentos adjuntos. NOTA: los documentos no se guardan (no entran en `localStorage`): el detalle
+ * del administrador muestra una imagen de prueba con el nombre de cada uno.
+ * @returns `false` si no se pudo guardar.
+ */
+export function crearVerificacionPropiedadMock(userId: string, propertyId: string, direccion: string, documentos: readonly File[]): boolean {
+  const ahora = ahoraIso()
+  const id = `ver-${propertyId}`
+  return guardarVerificacionMock({
+    id,
+    tipo: 'propiedad',
+    estado: 'pendiente',
+    userId,
+    propertyId,
+    cantidadEnvios: 1,
+    fechaCreacion: ahora,
+    fechaEnvio: ahora,
+    fechaResolucion: null,
+    motivoRechazo: null,
+    revisorId: null,
+    documentos: documentosTitularidadMock(id, direccion, documentos, ahora),
+  })
 }

@@ -12,7 +12,7 @@
  *
  * Quién lo usa: la rama real de los services y los adaptadores.
  */
-import type { CreateFotoPayload, EstadoAlquiler, Mensaje } from '@rentar/shared-types'
+import type { CreateFotoPayload, CreateInmuebleCompletoPayload, EstadoAlquiler, Inmueble, Mensaje } from '@rentar/shared-types'
 
 /**
 /**
@@ -567,6 +567,35 @@ export interface FotoDniRequest {
 export interface EnviarIdentidadRequest {
   frente: FotoDniRequest
   dorso: FotoDniRequest
+}
+
+// ─── Titularidad de una propiedad (US-01) ──────────────────────────────
+// Copia de `apps/api/src/dtos/verificacion.dto.ts` e `inmueble.dto.ts` (`develop` 6fdb585, 22/12).
+
+/** Cuerpo de `POST /api/v1/verificaciones/titularidad/url-subida` (uno por archivo). */
+export interface UrlSubidaTitularidadRequest {
+  formato: 'pdf' | 'jpg' | 'png'
+}
+
+/** Un documento de titularidad ya subido al bucket privado: la ruta de `url-subida` y el nombre del archivo. */
+export interface DocumentoTitularidadRequest {
+  path: string
+  /** Hasta 255 caracteres. */
+  nombre: string
+}
+
+/** Cuerpo de `POST /api/v1/inmuebles` desde US-01: el alta de siempre más la titularidad (1 a 5). */
+export type CrearInmuebleRequest = CreateInmuebleCompletoPayload & {
+  documentos_titularidad: DocumentoTitularidadRequest[]
+}
+
+/**
+ * Respuesta de `POST /api/v1/inmuebles` desde US-01: la propiedad en revisión (`pendiente`), pausada,
+ * y con el estado elegido en `estado_al_aprobar`.
+ */
+export type InmuebleConValidacionResponse = Inmueble & {
+  estado_validacion: 'pendiente' | 'aprobada' | 'rechazada'
+  estado_al_aprobar: 'publicado' | 'pausado' | null
 }
 
 /**

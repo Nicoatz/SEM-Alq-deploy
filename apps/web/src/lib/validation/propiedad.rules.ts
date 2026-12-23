@@ -24,6 +24,7 @@ import type {
   PropertyType,
 } from '@rentar/shared-types'
 import { hoy } from '@/lib/utils/fechas'
+import type { DocumentoTitularidadElegido } from './titularidad.rules'
 
 // ─── Valores del formulario ─────────────────────────────────────────────
 
@@ -65,6 +66,11 @@ export interface AltaValues {
   contractMonths?: number | null
   /** Garantías que exige (SCRUM-256); vacío = ninguna. */
   requiredGuarantees: GarantiaOfrecida[]
+  /**
+   * US-01: la documentación de titularidad (1 a 5 archivos, sin subir todavía). Solo el alta la pide:
+   * la edición (US-03) no la usa todavía.
+   */
+  titularidad?: DocumentoTitularidadElegido[]
 }
 
 /** Ubicación del piloto: RentAR opera solo en Córdoba Capital (Alta · 01). */
@@ -84,6 +90,7 @@ export const ALTA_VALORES_INICIALES: AltaValues = {
   mainPhotoId: null,
   paymentMethods: [],
   requiredGuarantees: [],
+  titularidad: [],
 }
 
 // ─── Límites ────────────────────────────────────────────────────────────
@@ -316,7 +323,7 @@ export const reglasMediosPago: FormRule[] = [
 export const CAMPOS_POR_PASO: (keyof AltaValues)[][] = [
   ['type', 'street', 'streetNumber', 'floor', 'unit', 'neighborhoodSlug', 'city', 'province'],
   ['rooms', 'bedrooms', 'bathrooms', 'ageYears', 'totalAreaM2', 'coveredAreaM2', 'characteristics', 'description', 'status', 'availableFrom'],
-  ['photos'],
+  ['photos', 'titularidad'],
   ['priceMonthly', 'expenses', 'dailyInterestPct', 'graceDays', 'paymentMethods', 'adjustmentEveryMonths', 'adjustmentIndex', 'depositMonths', 'contractMonths', 'requiredGuarantees'],
   [],
 ]
@@ -335,6 +342,7 @@ export const ETIQUETA_CAMPO: Partial<Record<keyof AltaValues, string>> = {
   status: 'Estado de la publicación',
   availableFrom: 'Disponible desde',
   photos: 'Fotos',
+  titularidad: 'Documentación de titularidad',
   priceMonthly: 'Precio mensual',
   expenses: 'Expensas',
   graceDays: 'Días de gracia',

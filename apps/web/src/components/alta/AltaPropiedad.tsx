@@ -26,23 +26,36 @@
  * asigna al crear la propiedad (probado en real). Los dos últimos casos
  * quedan como respaldo, por si el rol no se asigna o vuelve el 403.
  *
+ * US-01 desde el 22/12 (verificación de propiedades):
+ * - Hace falta la identidad acreditada (US-45). Antes de mostrar el formulario se mira
+ *   `identidad.estado` de `GET /usuarios/me`: si no es `aprobada`, en lugar del formulario va el motivo
+ *   con "Ir a Mi perfil". Si el estado cambió mientras se completaba, el back responde 403
+ *   `IDENTIDAD_NO_VERIFICADA` al subir la titularidad o al registrar: se muestra igual.
+ * - El paso "Fotos" suma la documentación de titularidad (1 a 5 archivos, privada).
+ * - La propiedad queda en revisión, no publicada: el éxito lo dice y explica qué pasa cuando un
+ *   administrador la apruebe (US-48).
+ *
  * NOTA: no hay borradores. RentAR no tiene estado "Borrador" y el alta
  * tampoco guarda lo cargado en el navegador: los datos viven mientras la
  * pantalla está abierta (moverse entre pasos no pierde nada).
  *
- * De dónde saca los datos: `propiedades.service#registrarPropiedad`.
+ * De dónde saca los datos: `propiedades.service#registrarPropiedad` y, para la identidad,
+ * `perfil.service#getMiPerfil`.
  * Quién lo usa: `app/(app)/panel/propiedades/nueva/page.tsx`.
  */
-import { useState } from 'react'
-import { Button, Form, Result } from 'antd'
+import { useEffect, useState } from 'react'
+import { Alert, Button, Form, Result, Skeleton } from 'antd'
 import { useRouter } from 'next/navigation'
+import type { EstadoIdentidad } from '@rentar/shared-types'
 import { PageHeader, StatusTag, WizardLayout } from '@rentar/ui'
 import { useAuth } from '@/lib/auth/AuthProvider'
 import { neighborhoods } from '@/lib/catalogs/neighborhoods'
 import { altaValuesToPropiedadNueva, erroresDeFormulario, esErrorDeValidacion, type ErrorDeCampo } from '@/lib/alta/valores'
 import { ALTA_VALORES_INICIALES, CAMPOS_POR_PASO, type AltaValues } from '@/lib/validation/propiedad.rules'
-import { seVeEnBusqueda, tituloDePropiedadNueva } from '@/services/adapters/propiedad.adapter'
+import { tituloDePropiedadNueva } from '@/services/adapters/propiedad.adapter'
 import { registrarPropiedad, type PropiedadRegistrada } from '@/services/propiedades.service'
+import { getMiPerfil } from '@/services/perfil.service'
+import { CODIGO_IDENTIDAD_NO_VERIFICADA, mensajeIdentidadRequerida } from '@/services/adapters/verificacion.adapter'
 import { ServiceError } from '@/services/shared/errors'
 import { PasoCaracteristicas, PasoCondiciones, PasoFotos, PasoRevision, PasoUbicacion } from './PasosAlta'
 import styles from './Alta.module.css'
@@ -70,6 +83,17 @@ const MIGA_LOCATARIO = [{ label: 'Mi panel', href: '/panel' }, { label: 'Publica
 /** En qué etapa está el alta. */
 type Fase = 'formulario' | 'publicando' | 'error' | 'exito'
 
+/** Dónde se acredita la identidad (bloque "Identidad" de Mi perfil). */
+const HREF_ACREDITAR_IDENTIDAD = '/panel/perfil#identidad'
+
+/**
+ * La identidad antes de mostrar el formulario (US-01 + US-45):
+ * - `revisando`: se está pidiendo el perfil.
+ * - `ok`: acreditada, o no se pudo saber (sin red): se muestra el formulario y, si falta, lo dice el back.
+ * - `falta`: no acreditada; `mensaje` dice qué falta, con el mismo texto que el back.
+ */
+type Identidad = { tipo: 'revisando' } | { tipo: 'ok' } | { tipo: 'falta'; estado: EstadoIdentidad | null; mensaje: string }
+
 // ─── Pantalla ───────────────────────────────────────────────────────────
 
 /** Alta de una propiedad del locador en sesión. */
@@ -77,7 +101,9 @@ export function AltaPropiedad() {
   const router = useRouter()
   const { activeRole, refrescarUsuario, logout } = useAuth()
   const [form] = Form.useForm<AltaValues>()
-  const valores = (Form.useWatch([], form) as AltaValues | undefined) ?? ALTA_VALORES_INICIALES
+  // NOTA: mientras se revisa la identidad el formulario no está montado y `useWatch` devuelve `{}`:
+  // se completa con los valores iniciales para que la revisión nunca reciba campos sin definir.
+  const valores: AltaValues = { ...ALTA_VALORES_INICIALES, ...((Form.useWatch([], form) as Partial<AltaValues> | undefined) ?? {}) }
 
   // ─── Estado local ───────────────────────────────────────────────────
   const [paso, setPaso] = useState(0)
@@ -88,6 +114,27 @@ export function AltaPropiedad() {
   const [registrada, setRegistrada] = useState<(PropiedadRegistrada & { resumen: string }) | null>(null)
   // Si la cuenta ya tiene el rol locador después de publicar (ver el encabezado).
   const [esLocador, setEsLocador] = useState(false)
+  const [identidad, setIdentidad] = useState<Identidad>({ tipo: 'revisando' })
+
+  // ─── Identidad (US-01: "se debe tener la identidad acreditada") ─────
+  useEffect(() => {
+    let cancelado = false
+    getMiPerfil()
+      .then((perfil) => {
+        if (cancelado) return
+        const estado = perfil.identidad?.estado ?? null
+        // `null` es la cuenta del administrador, que no llega a esta pantalla (el layout lo saca).
+        if (estado === null || estado === 'aprobada') setIdentidad({ tipo: 'ok' })
+        else setIdentidad({ tipo: 'falta', estado, mensaje: mensajeIdentidadRequerida(estado, 'publicar una propiedad') })
+      })
+      .catch(() => {
+        // Sin el perfil no se frena: si falta la identidad, el back responde 403 al enviar.
+        if (!cancelado) setIdentidad({ tipo: 'ok' })
+      })
+    return () => {
+      cancelado = true
+    }
+  }, [])
 
   // ─── Navegación entre pasos ─────────────────────────────────────────
 
@@ -146,16 +193,23 @@ export function AltaPropiedad() {
     }
 
     const nueva = altaValuesToPropiedadNueva(validos)
+    const titularidad = (validos.titularidad ?? []).map((doc) => doc.file)
     setFase('publicando')
     setErrorPublicacion(null)
     try {
-      const resultado = await registrarPropiedad(nueva)
+      const resultado = await registrarPropiedad(nueva, titularidad)
       const barrio = neighborhoods.find((item) => item.slug === nueva.neighborhoodSlug)?.name ?? ''
       setEsLocador(await rolLocadorDespuesDePublicar())
       setRegistrada({ ...resultado, resumen: `${tituloDePropiedadNueva(nueva)} en ${barrio}` })
       setFase('exito')
       window.scrollTo({ top: 0 })
     } catch (error) {
+      if (error instanceof ServiceError && error.apiCode === CODIGO_IDENTIDAD_NO_VERIFICADA) {
+        // La identidad cambió mientras se completaba el alta: el aviso reemplaza al formulario.
+        setIdentidad({ tipo: 'falta', estado: null, mensaje: error.message })
+        setFase('formulario')
+        return
+      }
       setErrorPublicacion(error instanceof ServiceError ? error : new ServiceError('server', 'Ocurrió un error inesperado.'))
       setFase('error')
     }
@@ -197,10 +251,10 @@ export function AltaPropiedad() {
   }
 
   // ─── Éxito (· 08) ───────────────────────────────────────────────────
+  // US-01 (desde el 22/12): la propiedad queda en revisión hasta que un administrador apruebe la
+  // documentación (US-48). No se ofrece "Ver la publicación": todavía no aparece en la búsqueda.
   if (fase === 'exito' && registrada) {
-    const publicada = registrada.status === 'publicada'
-    const alquiladaPublicada = registrada.status === 'alquilada_publicada'
-    const seVe = publicada || alquiladaPublicada
+    const sePublicaSola = registrada.alAprobar === 'publicada'
     return (
       <div className={styles.page}>
         <Result
@@ -210,32 +264,20 @@ export function AltaPropiedad() {
               ✓
             </span>
           }
-          title={publicada ? 'Tu propiedad ya está publicada' : alquiladaPublicada ? 'Tu propiedad quedó publicada para el próximo inquilino' : 'Tu propiedad quedó guardada'}
-          subTitle={
-            publicada
-              ? `${registrada.resumen}. Desde ahora aparece en la búsqueda y puede recibir solicitudes.`
-              : alquiladaPublicada
-                ? `${registrada.resumen} quedó alquilada, y como cargaste la fecha de disponibilidad aparece en la búsqueda como "Disponible desde".`
-                : `${registrada.resumen} quedó guardada como ${registrada.status} y no aparece en la búsqueda.`
-          }
+          title="Tu propiedad quedó en revisión"
+          subTitle={`Registramos ${registrada.resumen}. Un administrador va a revisar la documentación antes de publicarla.`}
           extra={
             <div className={styles.resultBody}>
-              <StatusTag domain="propiedad" status={registrada.status} />
+              <StatusTag domain="verificacion" status="pendiente" data-testid="alta-exito-estado" />
               <div className={styles.resultActions}>
                 {/* Con el rol locador, "Ir a mis propiedades" va primero. Sin el rol
-                    (respaldo: el back lo asigna al publicar desde d88deca), no se
-                    ofrece: Mis propiedades es solo para locadores. */}
-                {esLocador && (
+                    (respaldo: el back lo asigna al registrar), no se ofrece: Mis
+                    propiedades es solo para locadores. */}
+                {esLocador ? (
                   <Button type="primary" size="large" onClick={() => router.push('/panel/propiedades')} data-testid="alta-exito-mis-propiedades">
                     Ir a mis propiedades
                   </Button>
-                )}
-                {seVe && (
-                  <Button type={esLocador ? 'default' : 'primary'} size="large" onClick={() => router.push(`/propiedad/${registrada.id}`)} data-testid="alta-exito-ver">
-                    Ver la publicación
-                  </Button>
-                )}
-                {!esLocador && !seVe && (
+                ) : (
                   <Button type="primary" size="large" onClick={() => router.push('/panel')} data-testid="alta-exito-panel">
                     Ir a mi panel
                   </Button>
@@ -246,12 +288,10 @@ export function AltaPropiedad() {
               </div>
               <div className={styles.nextBox}>
                 <span className={styles.nextTitle}>Lo que sigue</span>
-                <span className={styles.nextText}>
-                  {seVe
-                    ? 'Cuando alguien la solicite, la vas a ver en Solicitudes. Desde ahí se arma el contrato con estos mismos datos.'
-                    : esLocador
-                      ? 'La vas a encontrar en Mis propiedades con su estado. Cuando quieras que se vea en la búsqueda, la publicás desde su detalle.'
-                      : 'Quedó guardada con su estado. Cuando quieras que se vea en la búsqueda, la vas a poder publicar desde Mis propiedades.'}
+                <span className={styles.nextText} data-testid="alta-exito-sigue">
+                  {sePublicaSola
+                    ? 'Cuando la aprueben, se publica sola y aparece en la búsqueda. Si la rechazan, vas a ver el motivo en Mis propiedades y la vas a poder corregir.'
+                    : 'Cuando la aprueben, queda pausada, como la cargaste: la publicás desde Mis propiedades. Si la rechazan, vas a ver el motivo ahí y la vas a poder corregir.'}
                 </span>
               </div>
             </div>
@@ -262,10 +302,50 @@ export function AltaPropiedad() {
     )
   }
 
+  // ─── Identidad no acreditada ────────────────────────────────────────
+  const encabezado = (
+    <div className={styles.pageHeader}>
+      <PageHeader title="Publicar una propiedad" subtitle={`Paso ${paso + 1} de ${PASOS.length} · ${PASOS[paso].title}.`} breadcrumb={activeRole === 'locador' ? MIGA_LOCADOR : MIGA_LOCATARIO} />
+    </div>
+  )
+
+  if (identidad.tipo === 'revisando') {
+    return (
+      <div className={styles.page} data-testid="alta-revisando-identidad">
+        {encabezado}
+        <Skeleton active paragraph={{ rows: 6 }} />
+      </div>
+    )
+  }
+
+  if (identidad.tipo === 'falta') {
+    // US-01: "Antes de abrir el formulario": el motivo con un enlace a Mi perfil (como en US-35). Con la
+    // identidad en revisión el enlace es opcional: no hay nada que hacer hasta que resuelva el admin.
+    return (
+      <div className={styles.page}>
+        <div className={styles.pageHeader}>
+          <PageHeader title="Publicar una propiedad" breadcrumb={activeRole === 'locador' ? MIGA_LOCADOR : MIGA_LOCATARIO} />
+        </div>
+        <Alert
+          type="warning"
+          showIcon
+          title={identidad.estado === 'pendiente' ? 'Tu identidad está en revisión' : 'Primero acreditá tu identidad'}
+          description={identidad.mensaje}
+          action={
+            identidad.estado === 'pendiente' ? undefined : (
+              <Button type="primary" href={HREF_ACREDITAR_IDENTIDAD} data-testid="alta-ir-identidad">
+                Ir a Mi perfil
+              </Button>
+            )
+          }
+          data-testid="alta-identidad-requerida"
+        />
+      </div>
+    )
+  }
+
   // ─── Contenido de los pasos ─────────────────────────────────────────
   const publicando = fase === 'publicando'
-  // Publicada, o alquilada con fecha de disponibilidad: las dos se ven en la búsqueda.
-  const publicada = valores.status ? seVeEnBusqueda({ status: valores.status, availableFrom: valores.availableFrom ?? null }) : false
 
   const formulario = (
     <Form<AltaValues>
@@ -314,7 +394,7 @@ export function AltaPropiedad() {
         <PasoCaracteristicas />
       </div>
       <div hidden={paso !== 2}>
-        <PasoFotos />
+        <PasoFotos titularidad="obligatoria" />
       </div>
       <div hidden={paso !== 3}>
         <PasoCondiciones />
@@ -323,12 +403,12 @@ export function AltaPropiedad() {
         {publicando && (
           <div className={styles.publishing} role="status" data-testid="alta-publicando">
             <span className={styles.spinner} aria-hidden="true" />
-            {publicada ? 'Publicando tu propiedad… no cierres esta pantalla.' : 'Guardando tu propiedad… no cierres esta pantalla.'}
+            Enviando tu propiedad a revisión… no cierres esta pantalla.
           </div>
         )}
         {fase === 'error' && errorPublicacion && (
           <div className={styles.publishError} role="alert" data-testid="alta-error-publicar">
-            <span className={styles.publishErrorTitle}>{publicada ? 'No pudimos publicarla' : 'No pudimos guardarla'}</span>
+            <span className={styles.publishErrorTitle}>No pudimos enviarla</span>
             <span className={styles.publishErrorText}>
               {errorPublicacion.message}{' '}
               {errorPublicacion.code !== 'unauthorized'
@@ -359,9 +439,7 @@ export function AltaPropiedad() {
   // ─── Render ─────────────────────────────────────────────────────────
   return (
     <div className={styles.page}>
-      <div className={styles.pageHeader}>
-        <PageHeader title="Publicar una propiedad" subtitle={`Paso ${paso + 1} de ${PASOS.length} · ${PASOS[paso].title}.`} breadcrumb={activeRole === 'locador' ? MIGA_LOCADOR : MIGA_LOCATARIO} />
-      </div>
+      {encabezado}
 
       <div className={styles.wizardCard}>
         <WizardLayout
@@ -375,7 +453,7 @@ export function AltaPropiedad() {
           currentStep={paso}
           onStepChange={(destino) => void irAPaso(destino)}
           onFinish={() => void publicar()}
-          finishLabel={publicada ? 'Publicar la propiedad' : 'Guardar la propiedad'}
+          finishLabel="Enviar a revisión"
           navigableSteps
           loading={publicando}
           data-testid="alta-wizard"

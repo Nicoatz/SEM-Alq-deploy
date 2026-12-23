@@ -51,6 +51,7 @@ import type {
 import { ServiceError } from '../shared/errors'
 import { formatExactAddress, formatFloorUnit, separarPisoDepto } from './direccion'
 import { tituloDePublicacion } from './titulo'
+import { mensajeIdentidadRequerida } from './verificacion.adapter'
 
 /**
  * Foto que se muestra cuando el inmueble no tiene fotos (o el endpoint no
@@ -1205,12 +1206,43 @@ export const PUBLICACION_ALQUILADA_MESSAGE = 'No podés pausar ni reanudar una p
 /** 409 por otro estado, y el respaldo de un 400 o un 5xx. */
 export const PUBLICACION_ERROR_MESSAGE = 'No pudimos cambiar el estado de la publicación. Probá de nuevo en un momento.'
 
+// ─── Alta (US-01) ───────────────────────────────────────────────────────
+
+/** Texto del back (409 `PROPIEDAD_EN_REVISION`) al publicar o pausar una propiedad sin aprobar (US-01). */
+export const PROPIEDAD_EN_REVISION_PUBLICAR_MESSAGE = 'La propiedad está en revisión. Vas a poder publicarla cuando un administrador la apruebe.'
+/** Texto del back (409 `PROPIEDAD_RECHAZADA`) al publicar o pausar una propiedad rechazada (US-01). */
+export const PROPIEDAD_RECHAZADA_PUBLICAR_MESSAGE = 'La propiedad fue rechazada. Corregila y reenviala a revisión para poder publicarla.'
+
+/** 413 del alta: un documento de titularidad pesa más de 5 MB (el front ya lo frena al elegirlo). */
+export const TITULARIDAD_PESO_MESSAGE = 'Un documento de titularidad supera los 5 MB. Cambialo y volvé a intentar.'
+/** Si un documento de titularidad no se pudo subir a Storage. */
+export const TITULARIDAD_NO_SUBIDA_MESSAGE = 'No pudimos subir la documentación de titularidad. Revisá tu conexión e intentá de nuevo.'
+
+/**
+ * Error de `POST /verificaciones/titularidad/url-subida` o de `POST /inmuebles` (US-01), antes de los
+ * respaldos de siempre del alta.
+ * - 403 `IDENTIDAD_NO_VERIFICADA` → `forbidden` con el texto del back (dice si falta cargar el DNI, está
+ *   en revisión o fue rechazada) y el `apiCode`: la pantalla muestra el aviso con "Ir a Mi perfil".
+ * - 413 → {@link TITULARIDAD_PESO_MESSAGE}.
+ * - 400 → el texto del back (nombra el documento por su posición: "el documento de titularidad 2").
+ * - El resto pasa igual (lo resuelve `registrarPropiedad`).
+ */
+export function errorDeRegistrarPropiedad(error: unknown): unknown {
+  if (!(error instanceof ServiceError)) return error
+  if (error.apiCode === 'IDENTIDAD_NO_VERIFICADA') {
+    return new ServiceError('forbidden', error.message.trim() || mensajeIdentidadRequerida('sin_acreditar', 'publicar una propiedad'), error.apiCode)
+  }
+  if (error.status === 413) return new ServiceError('validation', TITULARIDAD_PESO_MESSAGE)
+  return error
+}
+
 /**
  * Error de `PATCH /api/v1/inmuebles/:id/publicacion` (PROP-01, `a4a973e`) → el
  * que muestra el modal de pausar o reanudar.
  * - 403 (sin el rol locador) y 404 (no existe, dada de baja o ajena) →
  *   `not_found` con {@link MI_PROPIEDAD_NO_ENCONTRADA_MESSAGE}, como en editar y eliminar.
- * - 409 → `conflict`, por el texto (la función SQL `cambiar_estado_publicacion`
+ * - 409 `PROPIEDAD_EN_REVISION` / `PROPIEDAD_RECHAZADA` (US-01, 22/12) → el texto del back, con el `apiCode`.
+ * - Otro 409 → `conflict`, por el texto (la función SQL `cambiar_estado_publicacion`
  *   no manda `codigo`): "…de una propiedad alquilada." →
  *   {@link PUBLICACION_ALQUILADA_MESSAGE}; "…no se encuentra en un estado
  *   publicable." → {@link PUBLICACION_ERROR_MESSAGE}.
@@ -1220,6 +1252,11 @@ export const PUBLICACION_ERROR_MESSAGE = 'No pudimos cambiar el estado de la pub
  */
 export function errorDeCambiarPublicacion(error: unknown): unknown {
   if (!(error instanceof ServiceError)) return error
+  // US-01 (desde el 22/12): una propiedad sin aprobar no se publica ni se pausa; el back manda `codigo`
+  // y su texto ("La propiedad está en revisión…" / "La propiedad fue rechazada…").
+  if (error.apiCode === 'PROPIEDAD_EN_REVISION' || error.apiCode === 'PROPIEDAD_RECHAZADA') {
+    return new ServiceError('conflict', error.message.trim() || PUBLICACION_ERROR_MESSAGE, error.apiCode)
+  }
   if (error.code === 'forbidden' || error.code === 'not_found') return new ServiceError('not_found', MI_PROPIEDAD_NO_ENCONTRADA_MESSAGE)
   if (error.code === 'conflict') {
     return new ServiceError('conflict', error.message.includes('alquilada') ? PUBLICACION_ALQUILADA_MESSAGE : PUBLICACION_ERROR_MESSAGE)
