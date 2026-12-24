@@ -108,6 +108,10 @@ function itemDeDto(dto: VerificacionListadoItemDto): VerificacionResumen {
     fechaEnvio: dto.fecha_envio,
     fechaResolucion: dto.fecha_resolucion,
     cantidadEnvios: dto.cantidad_envios,
+    // Una API anterior al 24/12 no manda estos tres: la fila se muestra sin revisor ni motivo.
+    revisor: personaDeDto(dto.revisor ?? null),
+    rechazoAutomatico: dto.rechazo_automatico ?? false,
+    motivoRechazo: dto.estado === 'rechazada' ? dto.motivo_rechazo ?? null : null,
   }
 }
 

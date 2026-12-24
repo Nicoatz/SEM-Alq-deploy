@@ -673,6 +673,14 @@ export interface VerificacionListadoItemDto {
   fecha_envio: string
   fecha_resolucion: string | null
   cantidad_envios: number
+  /**
+   * Desde el 24/12 (`develop` 0a92be5): el administrador que la resolvió (`null` si está pendiente o si
+   * se rechazó sola), si se rechazó sola por la baja de la propiedad (US-48) y el motivo (solo en las
+   * rechazadas). Opcionales para leer igual una API anterior.
+   */
+  revisor?: PersonaResumenDto | null
+  rechazo_automatico?: boolean
+  motivo_rechazo?: string | null
 }
 
 export interface PendientesVerificacionDto {
