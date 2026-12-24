@@ -42,6 +42,17 @@
   align-self: flex-end;
 }
 
+/* Motivo del rechazo en la lista: dos líneas como máximo (el completo, en el detalle). */
+.motivo {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  max-width: 22rem;
+  font-size: 0.875rem;
+  color: var(--rentar-color-text-secondary);
+}
+
 .fuerte {
   font-weight: 700;
 }

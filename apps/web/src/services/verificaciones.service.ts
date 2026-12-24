@@ -253,6 +253,11 @@ export async function listarVerificaciones(filtros: FiltrosVerificaciones): Prom
         fechaEnvio: item.fechaEnvio,
         fechaResolucion: item.estado === 'pendiente' ? null : item.fechaResolucion,
         cantidadEnvios: item.cantidadEnvios,
+        // Como el back (24/12): el revisor solo en las resueltas; sin revisor, una rechazada se rechazó
+        // sola (la baja de la propiedad, US-48); el motivo, solo en las rechazadas.
+        revisor: item.estado === 'pendiente' ? null : personaMock(item.revisorId),
+        rechazoAutomatico: item.estado === 'rechazada' && item.revisorId === null,
+        motivoRechazo: item.estado === 'rechazada' ? item.motivoRechazo : null,
       })),
       total: filtradas.length,
       pagina: filtros.pagina,

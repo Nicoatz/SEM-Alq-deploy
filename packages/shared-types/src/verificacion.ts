@@ -54,6 +54,15 @@ export interface VerificacionResumen {
   fechaEnvio: string
   fechaResolucion: string | null
   cantidadEnvios: number
+  /** Administrador que la resolvió. `null` si está pendiente o si se rechazó sola. */
+  revisor: PersonaVerificacion | null
+  /**
+   * `true` si se rechazó sola, sin administrador: la propiedad se dio de baja mientras estaba en
+   * revisión (US-48). Desde US-04 eso ya no pasa; solo queda en solicitudes anteriores.
+   */
+  rechazoAutomatico: boolean
+  /** Solo en las rechazadas: el motivo que escribió el administrador. */
+  motivoRechazo: string | null
 }
 
 /** Cantidad de solicitudes pendientes de toda la plataforma (US-46), sin importar el filtro. */

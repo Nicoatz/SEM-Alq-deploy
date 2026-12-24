@@ -21,8 +21,10 @@ import type {
   CreateFotoPayload,
   CreateInmuebleCompletoPayload,
   EstadoAlquiler,
+  EstadoPublicacionInmueble,
   GarantiaOfrecida,
   MedioPagoPreferido,
+  MisAlquileresItem,
   OrdenBusqueda,
   Paginado,
   PropertyStatus,
@@ -44,9 +46,7 @@ import type {
   InmuebleDetalleResponse,
   InmuebleDisponibleResponse,
   InmueblesDisponiblesResponse,
-  EstadoPublicacionDto,
   MisAlquileresDetalleResponse,
-  MisAlquileresItemConRevision,
   TipoGarantiaDto,
   UpdateInmueblePayload,
 } from '../shared/backend-dtos'
@@ -259,7 +259,7 @@ function statusDeInmueble(estado: EstadoAlquiler, fechaDisponible: string | null
  * `estado_alquiler`, como antes.
  */
 function statusDePublicacion(
-  publicacion: EstadoPublicacionDto | undefined,
+  publicacion: EstadoPublicacionInmueble | undefined,
   estado: EstadoAlquiler,
   fechaDisponible: string | null | undefined,
 ): PropertyStatus {
@@ -633,7 +633,7 @@ export function inmuebleDetalleToPropiedadDetalle(dto: InmuebleDetalleResponse):
  *   `contrato.pago` (desde el 10/12; lo calcula el back con los períodos de cobro, US-08). `null` si no
  *   está alquilada o el contrato no tiene períodos empezados: se muestra "—".
  */
-export function misAlquileresItemToPropiedadLocador(item: MisAlquileresItemConRevision): PropiedadLocador {
+export function misAlquileresItemToPropiedadLocador(item: MisAlquileresItem): PropiedadLocador {
   const type = propertyTypeFromDescripcion(item.tipo_inmueble)
   const status = statusDePublicacion(item.estado_publicacion, item.estado_alquiler, item.fecha_disponible)
   const alquilada = status === 'alquilada' || status === 'alquilada_publicada'
@@ -857,7 +857,7 @@ function medioPagoIdFromNombre(nombre: string): number | null {
  * - `contrato_vigente.monto_actual`: `contrato.monto_alquiler`.
  * TODO(backend): crear `GET /mis-alquileres/:id` y borrar este puente.
  */
-export function misAlquileresItemToDetalleResponse(item: MisAlquileresItemConRevision): MisAlquileresDetalleResponse {
+export function misAlquileresItemToDetalleResponse(item: MisAlquileresItem): MisAlquileresDetalleResponse {
   const contrato = item.contrato
   const alquilada = item.estado_alquiler === 'alquilado' || item.estado_alquiler === 'publicado/alquilado'
   const tags = item.tags

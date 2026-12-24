@@ -11,6 +11,9 @@
  * - De a 20, con paginación, y la cantidad de pendientes arriba.
  * - Una reenviada aparece una sola vez, con la fecha del último envío (se aclara cuántos envíos tiene).
  * - Si no hay solicitudes para el filtro elegido, se informa.
+ * - En las aprobadas y rechazadas, columna "Resolución": fecha, quién la resolvió (o "Rechazada
+ *   automáticamente" si la propiedad se dio de baja en revisión, US-48) y el motivo de las rechazadas
+ *   (datos del back desde el 24/12).
  * Sin diseño propio en Claude Design: sigue el del panel del administrador ("Uso de la plataforma").
  * Los filtros viven en la URL (`?estado=&tipo=&pagina=`): al volver del detalle, la lista queda igual.
  * De dónde saca los datos: `verificaciones.service#listarVerificaciones`.
@@ -97,6 +100,15 @@ export function VerificacionesScreen() {
     },
   ]
 
+  // Las pendientes no tienen resolución: la columna solo aparece al filtrar aprobadas o rechazadas.
+  if (filtros.estado !== 'pendiente') {
+    columnas.push({
+      key: 'resolucion',
+      title: 'Resolución',
+      render: (item) => <Resolucion item={item} />,
+    })
+  }
+
   // ─── Render ─────────────────────────────────────────────────────────
   const pagina = carga.status === 'listo' ? carga.data : null
   const pendientes = pagina?.pendientes ?? null
@@ -181,5 +193,35 @@ export function VerificacionesScreen() {
         </>
       )}
     </div>
+  )
+}
+
+// ─── Celdas ─────────────────────────────────────────────────────────────
+
+/**
+ * Celda "Resolución" de una solicitud aprobada o rechazada: la fecha, quién la resolvió y, en las
+ * rechazadas, el motivo (recortado a dos líneas: el texto completo está en el detalle).
+ */
+function Resolucion({ item }: { item: VerificacionResumen }) {
+  return (
+    <span className={styles.celdaFecha}>
+      {item.fechaResolucion && <span>{fechaHora(item.fechaResolucion)}</span>}
+      {item.rechazoAutomatico ? (
+        <span className={styles.apagado} data-testid="verificaciones-fila-automatica">
+          Rechazada automáticamente
+        </span>
+      ) : (
+        item.revisor && (
+          <span className={styles.apagado} data-testid="verificaciones-fila-revisor">
+            Por {nombrePersona(item.revisor)}
+          </span>
+        )
+      )}
+      {item.motivoRechazo && (
+        <span className={styles.motivo} title={item.motivoRechazo} data-testid="verificaciones-fila-motivo">
+          {item.motivoRechazo}
+        </span>
+      )}
+    </span>
   )
 }
