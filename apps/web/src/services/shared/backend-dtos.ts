@@ -12,7 +12,7 @@
  *
  * Quién lo usa: la rama real de los services y los adaptadores.
  */
-import type { CreateFotoPayload, CreateInmuebleCompletoPayload, EstadoAlquiler, Inmueble, Mensaje, MisAlquileresItem } from '@rentar/shared-types'
+import type { CreateFotoPayload, CreateInmuebleCompletoPayload, EstadoAlquiler, EstadoPublicacionInmueble, Inmueble, Mensaje } from '@rentar/shared-types'
 
 /**
 /**
@@ -381,35 +381,6 @@ export interface SolicitudPreparacionResponse {
   }
 }
 
-// ─── Mis propiedades con la revisión del administrador (US-02) ─────────
-// Copia de `MisAlquileresDTO` y `EstadoPublicacionDTO` de `apps/api/src/dtos/inmueble.dto.ts`
-// (`develop`, 22/12, migración `20261222000004_us02_mis_propiedades_validacion.sql`).
-// TODO(backend): sumar los cuatro campos a `MisAlquileresItem` en `@rentar/shared-types` (lo pide
-// el mismo back); no se tocan acá porque `apps/api` arma `MisAlquileresItem` sin ellos.
-
-/**
- * Estado a mostrar en "Mis propiedades" (US-02). Una propiedad sin aprobar sigue `pausado` en
- * `estado_alquiler`, pero acá llega `en_revision` o `rechazada`.
- */
-export type EstadoPublicacionDto = EstadoAlquiler | 'en_revision' | 'rechazada'
-
-/** Revisión del administrador de una propiedad (US-48). */
-export type EstadoValidacionInmuebleDto = 'pendiente' | 'aprobada' | 'rechazada'
-
-/**
- * Una fila de `GET /api/v1/mis-alquileres` desde US-02.
- * NOTA: los cuatro campos van opcionales a propósito: si la base todavía no tiene la migración, el
- * back no los manda y el adaptador vuelve a leer `estado_alquiler` como antes.
- */
-export type MisAlquileresItemConRevision = MisAlquileresItem & {
-  estado_publicacion?: EstadoPublicacionDto
-  estado_validacion?: EstadoValidacionInmuebleDto
-  /** En una en revisión o rechazada: si se publica sola al aprobarla. */
-  estado_al_aprobar?: 'publicado' | 'pausado' | null
-  /** Solo en las rechazadas: el motivo que escribió el administrador y cuándo. */
-  rechazo?: { motivo: string | null; fecha: string | null } | null
-}
-
 // ─── Detalle de la propiedad del locador (US-03, US-04) · PROPUESTO ─────
 // NOTA: `GET /mis-alquileres/:id` no existe. Es la propuesta del front (ver
 // `docs/api-endpoints.md`, "Detalle de mi propiedad"): queda en la familia
@@ -451,7 +422,7 @@ export interface MisAlquileresDetalleResponse {
   /** Fecha ISO de alta de la publicación. */
   fecha_publicacion: string | null
   /** US-02: el estado a mostrar (con `en_revision` y `rechazada`). Sin el dato, sale de `estado_alquiler`. */
-  estado_publicacion?: EstadoPublicacionDto
+  estado_publicacion?: EstadoPublicacionInmueble
   /** US-02: si se publica sola al aprobarla (en revisión o rechazada). */
   estado_al_aprobar?: 'publicado' | 'pausado' | null
   /** US-02/US-03: el motivo del rechazo del administrador, solo en las rechazadas. */
