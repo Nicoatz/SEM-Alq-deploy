@@ -95,6 +95,15 @@ export interface MedioPagoXContrato {
 
 export type EstadoAlquiler = 'publicado' | 'pausado' | 'alquilado' | 'publicado/alquilado';
 
+/**
+ * Estado a mostrar en "Mis propiedades" (US-02). Una propiedad sin aprobar por el administrador (US-48)
+ * tiene `estado_alquiler: 'pausado'`, pero se muestra como 'en_revision' o 'rechazada'.
+ */
+export type EstadoPublicacionInmueble = EstadoAlquiler | 'en_revision' | 'rechazada';
+
+/** Revisión de la titularidad de una propiedad por el administrador (US-48). */
+export type EstadoValidacionInmueble = 'pendiente' | 'aprobada' | 'rechazada';
+
 export interface Inmueble {
   id: number;
   id_locador: number;
@@ -269,6 +278,17 @@ export interface MisAlquileresItem {
   foto_principal: string | null;
   fotos: FotoInmueble[];
   posee_reclamos_no_resueltos: boolean;
+  /**
+   * Revisión del administrador (US-02 y US-48). `GET /mis-alquileres` los manda siempre desde la migración
+   * `20261222000004`; son opcionales para no obligar a cargarlos en los datos de prueba del front.
+   * - `estado_publicacion`: el estado a mostrar. Reemplaza a `estado_alquiler` en pantalla y en el filtro.
+   * - `estado_al_aprobar`: en una en revisión o rechazada, si se publica sola al aprobarla.
+   * - `rechazo`: solo en las rechazadas, el motivo que escribió el administrador y cuándo.
+   */
+  estado_publicacion?: EstadoPublicacionInmueble;
+  estado_validacion?: EstadoValidacionInmueble;
+  estado_al_aprobar?: 'publicado' | 'pausado' | null;
+  rechazo?: { motivo: string | null; fecha: string | null } | null;
   contrato: {
     id: number;
     locatario: {

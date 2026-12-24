@@ -185,8 +185,8 @@ export const ESTADOS_PUBLICACION: readonly EstadoPublicacionDTO[] = [
 
 /**
  * Una propiedad de "Mis propiedades" (US-02): lo de siempre más la verificación de la titularidad.
- * TODO(front): sumar estos cuatro campos a `MisAlquileresItem` en `@rentar/shared-types` (ver
- * docs/indicaciones_front_verificacion.md, US-02).
+ * NOTA: `MisAlquileresItem` (`@rentar/shared-types`) tiene estos cuatro campos como opcionales; acá son
+ * obligatorios porque la API los manda siempre.
  */
 export type MisAlquileresDTO = MisAlquileresItem & {
   estado_publicacion: EstadoPublicacionDTO;

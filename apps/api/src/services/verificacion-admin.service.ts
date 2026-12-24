@@ -104,8 +104,10 @@ export class VerificacionAdminService {
     const filas = desde < total ? await this.repo.listar(filtros, desde, SOLICITUDES_POR_PAGINA) : [];
 
     const idsInmueble = filas.flatMap(f => (f.id_inmueble === null ? [] : [f.id_inmueble]));
+    // Solicitantes y revisores salen de la misma consulta.
+    const idsRevisor = filas.flatMap(f => (f.estado === 'pendiente' || f.id_revisor === null ? [] : [f.id_revisor]));
     const [personas, inmuebles] = await Promise.all([
-      this.repo.findPersonas([...new Set(filas.map(f => f.id_usuario))]),
+      this.repo.findPersonas([...new Set([...filas.map(f => f.id_usuario), ...idsRevisor])]),
       this.repo.findInmueblesResumen([...new Set(idsInmueble)]),
     ]);
     const personaPorId = new Map(personas.map(p => [p.id, p]));
@@ -113,6 +115,8 @@ export class VerificacionAdminService {
 
     const items: VerificacionListadoItemDTO[] = filas.map(fila => {
       const inmueble = fila.id_inmueble === null ? undefined : inmueblePorId.get(fila.id_inmueble);
+      const resuelta = fila.estado !== 'pendiente';
+      const rechazada = fila.estado === 'rechazada';
       return {
         id: fila.id,
         tipo: fila.tipo,
@@ -122,6 +126,11 @@ export class VerificacionAdminService {
         fecha_envio: fila.fecha_envio,
         fecha_resolucion: fila.estado === 'pendiente' ? null : fila.fecha_resolucion,
         cantidad_envios: fila.cantidad_envios,
+        revisor: resuelta && fila.id_revisor !== null ? personaPorId.get(fila.id_revisor) ?? null : null,
+        // NOTA: mismo criterio que el detalle ("Rechazada automáticamente" sin revisor). La única
+        // resolución sin administrador es la baja de la propiedad (trigger de 20261222000001).
+        rechazo_automatico: rechazada && fila.id_revisor === null,
+        motivo_rechazo: rechazada ? fila.motivo_rechazo : null,
       };
     });
 

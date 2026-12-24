@@ -41,6 +41,16 @@ export interface VerificacionListadoItemDTO {
   fecha_envio: string;
   fecha_resolucion: string | null;
   cantidad_envios: number;
+  /** Administrador que la resolvió. Null si está pendiente o si se rechazó sola. */
+  revisor: PersonaResumenDTO | null;
+  /**
+   * True si se rechazó sola, sin administrador: la propiedad se dio de baja mientras estaba en revisión
+   * (US-48). Desde US-04 una propiedad en revisión no se puede eliminar, así que solo queda en solicitudes
+   * de antes de ese bloqueo.
+   */
+  rechazo_automatico: boolean;
+  /** Solo si está rechazada. En una aprobada el motivo anterior queda como historial y no se muestra. */
+  motivo_rechazo: string | null;
 }
 
 export interface PendientesVerificacionDTO {

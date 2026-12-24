@@ -39,6 +39,16 @@ router.use(authenticateGateway, requireRole('administrador'));
  *         fecha_envio: { type: string, format: date-time, description: "Último envío." }
  *         fecha_resolucion: { type: string, format: date-time, nullable: true }
  *         cantidad_envios: { type: integer }
+ *         revisor:
+ *           allOf: [{ $ref: '#/components/schemas/PersonaResumen' }]
+ *           nullable: true
+ *           description: Administrador que la resolvió. Null si está pendiente o si se rechazó sola.
+ *         rechazo_automatico:
+ *           type: boolean
+ *           description: >
+ *             True si se rechazó sola, sin administrador, porque la propiedad se dio de baja en revisión
+ *             (US-48). Desde US-04 eso ya no pasa: solo aparece en solicitudes anteriores.
+ *         motivo_rechazo: { type: string, nullable: true, description: Solo si está rechazada. }
  *     DocumentoVerificacion:
  *       type: object
  *       properties:

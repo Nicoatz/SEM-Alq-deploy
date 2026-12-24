@@ -38,6 +38,12 @@
       "timezone": "America/Argentina/Buenos_Aires",
       "path": "/api/v1/tareas/aplicar-ajustes-indices",
       "requestMethod": "GET"
+    },
+    "limpiar-documentos-verificacion": {
+      "schedule": "0 4 * * *",
+      "timezone": "America/Argentina/Buenos_Aires",
+      "path": "/api/v1/tareas/limpiar-documentos-verificacion",
+      "requestMethod": "GET"
     }
   }
 }
